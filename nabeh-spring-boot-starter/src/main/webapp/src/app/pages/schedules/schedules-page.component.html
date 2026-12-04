@@ -1,0 +1,231 @@
+<section class="schedules">
+  <header class="schedules-head">
+    <div class="titles">
+      <h1>Schedules</h1>
+      <p>Each row runs one saved query once, or on a repeating clock, and writes one file format.</p>
+    </div>
+    <div class="head-actions">
+      <p-iconfield>
+        <p-inputicon class="pi pi-search" />
+        <input
+          pInputText
+          type="search"
+          placeholder="Filter by name or query"
+          aria-label="Filter schedules"
+          [ngModel]="schedules.filter()"
+          (ngModelChange)="onFilter($event)" />
+      </p-iconfield>
+      <p-multiselect
+        [options]="columns"
+        [ngModel]="shown()"
+        (ngModelChange)="showColumns($event)"
+        optionLabel="header"
+        dataKey="field"
+        placeholder="Columns"
+        [maxSelectedLabels]="1"
+        selectedItemsLabel="{0} columns"
+        [showToggleAll]="true"
+        [appendTo]="'body'"
+        ariaLabel="Show columns"
+        styleClass="column-picker" />
+      <p-button
+        icon="pi pi-refresh"
+        [rounded]="true"
+        [text]="true"
+        ariaLabel="Refresh schedules"
+        pTooltip="Refresh"
+        tooltipPosition="bottom"
+        [loading]="schedules.loading()"
+        (onClick)="schedules.refresh()" />
+    </div>
+  </header>
+
+  @if (schedules.savedQueryId()) {
+    <div class="scope">
+      <p-tag severity="info" value="One saved query" icon="pi pi-filter" />
+      <span>Showing schedules for the query you opened.</span>
+      <p-button label="Show all" [text]="true" size="small" (onClick)="clearQueryFilter()" />
+    </div>
+  }
+
+  @if (schedules.loadError()) {
+    <p-message severity="error" icon="pi pi-exclamation-circle" styleClass="page-message">
+      Schedules could not be loaded.
+    </p-message>
+    <p-button label="Try again" icon="pi pi-refresh" [outlined]="true" (onClick)="schedules.refresh()" />
+  } @else {
+    <div class="table-card">
+      <p-table
+        [value]="schedules.items()"
+        [columns]="tableColumns()"
+        dataKey="scheduleId"
+        [loading]="schedules.loading()"
+        [rowHover]="true"
+        sortMode="single"
+        [scrollable]="true"
+        scrollHeight="32rem"
+        [tableStyle]="{ 'min-width': '80rem' }"
+        styleClass="schedules-table">
+        <ng-template #header let-columns>
+          <tr>
+            @for (col of columns; track col.field) {
+              <th
+                pFrozenColumn
+                [frozen]="isPinned(col.field)"
+                alignFrozen="left"
+                [pSortableColumn]="col.field"
+                [pSortableColumnDisabled]="col.sortable === false"
+                [style.min-width]="col.width">
+                <span class="col-head">
+                  {{ col.header }}
+                  @if (col.sortable !== false) {
+                    <p-sortIcon [field]="col.field" />
+                  }
+                  <p-button
+                    styleClass="pin"
+                    [text]="true"
+                    [rounded]="true"
+                    icon="pi pi-thumbtack"
+                    [attr.aria-pressed]="isPinned(col.field)"
+                    [ariaLabel]="isPinned(col.field) ? 'Unpin ' + col.header : 'Pin ' + col.header"
+                    [pTooltip]="isPinned(col.field) ? 'Unpin column' : 'Pin column'"
+                    tooltipPosition="top"
+                    [severity]="isPinned(col.field) ? 'primary' : 'secondary'"
+                    (onClick)="togglePin(col.field, $event)" />
+                </span>
+              </th>
+            }
+            <th pFrozenColumn alignFrozen="right" class="actions-col"></th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-row let-columns="columns">
+          <tr class="schedule-row">
+            @for (col of columns; track col.field) {
+              <td pFrozenColumn [frozen]="isPinned(col.field)" alignFrozen="left">
+                @switch (col.field) {
+                  @case ('name') {
+                    <p-button styleClass="name-link" [link]="true" (onClick)="openRuns(row)">
+                      <span dir="auto">{{ row.name }}</span>
+                    </p-button>
+                  }
+                  @case ('state') {
+                    <p-tag [value]="status(row).label" [severity]="status(row).severity" />
+                  }
+                  @case ('kind') {
+                    <p-tag
+                      [value]="row.kind === 'ONCE' ? 'Once' : 'Recurring'"
+                      [severity]="row.kind === 'ONCE' ? 'info' : 'contrast'"
+                      [icon]="row.kind === 'ONCE' ? 'pi pi-clock' : 'pi pi-sync'" />
+                  }
+                  @case ('summary') {
+                    {{ row.summary }}
+                  }
+                  @case ('savedQueryName') {
+                    <p-button
+                      styleClass="query-link"
+                      [link]="true"
+                      [label]="row.savedQueryName || row.savedQueryId"
+                      (onClick)="openSaved(row); $event.stopPropagation()" />
+                  }
+                  @case ('format') {
+                    <p-tag [value]="row.format.toUpperCase()" severity="secondary" />
+                  }
+                  @case ('timezone') {
+                    <span class="muted">{{ row.timezone }}</span>
+                  }
+                  @case ('nextFireAt') {
+                    {{ row.enabled && !row.paused ? when(row.nextFireAt, row.timezone) : '—' }}
+                  }
+                  @case ('lastRunAt') {
+                    @if (row.lastRunAt && row.lastReportId) {
+                      <p-button
+                        [link]="true"
+                        [label]="when(row.lastRunAt, row.timezone)"
+                        (onClick)="openReport(row, row.lastReportId); $event.stopPropagation()" />
+                    } @else if (row.lastRunAt) {
+                      {{ when(row.lastRunAt, row.timezone) }}
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  }
+                }
+              </td>
+            }
+            <td pFrozenColumn alignFrozen="right">
+              @if (row.mine) {
+                <div class="row-actions">
+                  <p-button
+                    icon="pi pi-play"
+                    [rounded]="true"
+                    [text]="true"
+                    ariaLabel="Run now"
+                    pTooltip="Run now"
+                    tooltipPosition="top"
+                    [loading]="runningId() === row.scheduleId"
+                    (onClick)="run(row); $event.stopPropagation()" />
+                  <p-button
+                    icon="pi pi-pencil"
+                    [rounded]="true"
+                    [text]="true"
+                    ariaLabel="Edit"
+                    pTooltip="Edit"
+                    tooltipPosition="top"
+                    (onClick)="edit(row); $event.stopPropagation()" />
+                  <p-button
+                    icon="pi pi-trash"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    ariaLabel="Delete"
+                    pTooltip="Delete"
+                    tooltipPosition="top"
+                    (onClick)="remove(row); $event.stopPropagation()" />
+                </div>
+              }
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template #emptymessage>
+          <tr>
+            <td [attr.colspan]="tableColumns().length + 1">
+              <div class="empty">
+                <i class="pi pi-calendar"></i>
+                <strong>Nothing is scheduled</strong>
+                <span>Open a saved query and choose Schedule.</span>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+      <p-paginator
+        [first]="schedules.page() * schedules.size()"
+        [rows]="schedules.size()"
+        [totalRecords]="schedules.total()"
+        [rowsPerPageOptions]="[10, 20, 50]"
+        [showCurrentPageReport]="true"
+        currentPageReportTemplate="{first}–{last} of {totalRecords}"
+        dropdownAppendTo="body"
+        (onPageChange)="onPage($event)" />
+    </div>
+  }
+</section>
+
+<nabeh-schedule-runs-dialog
+  [schedule]="runsSchedule()"
+  [refreshToken]="runsTick()"
+  [visible]="runsOpen()"
+  (visibleChange)="runsOpen.set($event)"
+  (reportOpened)="showRunReport($event)">
+</nabeh-schedule-runs-dialog>
+<nabeh-schedule-dialog
+  [schedule]="editing()"
+  [query]="null"
+  [visible]="dialogOpen()"
+  (visibleChange)="dialogOpen.set($event)">
+</nabeh-schedule-dialog>
+<nabeh-schedule-report-dialog
+  [reportId]="reportId()"
+  [scheduleName]="reportScheduleName()"
+  [visible]="reportOpen()"
+  (visibleChange)="reportOpen.set($event)">
+</nabeh-schedule-report-dialog>

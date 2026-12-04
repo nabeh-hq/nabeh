@@ -1,0 +1,39 @@
+nabeh-semantic-layer-version: 1
+catalog: test_retail
+dialect: h2
+tables:
+  - name: orders
+    description: "Customer orders"
+    synonyms: ["purchases", "sales", "طلبات"]
+    denyColumns:
+      - internal_token
+    columns:
+      - name: order_id
+        type: integer
+        pk: true
+        description: "Unique order identifier"
+      - name: status
+        type: varchar
+        enum: [NEW, PAID, SHIPPED, CANCELLED]
+        description: "Lifecycle status"
+      - name: total_amount
+        type: decimal
+        unit: EGP
+        description: "Order total in EGP"
+      - name: shipping_city
+        type: varchar
+        samples: ["Cairo", "Alexandria"]
+        description: "Destination city (English)"
+      - name: internal_token
+        type: varchar
+        description: "Internal audit token — must never appear in queries"
+verifiedQueries:
+  - question: "Total paid revenue"
+    sql: "SELECT SUM(total_amount) FROM orders WHERE status = 'PAID'"
+businessTerms:
+  - term: "revenue"
+    synonyms: ["إيرادات"]
+    definition: "SUM(orders.total_amount) where status = 'PAID'"
+settings:
+  defaultLimit: 10
+  maxLimit: 100

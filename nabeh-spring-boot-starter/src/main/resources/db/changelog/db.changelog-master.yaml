@@ -1,0 +1,75 @@
+databaseChangeLog:
+  - property:
+      name: text.type
+      value: TEXT
+      dbms: mysql, mariadb
+  - property:
+      name: text.type
+      value: VARCHAR(4000)
+      dbms: postgresql, h2
+  - property:
+      name: text.long.type
+      value: TEXT
+      dbms: mysql, mariadb
+  - property:
+      name: text.long.type
+      value: VARCHAR(8000)
+      dbms: postgresql, h2
+  - property:
+      name: text.medium.type
+      value: MEDIUMTEXT
+      dbms: mysql, mariadb
+  - property:
+      name: text.medium.type
+      value: TEXT
+      dbms: postgresql, h2
+  - property:
+      name: boolean.type
+      value: TINYINT(1)
+      dbms: mysql, mariadb
+  - property:
+      name: boolean.type
+      value: BOOLEAN
+      dbms: postgresql, h2
+  - property:
+      name: blob.type
+      value: MEDIUMBLOB
+      dbms: mysql, mariadb
+  - property:
+      name: blob.type
+      value: BYTEA
+      dbms: postgresql
+  - property:
+      name: blob.type
+      value: LONGVARBINARY
+      dbms: h2
+  - include:
+      file: 001-feedback.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 002-conversation-memory.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 003-schema-generation.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 004-audit.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 005-saved-queries.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 006-reports.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 007-schedules.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 008-chat-history.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 009-continuation-cursors.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: 010-sessions.yaml
+      relativeToChangelogFile: true

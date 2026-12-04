@@ -1,0 +1,15 @@
+apiVersion: v2
+name: nabeh
+description: Nabeh Text-to-SQL server
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: redis
+    version: 20.x.x
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
+  - name: ollama
+    version: 0.x.x
+    repository: https://otwld.github.io/ollama-helm/
+    condition: ollama.enabled

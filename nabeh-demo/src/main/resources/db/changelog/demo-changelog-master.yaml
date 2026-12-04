@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - include:
+      file: changes_yaml/001-retail-schema.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes_yaml/002-retail-seed.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes_yaml/003-retail-reader.yaml
+      relativeToChangelogFile: true

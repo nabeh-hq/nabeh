@@ -1,0 +1,17 @@
+io.github.nabehhq.nabeh.autoconfigure.NabehLiquibaseAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehPersistenceAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehRedisContinuationAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehRedisMemoryAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehRedisFeedbackAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehPgVectorSchemaStoreAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehRedisSchemaStoreAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehRedisQueryCacheAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehPgVectorQueryCacheAutoConfiguration
+io.github.nabehhq.nabeh.audit.NabehAuditAutoConfiguration
+io.github.nabehhq.nabeh.history.NabehChatHistoryAutoConfiguration
+io.github.nabehhq.nabeh.autoconfigure.NabehAutoConfiguration
+io.github.nabehhq.nabeh.history.NabehChatHistoryWebAutoConfiguration
+io.github.nabehhq.nabeh.report.autoconfigure.NabehReportAutoConfiguration
+io.github.nabehhq.nabeh.savedquery.autoconfigure.NabehSavedQueryAutoConfiguration
+io.github.nabehhq.nabeh.actuator.NabehActuatorAutoConfiguration
+io.github.nabehhq.nabeh.observe.NabehObservationAutoConfiguration

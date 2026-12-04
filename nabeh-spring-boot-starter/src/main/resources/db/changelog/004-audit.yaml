@@ -1,0 +1,109 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-audit
+      author: nabeh
+      context: audit-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_ask_audit
+            columns:
+              - column:
+                  name: audit_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: session_id
+                  type: VARCHAR(128)
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: question
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_text
+                  type: ${text.type}
+              - column:
+                  name: explanation
+                  type: ${text.type}
+              - column:
+                  name: answer
+                  type: ${text.type}
+              - column:
+                  name: language
+                  type: VARCHAR(16)
+              - column:
+                  name: outcome
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cancelled
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: error_type
+                  type: VARCHAR(128)
+              - column:
+                  name: error_message
+                  type: VARCHAR(2000)
+              - column:
+                  name: row_count
+                  type: BIGINT
+              - column:
+                  name: cached
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: use_cache
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: answer_requested
+                  type: VARCHAR(8)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: origin
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: warnings_json
+                  type: ${text.type}
+              - column:
+                  name: stage_timings_json
+                  type: ${text.type}
+              - column:
+                  name: timezone
+                  type: VARCHAR(64)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: nabeh_ask_audit
+            indexName: nabeh_ask_audit_session
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: session_id}
+              - column: {name: created_at}
+        - createIndex:
+            tableName: nabeh_ask_audit
+            indexName: nabeh_ask_audit_created
+            columns:
+              - column: {name: created_at}

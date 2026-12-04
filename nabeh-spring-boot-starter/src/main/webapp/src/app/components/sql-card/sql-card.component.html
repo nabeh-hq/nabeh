@@ -1,0 +1,111 @@
+<div class="sql-card" [class.mb-3]="!bare" [class.bare]="bare">
+  @if (!bare) {
+  <div class="sql-header">
+    <div class="sql-header-title">
+      <i class="pi pi-code text-cyan-400"></i>
+      <span>Generated SQL</span>
+    </div>
+
+    <div class="sql-actions">
+      <!-- Save (star) — only when the caller may save favorites (§9.1) -->
+      @if (savedQueryService.canSave()) {
+        <p-button styleClass="copy-btn star-btn" (onClick)="openSaveDialog()" ariaLabel="Save query" title="Save this query">
+          <i class="pi pi-star"></i>
+          <span>Save</span>
+        </p-button>
+      }
+
+      <!-- Copy Button -->
+      <p-button styleClass="copy-btn" (onClick)="copySql()" [title]="isCopied() ? 'Copied to clipboard!' : 'Copy SQL to clipboard'">
+        <i class="pi" [ngClass]="isCopied() ? 'pi-check text-green-400' : 'pi-copy'"></i>
+        <span>{{ isCopied() ? 'Copied!' : 'Copy' }}</span>
+      </p-button>
+
+      <!-- Feedback Thumbs -->
+      <div class="feedback-group">
+        <p-button styleClass="feedback-btn pos" [class.active]="feedbackRating() === 'POSITIVE'" [disabled]="feedbackRating() !== null || isSubmittingFeedback()" (onClick)="submitFeedback('POSITIVE')" title="Helpful SQL/Answer">
+          <i class="pi pi-thumbs-up" [class.pi-thumbs-up-fill]="feedbackRating() === 'POSITIVE'"></i>
+        </p-button>
+
+        <p-button styleClass="feedback-btn neg" [class.active]="feedbackRating() === 'NEGATIVE'" [disabled]="feedbackRating() !== null || isSubmittingFeedback()" (onClick)="submitFeedback('NEGATIVE')" title="Incorrect SQL/Answer">
+          <i class="pi pi-thumbs-down" [class.pi-thumbs-down-fill]="feedbackRating() === 'NEGATIVE'"></i>
+        </p-button>
+      </div>
+    </div>
+  </div>
+  }
+
+  <div class="sql-code" dir="ltr">
+    @if (bare) {
+      @for (token of sqlTokens; track $index) {
+        <span [class]="token.kind">{{ token.text }}</span>
+      }
+    } @else {
+      <code>{{ sql }}</code>
+    }
+  </div>
+
+  @if (explanation && !bare) {
+    <div class="sql-explanation" [attr.dir]="isExplanationArabic ? 'rtl' : 'ltr'">
+      <i class="pi pi-info-circle info-icon"></i>
+      <span>{{ explanation }}</span>
+    </div>
+  }
+</div>
+
+<!-- Save dialog (§9.1) -->
+<p-dialog
+  header="Save query"
+  [visible]="saveDialogVisible()"
+  (visibleChange)="saveDialogVisible.set($event)"
+  [modal]="true"
+  [closable]="!isSaving()"
+  [dismissableMask]="!isSaving()"
+  appendTo="body"
+  styleClass="saved-query-dialog"
+  [style]="{ width: 'min(480px, 92vw)' }">
+  <div class="save-field">
+    <label for="save-query-name">Name</label>
+    <input
+      id="save-query-name"
+      pInputText
+      [(ngModel)]="saveName"
+      maxlength="120"
+      dir="auto"
+      placeholder="Revenue by city"
+      autocomplete="off" />
+  </div>
+
+  @if (trailingLimit !== null) {
+    <div class="save-field save-limit-row">
+      <p-checkbox
+        inputId="save-query-limit"
+        [(ngModel)]="includeLimit"
+        [binary]="true"
+        ariaLabel="Include all rows">
+      </p-checkbox>
+      <label for="save-query-limit">
+        Include all rows — remove LIMIT {{ trailingLimit }}
+      </label>
+    </div>
+  }
+
+  <p class="save-note">
+    <i class="pi pi-info-circle"></i>
+    Saved queries run against live data.
+  </p>
+
+  @if (saveViolations().length) {
+    <ul class="save-violations" role="alert">
+      @for (violation of saveViolations(); track violation.code + violation.message) {
+        <li>{{ violation.message }}</li>
+      }
+    </ul>
+  }
+
+  <ng-template pTemplate="footer">
+    <p-button label="Cancel" styleClass="p-button-text" [disabled]="isSaving()" (onClick)="saveDialogVisible.set(false)" />
+    <p-button label="Save" [loading]="isSaving()" [disabled]="!saveName.trim()" (onClick)="saveQuery()" />
+  </ng-template>
+</p-dialog>
+

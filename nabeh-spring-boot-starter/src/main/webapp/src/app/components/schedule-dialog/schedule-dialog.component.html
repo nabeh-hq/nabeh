@@ -1,0 +1,111 @@
+<p-dialog
+  [header]="editing() ? 'Edit schedule' : 'Schedule'"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [dismissableMask]="!saving()"
+  appendTo="body"
+  styleClass="saved-query-dialog"
+  [style]="{ width: 'min(520px, 94vw)' }">
+  @if (query() || schedule()) {
+    <label class="dialog-field">
+      Name
+      <input pInputText [(ngModel)]="name" (ngModelChange)="onNameInput()" maxlength="120" dir="auto" />
+    </label>
+
+    <label class="dialog-field">
+      Format
+      <p-select [options]="formatOptions()" [(ngModel)]="format" optionLabel="label" optionValue="value" appendTo="body"></p-select>
+    </label>
+
+    <p-selectbutton
+      [options]="kindOptions"
+      [(ngModel)]="kind"
+      optionLabel="label"
+      optionValue="value"
+      (ngModelChange)="onFormChange()"
+      ariaLabel="Kind" />
+
+    <div class="schedule-toggle">
+      <p-toggleswitch [(ngModel)]="enabled" inputId="schedule-enabled" ariaLabel="Enabled"></p-toggleswitch>
+      <label for="schedule-enabled">Enabled</label>
+    </div>
+
+    @if (kind === 'ONCE') {
+      <label class="dialog-field">
+        Date and time
+        <p-datepicker
+          [ngModel]="runAtDate"
+          (ngModelChange)="setRunAt($event)"
+          [showTime]="true"
+          hourFormat="24"
+          [showIcon]="true"
+          appendTo="body"
+          placeholder="Choose a time" />
+      </label>
+      <label class="dialog-field">
+        Timezone
+        <p-select [options]="zoneOptions()" [(ngModel)]="timezone" (ngModelChange)="onFormChange()" appendTo="body"></p-select>
+      </label>
+      <p class="dialog-note">This row runs at that time and then turns off. If the server is down, it still produces one file when it is back.</p>
+    } @else {
+      <fieldset class="schedule-frequency" [disabled]="!!advanced.trim()">
+        <legend>Frequency</legend>
+        <p-selectbutton
+          [options]="presetOptions"
+          [(ngModel)]="preset"
+          optionLabel="label"
+          optionValue="value"
+          (ngModelChange)="onFormChange()"
+          ariaLabel="Frequency" />
+        @if (preset === 'WEEKLY') {
+          <p-selectbutton
+            [options]="weekOptions"
+            [ngModel]="selectedDays"
+            (ngModelChange)="onDays($event)"
+            optionLabel="label"
+            optionValue="value"
+            [multiple]="true"
+            ariaLabel="Weekdays" />
+        }
+        @if (preset === 'MONTHLY') {
+          <label class="dialog-field">
+            Day of month
+            <p-select [options]="monthDays" [(ngModel)]="dayOfMonth" (ngModelChange)="onFormChange()" appendTo="body"></p-select>
+          </label>
+        }
+        <label class="dialog-field">
+          Time
+          <p-datepicker
+            [ngModel]="timeDate"
+            (ngModelChange)="setTime($event)"
+            [timeOnly]="true"
+            hourFormat="24"
+            appendTo="body" />
+        </label>
+      </fieldset>
+      <label class="dialog-field">
+        Timezone
+        <p-select [options]="zoneOptions()" [(ngModel)]="timezone" (ngModelChange)="onFormChange()" appendTo="body"></p-select>
+      </label>
+      <label class="dialog-field advanced">
+        Advanced cron
+        <input pInputText [(ngModel)]="advanced" (ngModelChange)="onFormChange()" placeholder="0 8 * * MON-FRI" />
+      </label>
+      <p class="dialog-note">Recurring runs stay at least an hour apart. A run still in progress skips the next slot for this schedule only.</p>
+    }
+
+    @if (preview(); as compiled) {
+      <p class="preview-line">{{ compiled.summary }}</p>
+    }
+    @if (previewError()) {
+      <p class="preview-line">{{ previewError() }}</p>
+    }
+    <p class="dialog-note">Files are kept for {{ ttlDays() }} days.</p>
+  }
+  <ng-template pTemplate="footer">
+    <p-button label="Cancel" [text]="true" [disabled]="saving()" (onClick)="visible.set(false)" />
+    <p-button label="Save" [loading]="saving()" [disabled]="!name.trim()" (onClick)="save()" />
+  </ng-template>
+</p-dialog>

@@ -1,0 +1,114 @@
+:host { display: block; position: relative; z-index: 6; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--p-content-border-color, #e2e8f0) 65%, transparent);
+  background: color-mix(in srgb, var(--p-surface-50, #f4f6fb) 82%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+:host ::ng-deep .icon-btn,
+:host ::ng-deep .search-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+:host ::ng-deep .icon-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  &:hover { background: var(--p-content-hover-background, #f1f5f9); }
+}
+
+:host ::ng-deep .search-btn nabeh-icon { font-size: 1.05rem; }
+
+.db-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  font-size: 12px;
+  strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.db-dialect { color: var(--p-text-muted-color, #64748b); }
+
+.top-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host ::ng-deep .search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  font-size: 13px;
+  kbd {
+    font-family: inherit;
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    border: 1px solid var(--p-content-border-color, #e2e8f0);
+  }
+}
+
+.account-menu {
+  position: absolute;
+  top: 52px;
+  inset-inline-end: 12px;
+  z-index: 20;
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--p-content-background, #fff);
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  box-shadow: 0 12px 32px rgb(15 23 42 / 16%);
+
+  button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    small { margin-inline-start: auto; color: var(--p-text-muted-color, #64748b); }
+    &:hover { background: var(--p-content-hover-background, #f1f5f9); }
+  }
+}
+
+.account-name {
+  margin: 4px 10px 6px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .db-dialect, .search-btn span, .search-btn kbd { display: none; }
+}

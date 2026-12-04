@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='system-ui,sans-serif' font-size='18' font-weight='700' fill='%23fff'%3EN%3C/text%3E%3C/svg%3E"/>
+  <title>Nabeh — Sign In</title>
+  <style>
+    /* Self-contained on purpose: the Angular bundle's fingerprinted styles-HASH.css
+       is an unpredictable path and must not be referenced from a server template. */
+    :root {
+      --login-bg: #f4f6fb; --login-card: #fff; --login-border: #e2e8f0;
+      --login-primary: #4f46e5; --login-error: #ef4444; --login-muted: #64748b;
+      --login-text: #1e293b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --login-bg: #0f172a; --login-card: #1e293b; --login-border: #334155;
+        --login-primary: #818cf8; --login-error: #f87171; --login-muted: #64748b;
+        --login-text: #f1f5f9;
+      }
+    }
+    body { display:flex; align-items:center; justify-content:center;
+           min-height:100vh; margin:0;
+           font-family:ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+           background:
+             radial-gradient(900px 420px at 50% -10%, rgb(99 102 241 / 16%), transparent 60%),
+             var(--login-bg);
+           color:var(--login-text); -webkit-font-smoothing:antialiased; }
+    .login-card { background:var(--login-card);
+                  border:1px solid color-mix(in srgb, var(--login-border) 80%, transparent);
+                  border-radius:20px; padding:2.25rem;
+                  width:min(420px,90vw);
+                  box-shadow:0 24px 48px -20px rgb(15 23 42 / 28%); }
+    .login-card h2 { margin:0 0 1.5rem; font-size:1.35rem; letter-spacing:-0.02em; }
+    .field { display:flex; flex-direction:column; gap:.4rem; margin-bottom:1.2rem; }
+    .field label { font-size:.8125rem; font-weight:600; }
+    .field input { padding:.7rem .9rem; border:1px solid var(--login-border);
+                   border-radius:10px; font-size:1rem; width:100%; box-sizing:border-box;
+                   background:var(--login-card); color:var(--login-text); }
+    .field input:focus { outline:2px solid var(--login-primary); outline-offset:1px; border-color:transparent; }
+    .error-msg { color:var(--login-error); font-size:.85rem; margin-bottom:1rem; }
+    .submit-btn { width:100%; padding:.75rem; background:var(--login-primary);
+                  color:#fff; border:none; border-radius:10px;
+                  font-size:.95rem; font-weight:600; cursor:pointer; }
+    .submit-btn:hover { filter:brightness(1.08); }
+    .oidc-divider { text-align:center; margin:1.2rem 0; color:var(--login-muted); font-size:.85rem; }
+    .oidc-btn { width:100%; padding:.65rem; border:1px solid var(--login-border);
+                border-radius:10px; font-size:.95rem; cursor:pointer; text-decoration:none;
+                background:var(--login-card); color:var(--login-text); display:flex;
+                align-items:center; justify-content:center; gap:.6rem; }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <h2>🌟 Nabeh Sign In</h2>
+
+    <div class="error-msg" th:if="${loginError}" role="alert">
+      Invalid credentials. Please try again.
+    </div>
+
+    <form th:action="@{/nabeh/login}" method="post">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" type="text" name="username" autocomplete="username" required autofocus/>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password" autocomplete="current-password" required/>
+      </div>
+      <button type="submit" class="submit-btn">Sign In</button>
+    </form>
+
+    <!-- Rendered only when nabeh.security.auth.oidc.enabled=true -->
+    <th:block th:if="${oidcEnabled}">
+      <div class="oidc-divider">or</div>
+      <a th:href="@{/oauth2/authorization/keycloak}" class="oidc-btn">
+        Sign in with Keycloak
+      </a>
+    </th:block>
+  </div>
+</body>
+</html>

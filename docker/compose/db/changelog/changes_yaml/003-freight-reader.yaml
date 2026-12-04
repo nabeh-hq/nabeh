@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-freight-reader
+      author: nabeh
+      changes:
+        - sql:
+            sql: GRANT SELECT ON freight_ops.* TO 'nabeh_reader'@'%';

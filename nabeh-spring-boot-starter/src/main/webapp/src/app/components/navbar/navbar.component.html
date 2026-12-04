@@ -1,0 +1,43 @@
+<header class="topbar">
+  @if (layout.view() === 'chat') {
+    <p-button
+      styleClass="icon-btn"
+      [text]="true"
+      [rounded]="true"
+      (onClick)="layout.togglePanel()"
+      [ariaLabel]="layout.panelCollapsed() ? 'Open sidebar' : 'Close sidebar'">
+      <nabeh-icon name="panel"></nabeh-icon>
+    </p-button>
+  }
+
+  <span class="db-chip" title="Name and dialect come from the connected schema">
+    <i class="pi pi-database"></i>
+    <strong>{{ schemaService.catalog() }}</strong>
+    <span class="db-dialect">{{ schemaService.dialect() }}</span>
+  </span>
+
+  <h1 class="top-title">
+    @switch (layout.view()) {
+      @case ('chat') { {{ chatService.conversationTitle() }} }
+      @case ('catalog') { Catalog }
+      @case ('saved') { Saved queries }
+      @case ('scheduled') { Schedules }
+      @case ('reports') { Reports }
+      @default { Setup }
+    }
+  </h1>
+  @if (layout.view() === 'chat' && chatService.memoryEnabled()) {
+    <p-button styleClass="search-btn" [text]="true" [disabled]="chatService.isStreaming()" title="Earlier messages stay in this chat. The next question will not use them." (onClick)="chatService.clearContext()">
+      Clear context
+    </p-button>
+  }
+
+  <p-button styleClass="search-btn" [text]="true" (onClick)="layout.paletteOpen.set(true)">
+    <nabeh-icon name="search"></nabeh-icon>
+    <span>Search</span>
+    <kbd>⌘K</kbd>
+  </p-button>
+
+  <p-button styleClass="icon-btn account-btn" [text]="true" [rounded]="true" icon="pi pi-user" (onClick)="account.toggle($event)" ariaLabel="Account and preferences" />
+  <p-menu #account [popup]="true" [model]="accountItems()" appendTo="body" />
+</header>

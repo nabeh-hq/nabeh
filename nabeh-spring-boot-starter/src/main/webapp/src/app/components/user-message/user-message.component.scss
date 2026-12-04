@@ -1,0 +1,41 @@
+:host { display: block; width: min(780px, 100%); margin-inline: auto; }
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.user-message {
+  justify-content: flex-end;
+
+  .message-card {
+    background: var(--p-primary-50, #eef2ff);
+    color: var(--p-text-color, #0f172a);
+    max-width: 78%;
+    padding: 10px 16px;
+    border-radius: 20px 20px 6px 20px;
+    box-shadow: none;
+
+    p {
+      margin: 0;
+      font-weight: 400;
+      line-height: 1.5;
+      font-size: 0.9375rem;
+      color: inherit;
+      word-break: break-word;
+    }
+
+    &[dir="rtl"] {
+      text-align: right;
+      font-family: var(--nabeh-font-ar, sans-serif);
+    }
+  }
+
+  .avatar-icon { display: none; }
+}
+
+:host-context([dir="rtl"]) .user-message .message-card {
+  border-radius: 20px 20px 20px 6px;
+}
+

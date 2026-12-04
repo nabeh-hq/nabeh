@@ -1,0 +1,1070 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Nabeh Studio — UI Revamp Wireframe v2</title>
+<style>
+/* =====================================================================
+   NABEH STUDIO — WIREFRAME v2
+   Self-contained: no CDN, no framework. Tokens → components → layout.
+   Techniques: OKLCH + light-dark(), @layer, container queries, logical
+   properties (RTL for free), Popover API, <dialog>, field-sizing,
+   text-wrap, animated grid tracks, prefers-reduced-motion.
+   ===================================================================== */
+@layer reset, tokens, base, components, layout, wireframe;
+
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; }
+  img, svg { display: block; max-inline-size: 100%; }
+  table { border-collapse: collapse; }
+  [hidden] { display: none !important; }
+}
+
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    /* neutrals (cool, slightly blue) */
+    --bg:        light-dark(oklch(98.4% .004 265), oklch(16.5% .015 265));
+    --surface:   light-dark(oklch(100% 0 0),       oklch(20.5% .016 265));
+    --surface-2: light-dark(oklch(96.6% .006 265), oklch(24% .018 265));
+    --surface-3: light-dark(oklch(93.5% .008 265), oklch(28% .02 265));
+    --border:    light-dark(oklch(90.5% .008 265), oklch(30% .018 265));
+    --border-strong: light-dark(oklch(82% .01 265), oklch(40% .02 265));
+    --text:      light-dark(oklch(23% .02 265),    oklch(95% .006 265));
+    --text-2:    light-dark(oklch(42% .02 265),    oklch(80% .01 265));
+    --text-3:    light-dark(oklch(50% .02 265),    oklch(70% .012 265)); /* ≥4.5:1 on surface */
+    /* brand + semantic */
+    --accent:      light-dark(oklch(50% .2 268),   oklch(74% .15 268));
+    --accent-fg:   light-dark(oklch(100% 0 0),     oklch(18% .03 268));
+    --accent-soft: light-dark(oklch(95.5% .025 268), oklch(29% .06 268));
+    --accent-muted:light-dark(oklch(78% .08 268),  oklch(46% .09 268));
+    --spark:       oklch(79% .16 75);               /* brand amber, logo only */
+    --ok:      light-dark(oklch(46% .12 155), oklch(79% .15 155));
+    --ok-soft: light-dark(oklch(95.5% .04 155), oklch(27% .05 155));
+    --warn:      light-dark(oklch(50% .12 70),  oklch(84% .14 85));
+    --warn-soft: light-dark(oklch(96% .05 85),  oklch(29% .05 80));
+    --err:      light-dark(oklch(50% .19 25),   oklch(76% .15 25));
+    --err-soft: light-dark(oklch(96% .03 25),   oklch(27% .06 25));
+    --focus: light-dark(oklch(55% .22 268), oklch(80% .14 268));
+    /* code */
+    --code-bg: light-dark(oklch(97.2% .005 265), oklch(14% .015 265));
+    --c-kw:  light-dark(oklch(48% .2 330), oklch(78% .14 340));
+    --c-fn:  light-dark(oklch(48% .12 70), oklch(84% .12 85));
+    --c-str: light-dark(oklch(45% .12 155), oklch(80% .13 155));
+    --c-id:  light-dark(oklch(40% .1 268), oklch(82% .08 268));
+    /* shape / depth / type */
+    --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-xl: 20px; --r-pill: 999px;
+    --sh-1: 0 1px 2px light-dark(oklch(20% .02 265 / .06), oklch(0% 0 0 / .4));
+    --sh-2: 0 8px 24px -6px light-dark(oklch(20% .02 265 / .16), oklch(0% 0 0 / .55)), 0 1px 3px light-dark(oklch(20% .02 265 / .08), oklch(0% 0 0 / .4));
+    --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --fs-xs: .75rem; --fs-sm: .8125rem; --fs-md: .9375rem; --fs-lg: 1.125rem; --fs-xl: 1.5rem; --fs-2xl: 2rem;
+    --tap: 36px;                                  /* 44px on coarse pointers */
+    --ease: cubic-bezier(.2, .7, .2, 1);
+    --tb: 48px;                                   /* wireframe toolbar */
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"]  { color-scheme: dark; }
+  @media (pointer: coarse) { :root { --tap: 44px; } }
+}
+
+@layer base {
+  html { block-size: 100%; }
+  body {
+    block-size: 100%; background: var(--bg); color: var(--text);
+    font: 400 var(--fs-md)/1.55 var(--font-ui); -webkit-font-smoothing: antialiased;
+    text-wrap: pretty; overflow: hidden;
+  }
+  :lang(ar) { line-height: 1.75; }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.25; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+  ::selection { background: var(--accent-soft); }
+  code, kbd, .mono { font-family: var(--font-mono); font-size: .92em; }
+  .num { font-variant-numeric: tabular-nums; }
+  .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .skip { position: absolute; inset-inline-start: 8px; inset-block-start: -60px; z-index: 100; background: var(--accent); color: var(--accent-fg); padding: 8px 14px; border-radius: var(--r-md); }
+  .skip:focus { inset-block-start: 8px; }
+  .icon { inline-size: 18px; block-size: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .icon.sm { inline-size: 15px; block-size: 15px; }
+  [dir="rtl"] .flip { transform: scaleX(-1); }
+  ::-webkit-scrollbar { inline-size: 10px; block-size: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+}
+
+@layer components {
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: var(--tap); padding-inline: 14px; border-radius: var(--r-md); font-size: var(--fs-sm); font-weight: 550; white-space: nowrap; border: 1px solid var(--border); background: var(--surface); transition: background .15s, border-color .15s; }
+  .btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .btn.primary:hover { background: color-mix(in oklch, var(--accent), black 10%); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+  .btn.ghost:hover { background: var(--surface-2); color: var(--text); }
+  .btn.sm { min-block-size: 30px; padding-inline: 10px; font-size: var(--fs-xs); }
+  .btn.icon-only { inline-size: var(--tap); padding: 0; }
+  .btn.icon-only.sm { inline-size: 30px; }
+  .btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+  /* chips + badges (always icon/text + color, never color alone) */
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-block-size: 28px; padding-inline: 10px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); }
+  button.chip:hover { border-color: var(--accent-muted); color: var(--text); background: var(--accent-soft); }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; background: var(--surface-3); color: var(--text-2); }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.err { background: var(--err-soft); color: var(--err); }
+  .badge.acc { background: var(--accent-soft); color: var(--accent); }
+  .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  kbd { padding: 1px 6px; border: 1px solid var(--border-strong); border-block-end-width: 2px; border-radius: 5px; background: var(--surface); font-size: .75rem; color: var(--text-2); }
+  .field { inline-size: 100%; min-block-size: var(--tap); padding-inline: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+  .field:focus-visible { outline-offset: 0; border-color: var(--focus); }
+  .search { position: relative; }
+  .search .icon { position: absolute; inset-inline-start: 11px; inset-block-start: 50%; translate: 0 -50%; color: var(--text-3); pointer-events: none; }
+  .search .field { padding-inline-start: 36px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
+  .eyebrow { font-size: var(--fs-xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+  :lang(ar) .eyebrow { letter-spacing: 0; text-transform: none; }
+  .muted { color: var(--text-3); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .grow { flex: 1; min-inline-size: 0; }
+  .spacer { flex: 1; }
+  .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* tabs (roving, ARIA tabs pattern) */
+  .tabs { display: flex; gap: 2px; }
+  .tab { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; padding-inline: 12px; border-radius: var(--r-md); font-size: var(--fs-sm); font-weight: 550; color: var(--text-3); }
+  .tab:hover { color: var(--text); background: var(--surface-2); }
+  .tab[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); }
+  /* popover + dialog */
+  [popover] { margin: 0; inset: auto; padding: 6px; min-inline-size: 240px; max-inline-size: min(360px, 94vw); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--sh-2); }
+  [popover]:popover-open { animation: pop .14s var(--ease); }
+  @keyframes pop { from { opacity: 0; translate: 0 4px; } }
+  .menu-item { display: flex; align-items: center; gap: 10px; inline-size: 100%; padding: 8px 10px; border-radius: var(--r-md); font-size: var(--fs-sm); text-align: start; }
+  .menu-item:hover { background: var(--surface-2); }
+  .menu-item small { margin-inline-start: auto; color: var(--text-3); }
+  dialog { margin: auto; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); box-shadow: var(--sh-2); inline-size: min(520px, 94vw); }
+  dialog::backdrop { background: oklch(10% .02 265 / .5); backdrop-filter: blur(3px); }
+  dialog[open] { animation: pop .18s var(--ease); }
+  .switch { appearance: none; inline-size: 36px; block-size: 20px; border-radius: 20px; background: var(--surface-3); position: relative; cursor: pointer; transition: background .15s; flex: none; border: 1px solid var(--border-strong); }
+  .switch::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; inline-size: 14px; block-size: 14px; border-radius: 50%; background: var(--text-2); transition: inset-inline-start .15s var(--ease), background .15s; }
+  .switch:checked { background: var(--accent); border-color: transparent; }
+  .switch:checked::after { inset-inline-start: 18px; background: var(--accent-fg); }
+  /* status stepper */
+  .steps { list-style: none; padding: 0; display: grid; gap: 0; }
+  .step { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: start; padding-block: 6px; font-size: var(--fs-sm); position: relative; }
+  .step:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: 10px; inset-block: 28px -6px; inline-size: 2px; background: var(--border); }
+  .step .ind { inline-size: 22px; block-size: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); color: var(--text-3); }
+  .step.done .ind { background: var(--ok-soft); color: var(--ok); }
+  .step.active .ind { background: var(--accent-soft); color: var(--accent); }
+  .step.active .ind::after { content: ""; inline-size: 10px; block-size: 10px; border-radius: 50%; border: 2px solid currentColor; border-block-start-color: transparent; animation: spin .8s linear infinite; }
+  .step.skip-s { color: var(--text-3); }
+  .step .t { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; color: var(--text-3); font-size: var(--fs-xs); font-family: var(--font-mono); }
+  @keyframes spin { to { rotate: 360deg; } }
+  .skeleton { border-radius: var(--r-sm); background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .toast { position: fixed; inset-block-end: 20px; inset-inline-start: 50%; translate: -50% 20px; opacity: 0; pointer-events: none; z-index: 300; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: var(--r-md); font-size: var(--fs-sm); box-shadow: var(--sh-2); transition: .25s var(--ease); max-inline-size: 92vw; }
+  .toast.show { opacity: 1; translate: -50% 0; }
+  [dir="rtl"] .toast { translate: 50% 20px; } [dir="rtl"] .toast.show { translate: 50% 0; }
+}
+
+@layer layout {
+  /* ---------- App shell ---------- */
+  .frame { container: app / inline-size; inline-size: var(--vw, 100%); margin-inline: auto; block-size: calc(100dvh - var(--tb)); position: relative; background: var(--bg); transition: inline-size .3s var(--ease); }
+  body[data-vp="tablet"] .frame, body[data-vp="mobile"] .frame { border-inline: 1px solid var(--border-strong); box-shadow: var(--sh-2); }
+  .app {
+    --rail-w: 64px; --panel-w: 296px;
+    position: relative;
+    display: grid; block-size: 100%;
+    grid-template-columns: var(--rail-w) var(--panel-w) minmax(0, 1fr);
+    grid-template-areas: "rail panel main";
+    transition: grid-template-columns .28s var(--ease);
+  }
+  .app[data-sidebar="closed"],
+  .app[data-view="catalog"] { --panel-w: 0px; }
+  .rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; background: var(--surface); border-inline-end: 1px solid var(--border); }
+  .rail .logo { inline-size: 40px; block-size: 40px; margin-block-end: 10px; }
+  .rail-btn { inline-size: 100%; display: grid; justify-items: center; gap: 2px; padding: 8px 0 6px; border-radius: var(--r-md); color: var(--text-3); font-size: .6875rem; font-weight: 550; position: relative; }
+  .rail-btn:hover { background: var(--surface-2); color: var(--text); }
+  .rail-btn[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+  .rail-btn[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: -8px; inset-block: 10px; inline-size: 3px; border-radius: 3px; background: var(--accent); }
+  .rail-btn .pip { position: absolute; inset-block-start: 6px; inset-inline-end: 14px; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--ok); border: 2px solid var(--surface); }
+  .panel { grid-area: panel; position: relative; overflow: hidden; background: var(--bg); border-inline-end: 1px solid var(--border); display: flex; flex-direction: column; min-inline-size: 0; }
+  .app[data-sidebar="closed"] .panel,
+  .app[data-view="catalog"] .panel { border: 0; visibility: hidden; }
+  .panel-inner { inline-size: 296px; display: flex; flex-direction: column; block-size: 100%; }
+  .panel-bar { display: flex; align-items: center; gap: 8px; padding-block: 10px 0; padding-inline: 14px 8px; }
+  .panel-bar .eyebrow { flex: 1; min-inline-size: 0; }
+  .panel-head { padding: 10px 14px 10px; display: grid; gap: 10px; }
+  .panel-scrim { position: absolute; inset: 0; z-index: 15; grid-area: 1 / 1 / -1 / -1; border: 0; background: oklch(10% .02 265 / .45); }
+  .panel-body { overflow-y: auto; padding: 4px 8px 16px; flex: 1; }
+  .panel-body h3 { padding: 14px 8px 6px; }
+  .list-item { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: start; inline-size: 100%; padding: 8px; border-radius: var(--r-md); text-align: start; font-size: var(--fs-sm); color: var(--text-2); }
+  .list-item:hover { background: var(--surface-2); color: var(--text); }
+  .list-item[aria-current="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+  .list-item .icon { margin-block-start: 2px; color: var(--text-3); }
+  .list-item small { display: block; color: var(--text-3); font-size: var(--fs-xs); }
+  .main { grid-area: main; display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; background: var(--bg); }
+  .topbar { display: flex; align-items: center; gap: 8px; min-block-size: 56px; padding-inline: 16px; border-block-end: 1px solid var(--border); background: color-mix(in oklch, var(--bg) 88%, transparent); backdrop-filter: blur(8px); position: sticky; inset-block-start: 0; z-index: 5; }
+  .topbar .title { font-weight: 600; font-size: var(--fs-md); }
+  .ds-chip { display: inline-flex; align-items: center; gap: 8px; min-block-size: 32px; padding-inline: 10px 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); }
+  .ds-chip:hover { border-color: var(--border-strong); }
+  .scroll { flex: 1; overflow-y: auto; min-block-size: 0; scroll-behavior: smooth; }
+  .app[data-view="catalog"] #panelToggle { visibility: hidden; }
+
+  /* ---------- Thread ---------- */
+  .thread { max-inline-size: 780px; margin-inline: auto; padding: 28px 24px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .trace { padding: 14px 16px 16px; display: grid; gap: 16px; }
+  .cols-table td:first-child { white-space: nowrap; }
+  .msg-user { justify-self: end; max-inline-size: 78%; background: var(--surface-3); padding: 10px 16px; border-radius: var(--r-xl) var(--r-xl) 6px var(--r-xl); }
+  [dir="rtl"] .msg-user { border-radius: var(--r-xl) var(--r-xl) var(--r-xl) 6px; }
+  .msg-ai { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; min-inline-size: 0; }
+  .hero, .page { min-inline-size: 0; }
+  .avatar { inline-size: 32px; block-size: 32px; border-radius: 10px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
+  .avatar svg { inline-size: 20px; block-size: 20px; }
+  .ai-body { display: grid; gap: 16px; min-inline-size: 0; }
+  .answer { font-size: 1.0625rem; line-height: 1.65; }
+  .answer strong { font-weight: 650; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: var(--fs-xs); color: var(--text-3); }
+  .meta .verified { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: var(--r-pill); background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+  .result { overflow: hidden; }
+  .result-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-block-end: 1px solid var(--border); flex-wrap: wrap; }
+  .tablewrap { overflow: auto; max-block-size: 360px; }
+  table.data { inline-size: 100%; font-size: var(--fs-sm); }
+  table.data th { position: sticky; inset-block-start: 0; background: var(--surface-2); text-align: start; font-weight: 600; color: var(--text-2); padding: 10px 14px; white-space: nowrap; border-block-end: 1px solid var(--border); }
+  table.data th button { display: inline-flex; gap: 4px; align-items: center; font-weight: inherit; }
+  table.data th.n, table.data td.n { text-align: end; }
+  table.data td { padding: 11px 14px; border-block-end: 1px solid var(--border); }
+  table.data tbody tr:last-child td { border-block-end: 0; }
+  table.data tbody tr:hover { background: var(--surface-2); }
+  table.data td .bar { position: absolute; inset-block: 6px; inset-inline-end: 0; inline-size: calc(var(--w) * .55); background: var(--accent-soft); border-radius: 4px; z-index: 0; }
+  table.data td.bars { position: relative; }
+  table.data td.bars span.v { position: relative; z-index: 1; font-weight: 600; }
+  .result-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; font-size: var(--fs-xs); color: var(--text-3); border-block-start: 1px solid var(--border); background: var(--surface-2); }
+  pre.sql { margin: 0; padding: 16px 18px; background: var(--code-bg); font: .8125rem/1.7 var(--font-mono); overflow-x: auto; direction: ltr; text-align: left; tab-size: 2; }
+  .k { color: var(--c-kw); font-weight: 600; } .f { color: var(--c-fn); } .s { color: var(--c-str); } .i { color: var(--c-id); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+
+  /* ---------- Composer ---------- */
+  .composer-wrap { padding: 0 24px 16px; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+  .composer { max-inline-size: 780px; margin-inline: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--sh-2); padding: 10px 10px 8px 14px; transition: border-color .15s, box-shadow .15s; }
+  .composer:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in oklch, var(--focus) 22%, transparent), var(--sh-2); }
+  .composer textarea { inline-size: 100%; border: 0; outline: 0; background: none; resize: none; field-sizing: content; min-block-size: 3.2lh; max-block-size: 9lh; padding-block: 4px; font-size: var(--fs-md); }
+  .composer textarea::placeholder { color: var(--text-3); }
+  .composer-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .composer-hint { max-inline-size: 780px; margin: 8px auto 0; font-size: var(--fs-xs); color: var(--text-3); text-align: center; }
+  .send { inline-size: var(--tap); block-size: var(--tap); border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
+  .send:hover { background: color-mix(in oklch, var(--accent), black 10%); }
+  .send[disabled] { background: var(--surface-3); color: var(--text-3); cursor: not-allowed; }
+
+  /* ---------- Empty state ---------- */
+  .hero { max-inline-size: 780px; margin-inline: auto; padding: clamp(24px, 9vh, 88px) 24px 16px; display: grid; gap: 28px; }
+  .hero h1 { font-size: var(--fs-2xl); letter-spacing: -.02em; }
+  .suggest { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .suggest button { text-align: start; padding: 14px 16px; display: grid; gap: 6px; transition: border-color .15s, transform .15s var(--ease); }
+  .suggest button:hover { border-color: var(--accent-muted); transform: translateY(-2px); }
+  .suggest .q { font-weight: 550; }
+
+  /* ---------- Notice cards (edge states) ---------- */
+  .notice { display: grid; grid-template-columns: 36px 1fr; gap: 14px; padding: 16px; border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); }
+  .notice .ni { inline-size: 36px; block-size: 36px; border-radius: 10px; display: grid; place-items: center; }
+  .notice.err { border-color: color-mix(in oklch, var(--err) 35%, var(--border)); } .notice.err .ni { background: var(--err-soft); color: var(--err); }
+  .notice.warn { border-color: color-mix(in oklch, var(--warn) 35%, var(--border)); } .notice.warn .ni { background: var(--warn-soft); color: var(--warn); }
+  .notice.info .ni { background: var(--accent-soft); color: var(--accent); }
+  .choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; background: var(--surface); }
+  .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .choice:hover { border-color: var(--border-strong); }
+
+  /* ---------- Pages (catalog) ---------- */
+  .page { padding: 24px; max-inline-size: 1240px; margin-inline: auto; display: grid; gap: 20px; }
+  .page-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .page-head h1 { font-size: var(--fs-xl); }
+  .split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .tbl-list { display: grid; gap: 2px; padding: 6px; max-block-size: 62vh; overflow: auto; }
+  .detail { padding: 20px; display: grid; gap: 18px; }
+  .cols-table td, .cols-table th { padding: 9px 12px; font-size: var(--fs-sm); text-align: start; border-block-end: 1px solid var(--border); }
+  .cols-table th { color: var(--text-3); font-weight: 600; font-size: var(--fs-xs); }
+  .cards-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .stat { padding: 16px; display: grid; gap: 6px; }
+  .stat .v { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -.02em; }
+  .meter { block-size: 6px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
+  .meter > i { display: block; block-size: 100%; inline-size: var(--w); background: var(--accent); border-radius: 6px; }
+
+  /* ---------- Responsive (container queries on the frame) ---------- */
+  @container app (min-width: 881px) { .panel-scrim { display: none !important; } }
+  @container app (max-width: 880px) {
+    .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "rail"; }
+    .rail { flex-direction: row; justify-content: space-around; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); border-inline-end: 0; border-block-start: 1px solid var(--border); }
+    .rail .logo, .rail .rail-extra { display: none; }
+    .rail-btn { inline-size: auto; flex: 1; }
+    .rail-btn[aria-current="page"]::before { inset: auto 30% -4px; inline-size: auto; block-size: 3px; }
+    .panel { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: min(320px, 88%); z-index: 20; box-shadow: var(--sh-2); translate: -105% 0; transition: translate .25s var(--ease); visibility: visible !important; border-inline-end: 1px solid var(--border); }
+    [dir="rtl"] .panel { translate: 105% 0; }
+    .app[data-panel-open="true"] .panel { translate: 0 0; }
+    .app[data-view="catalog"] .panel { display: none; }
+    .panel-inner { inline-size: 100%; }
+    .thread { padding: 20px 16px; }
+    .composer-wrap { padding: 0 12px 10px; }
+    .suggest { grid-template-columns: 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .page { padding: 16px; }
+    .hide-narrow { display: none !important; }
+  }
+  @container app (min-width: 881px) {
+    .show-narrow { display: none !important; }
+    /* Restate the track so the column transition sees a new value. A custom property change alone does not. */
+    .app[data-sidebar="closed"],
+    .app[data-view="catalog"] { grid-template-columns: var(--rail-w) 0px minmax(0, 1fr); }
+  }
+  @container app (max-width: 560px) {
+    .msg-ai { grid-template-columns: minmax(0, 1fr); }
+    .msg-ai > .avatar { display: none; }
+    .answer { font-size: var(--fs-md); }
+    .msg-user { max-inline-size: 92%; }
+  }
+}
+
+@layer wireframe {
+  /* review toolbar (not part of the product UI) */
+  .wf-bar { direction: ltr; block-size: var(--tb); display: flex; align-items: center; gap: 10px; padding-inline: 12px; background: oklch(20% .03 265); color: oklch(95% .01 265); border-block-end: 1px solid oklch(32% .03 265); overflow-x: auto; position: relative; z-index: 60; }
+  .wf-bar .brand { font-weight: 700; font-size: var(--fs-sm); white-space: nowrap; display: flex; gap: 8px; align-items: center; }
+  .wf-bar .brand b { background: var(--spark); color: oklch(20% .03 265); padding: 1px 7px; border-radius: 5px; font-size: .6875rem; }
+  .wf-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: oklch(27% .03 265); }
+  .wf-seg button, .wf-seg a { padding: 5px 11px; border-radius: 7px; font-size: .78rem; font-weight: 550; color: oklch(80% .02 265); white-space: nowrap; }
+  .wf-seg button:hover { color: #fff; }
+  .wf-seg button[aria-pressed="true"] { background: oklch(97% .005 265); color: oklch(22% .03 265); }
+  .wf-div { inline-size: 1px; block-size: 22px; background: oklch(36% .03 265); flex: none; }
+  .wf-label { font-size: .6875rem; text-transform: uppercase; letter-spacing: .08em; color: oklch(68% .03 265); white-space: nowrap; }
+  .doc { block-size: calc(100dvh - var(--tb)); overflow-y: auto; }
+  .doc-in { max-inline-size: 1080px; margin-inline: auto; padding: 36px 24px 80px; display: grid; gap: 36px; }
+  .doc h1 { font-size: var(--fs-2xl); letter-spacing: -.02em; } .doc h2 { font-size: var(--fs-lg); margin-block-end: 12px; } .doc h3 { font-size: var(--fs-md); }
+  .doc p.lead { font-size: 1.0625rem; color: var(--text-2); max-inline-size: 70ch; margin-block-start: 8px; }
+  .doc ul.plain { padding-inline-start: 18px; display: grid; gap: 6px; color: var(--text-2); }
+  .findings { inline-size: 100%; font-size: var(--fs-sm); }
+  .findings th { text-align: start; padding: 8px 12px; font-size: var(--fs-xs); color: var(--text-3); border-block-end: 1px solid var(--border); }
+  .findings td { padding: 10px 12px; border-block-end: 1px solid var(--border); vertical-align: top; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .sw { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; font-size: var(--fs-xs); background: var(--surface); }
+  .sw i { display: block; block-size: 44px; }
+  .sw span { display: block; padding: 6px 10px; } .sw code { color: var(--text-3); }
+  .callout { padding: 14px 16px; border-radius: var(--r-md); background: var(--accent-soft); border: 1px solid color-mix(in oklch, var(--accent) 25%, transparent); font-size: var(--fs-sm); }
+}
+</style>
+</head>
+<body data-screen="chat-answer" data-vp="desktop">
+
+<!-- ======================= SVG ICON SPRITE ======================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 40 40"><path d="M8 16C8 28.5 12.5 32.5 20 32.5S32 28.5 32 16" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/><path d="M20 6.5l3.6 4.5L20 15.5 16.4 11 20 6.5Z" fill="oklch(79% .16 75)"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.2 8 8 9 4.8-1 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 11v9H4v-9h3Zm0 0 4-8c1.5 0 2.5 1 2 3l-.5 3H19a2 2 0 0 1 2 2.3l-1 6A2 2 0 0 1 18 20H7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 13V4H4v9h3Zm0 0 4 8c1.5 0 2.5-1 2-3l-.5-3H19a2 2 0 0 0 2-2.3l-1-6A2 2 0 0 0 18 4H7"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V7M16 16v-8"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17.5v.01"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-panel-r" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 0 0 5.6 7M4 4v4h4M4 13a8 8 0 0 0 14.4 4M20 20v-4h-4"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.5 4.5 3 7 8 8-5 1-7.5 3.5-8 8-.5-4.5-3-7-8-8 5-1 7.5-3.5 8-8Z"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to conversation</a>
+
+<!-- ======================= WIREFRAME REVIEW TOOLBAR ======================= -->
+<div class="wf-bar" role="toolbar" aria-label="Wireframe review controls">
+  <div class="brand"><b>WF v2</b> Nabeh Studio</div>
+  <div class="wf-div"></div>
+  <span class="wf-label">Screen</span>
+  <div class="wf-seg" id="screenSeg">
+    <button data-go="chat-answer">1 · Answer</button>
+    <button data-go="chat-empty">2 · Empty</button>
+    <button data-go="chat-stream">3 · Streaming</button>
+    <button data-go="chat-edge">4 · Edge states</button>
+    <button data-go="catalog">5 · Catalog</button>
+    <button data-go="system">6 · Design system</button>
+    <button data-go="review">7 · Review &amp; plan</button>
+  </div>
+  <div class="wf-div"></div>
+  <span class="wf-label">Viewport</span>
+  <div class="wf-seg" id="vpSeg">
+    <button data-vp="desktop" aria-pressed="true">Desktop</button>
+    <button data-vp="tablet">Tablet</button>
+    <button data-vp="mobile">Mobile</button>
+  </div>
+  <div class="wf-div"></div>
+  <div class="wf-seg" id="themeSeg" aria-label="Theme">
+    <button data-theme-set="system" aria-pressed="true">Auto</button>
+    <button data-theme-set="light">Light</button>
+    <button data-theme-set="dark">Dark</button>
+  </div>
+  <div class="wf-seg"><button id="dirBtn" aria-pressed="false">EN ⇄ عربي (RTL)</button></div>
+</div>
+
+<!-- ======================= PRODUCT SHELL ======================= -->
+<div class="frame" id="frame">
+<div class="app" id="app" data-view="chat" data-sidebar="open" data-panel-open="false">
+
+  <!-- Rail -->
+  <nav class="rail" aria-label="Primary">
+    <svg class="logo avatar" style="padding:6px;border-radius:12px" role="img" aria-label="Nabeh"><use href="#i-logo"/></svg>
+    <button class="rail-btn" data-nav="ask" aria-current="page"><svg class="icon"><use href="#i-chat"/></svg><span data-ar="اسأل">Ask</span></button>
+    <button class="rail-btn" data-nav="catalog"><svg class="icon"><use href="#i-table"/></svg><span data-ar="الجداول">Catalog</span></button>
+    <button class="rail-btn" data-nav="saved"><svg class="icon"><use href="#i-star"/></svg><span data-ar="المحفوظات">Saved</span></button>
+    <button class="rail-btn" data-nav="reports"><svg class="icon"><use href="#i-file"/></svg><span data-ar="التقارير">Reports</span></button>
+    <span class="spacer rail-extra"></span>
+    <button class="rail-btn rail-extra" data-nav="setup" aria-label="Setup"><svg class="icon"><use href="#i-gear"/></svg><span data-ar="الإعداد">Setup</span></button>
+  </nav>
+
+  <!-- Contextual panel -->
+  <button type="button" class="panel-scrim" id="panelScrim" hidden aria-label="Close sidebar"></button>
+
+  <aside class="panel" aria-label="Context">
+   <div class="panel-inner">
+    <div class="panel-bar">
+      <span class="eyebrow" id="panelLabel">Ask</span>
+      <button type="button" class="btn ghost icon-only sm" id="panelClose" aria-label="Close sidebar" title="Close sidebar"><svg class="icon sm"><use href="#i-x"/></svg></button>
+    </div>
+    <!-- ASK -->
+    <div data-panel="ask" style="display:contents">
+      <div class="panel-head">
+        <button class="btn primary" data-go="chat-empty" style="justify-content:flex-start"><svg class="icon"><use href="#i-plus"/></svg><span data-ar="محادثة جديدة">New chat</span></button>
+        <div class="card" style="padding:10px 12px;display:grid;gap:6px"><span class="eyebrow">This conversation</span><span class="trunc" style="font-size:var(--fs-sm)">Monthly results</span><button class="btn sm" data-toast="Conversation memory cleared" style="justify-self:start"><svg class="icon sm"><use href="#i-refresh"/></svg>Reset memory</button></div>
+      </div>
+      <div class="panel-body">
+        <h3 class="eyebrow row" style="gap:6px"><svg class="icon sm" style="color:var(--warn)"><use href="#i-shield"/></svg><span data-ar="أسئلة موثّقة">Verified questions</span></h3>
+        <button class="list-item" data-fill="Show completed totals by category for last month"><svg class="icon"><use href="#i-check"/></svg><span>Completed totals by category last month</span></button>
+        <button class="list-item" data-fill="ما هي أحدث السجلات خلال الأسبوع الماضي؟"><svg class="icon"><use href="#i-check"/></svg><span lang="ar">أحدث السجلات هذا الأسبوع</span></button>
+        <button class="list-item" data-fill="Which groups grew the most compared with last month?"><svg class="icon"><use href="#i-check"/></svg><span>Which groups grew the most</span></button>
+        <p class="muted" style="font-size:var(--fs-xs);padding:12px 8px">Past conversations are not listed yet — see Phase 3.</p>
+      </div>
+    </div>
+    <!-- SAVED -->
+    <div data-panel="saved" style="display:none">
+      <div class="panel-head"><h2 style="font-size:var(--fs-md)" data-ar="الاستعلامات المحفوظة">Saved queries</h2>
+        <div class="search"><svg class="icon"><use href="#i-search"/></svg><input class="field" type="search" placeholder="Filter saved" aria-label="Filter saved queries"></div></div>
+      <div class="panel-body" style="display:grid;gap:8px;align-content:start">
+        <article class="card" style="padding:12px;display:grid;gap:8px">
+          <div class="row"><strong class="grow trunc">Totals by category and month</strong><span class="badge acc"><svg class="icon sm"><use href="#i-cal"/></svg>Mon 08:00</span></div>
+          <div class="muted" style="font-size:var(--fs-xs)">Last run: 420 rows · <span style="color:var(--ok)">✓ Success</span></div>
+          <div class="row"><button class="btn sm primary"><svg class="icon sm"><use href="#i-send" style="rotate:90deg"/></svg>Run</button><button class="btn sm">Edit schedule</button></div>
+        </article>
+        <article class="card" style="padding:12px;display:grid;gap:8px">
+          <div class="row"><strong class="grow trunc">Top open items</strong><span class="badge">Manual</span></div>
+          <div class="muted" style="font-size:var(--fs-xs)">Never scheduled</div>
+          <div class="row"><button class="btn sm primary">Run</button><button class="btn sm"><svg class="icon sm"><use href="#i-cal"/></svg>Schedule…</button></div>
+        </article>
+      </div>
+    </div>
+    <!-- REPORTS -->
+    <div data-panel="reports" style="display:none">
+      <div class="panel-head"><h2 style="font-size:var(--fs-md)" data-ar="التقارير">Reports</h2><div class="muted" style="font-size:var(--fs-xs)">Durable exports · kept 7 days</div></div>
+      <div class="panel-body" style="display:grid;gap:8px;align-content:start">
+        <article class="card" style="padding:12px;display:grid;gap:8px">
+          <div class="row"><strong class="grow trunc">Volume 2026 Q3</strong><span class="badge ok"><svg class="icon sm"><use href="#i-check"/></svg>Ready</span></div>
+          <div class="muted" style="font-size:var(--fs-xs)">148,200 rows · XLSX · 18.4 MB · expires in 6 d</div>
+          <button class="btn sm primary" style="justify-self:start"><svg class="icon sm"><use href="#i-download"/></svg>Download</button>
+        </article>
+        <article class="card" style="padding:12px;display:grid;gap:8px">
+          <div class="row"><strong class="grow trunc">Full export FY26</strong><span class="badge acc">Running · 64%</span></div>
+          <div class="meter" role="progressbar" aria-valuenow="64" aria-valuemin="0" aria-valuemax="100" aria-label="Report progress"><i style="--w:64%"></i></div>
+          <div class="muted" style="font-size:var(--fs-xs)">320k / 500k rows streamed</div>
+          <button class="btn sm" style="justify-self:start">Cancel</button>
+        </article>
+        <article class="card" style="padding:12px;display:grid;gap:6px;opacity:.85">
+          <div class="row"><strong class="grow trunc">Status summary</strong><span class="badge">Expired</span></div>
+          <button class="btn sm" style="justify-self:start"><svg class="icon sm"><use href="#i-refresh"/></svg>Re-run</button>
+        </article>
+      </div>
+    </div>
+   </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main" id="main">
+    <header class="topbar">
+      <button class="btn ghost icon-only" id="panelToggle" aria-pressed="true" aria-label="Close sidebar" title="Close sidebar"><svg class="icon"><use href="#i-panel"/></svg></button>
+      <span class="ds-chip" title="Name and dialect come from the connected schema"><svg class="icon sm muted"><use href="#i-db"/></svg><strong>Connected database</strong><span class="muted hide-narrow">SQL dialect</span></span>
+      <span class="title trunc grow" id="topTitle" style="padding-inline:6px">Monthly results</span>
+      <button class="btn ghost sm hide-narrow" id="paletteBtn" aria-keyshortcuts="Control+K Meta+K"><svg class="icon sm"><use href="#i-search"/></svg><span data-ar="بحث">Search</span> <kbd>⌘K</kbd></button>
+      <button class="btn ghost icon-only" popovertarget="pop-user" aria-label="Account and preferences"><svg class="avatar" style="inline-size:28px;block-size:28px;border-radius:50%;font-size:.7rem;font-weight:700;background:linear-gradient(135deg,var(--accent),oklch(60% .16 320))" role="img" aria-label="ME"><text x="50%" y="55%" text-anchor="middle" dominant-baseline="middle" fill="white" font-size="11" font-weight="700">ME</text></svg></button>
+    </header>
+
+    <!-- ============ VIEW: CHAT ============ -->
+    <div id="view-chat" style="display:contents">
+      <div class="scroll" id="scroller" tabindex="-1">
+
+        <!-- 1 · ANSWER -->
+        <div class="thread" data-s="chat-answer">
+          <div class="msg-user" id="userMsg">Show completed totals by category for last month</div>
+          <article class="msg-ai" aria-label="Nabeh answer">
+            <div class="avatar"><svg><use href="#i-logo"/></svg></div>
+            <div class="ai-body">
+              <p class="answer" data-ar="بلغت السجلات المكتملة الشهر الماضي <strong>14,250</strong> عبر <strong>1,420 صفًا</strong>. تصدّرت <strong>الفئة أ</strong> بنسبة 54.2%.">
+                Completed records last month came to <strong>14,250</strong> across <strong>1,420 rows</strong>. <strong>Category A</strong> leads with 54.2%.
+              </p>
+              <div class="meta">
+                <button class="verified" popovertarget="pop-trust" style="border:0"><svg class="icon sm"><use href="#i-shield"/></svg><span data-ar="مُتحقَّق · قراءة فقط">Verified · read-only</span></button>
+                <span class="num">142 ms</span><span>·</span>
+                <span class="row" style="gap:4px"><svg class="icon sm"><use href="#i-bolt"/></svg>Served from cache</span><span>·</span>
+                <span class="num">3 rows</span>
+              </div>
+
+              <section class="card result" aria-label="Result">
+                <div class="result-head">
+                  <div class="tabs" role="tablist" aria-label="Result view">
+                    <button class="tab" role="tab" id="t-table" aria-selected="true" aria-controls="p-table"><svg class="icon sm"><use href="#i-table"/></svg><span data-ar="جدول">Table</span></button>
+                    <button class="tab" role="tab" id="t-sql" aria-selected="false" aria-controls="p-sql" tabindex="-1"><svg class="icon sm"><use href="#i-code"/></svg>SQL</button>
+                    <button class="tab" role="tab" id="t-trace" aria-selected="false" aria-controls="p-trace" tabindex="-1"><svg class="icon sm"><use href="#i-pulse"/></svg><span data-ar="التتبع">Trace</span></button>
+                  </div>
+                  <span class="spacer"></span>
+                  <button class="btn sm" popovertarget="pop-export"><svg class="icon sm"><use href="#i-download"/></svg><span data-ar="تصدير">Export</span><svg class="icon sm"><use href="#i-chev"/></svg></button>
+                  <button class="btn sm icon-only ghost" aria-label="Expand result"><svg class="icon sm"><use href="#i-expand"/></svg></button>
+                </div>
+
+                <div role="tabpanel" id="p-table" aria-labelledby="t-table" class="tablewrap">
+                  <table class="data">
+                    <caption class="sr-only">Completed totals by category</caption>
+                    <thead><tr>
+                      <th scope="col" aria-sort="none"><button>Category <svg class="icon sm muted"><use href="#i-sort"/></svg></button></th>
+                      <th scope="col" class="n" aria-sort="none"><button>Rows <svg class="icon sm muted"><use href="#i-sort"/></svg></button></th>
+                      <th scope="col" class="n" aria-sort="descending"><button style="color:var(--accent)">Amount <svg class="icon sm"><use href="#i-chev"/></svg></button></th>
+                      <th scope="col" class="n" aria-sort="none"><button>Avg days <svg class="icon sm muted"><use href="#i-sort"/></svg></button></th>
+                    </tr></thead>
+                    <tbody>
+                      <tr><th scope="row" style="text-align:start;font-weight:600;padding:11px 14px;border-block-end:1px solid var(--border)">Category A</th><td class="n num">780</td><td class="n num bars" style="--w:100%"><i class="bar" style="--w:100%"></i><span class="v">7,723,900</span></td><td class="n num">1.8</td></tr>
+                      <tr><th scope="row" style="text-align:start;font-weight:600;padding:11px 14px;border-block-end:1px solid var(--border)">Category B</th><td class="n num">410</td><td class="n num bars"><i class="bar" style="--w:53%"></i><span class="v">4,120,500</span></td><td class="n num">2.4</td></tr>
+                      <tr><th scope="row" style="text-align:start;font-weight:600;padding:11px 14px">Category C</th><td class="n num">230</td><td class="n num bars"><i class="bar" style="--w:31%"></i><span class="v">2,406,400</span></td><td class="n num">3.1</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div role="tabpanel" id="p-sql" aria-labelledby="t-sql" hidden>
+<pre class="sql"><span class="k">SELECT</span> <span class="i">c.name</span>, <span class="f">COUNT</span>(<span class="i">r.id</span>) <span class="k">AS</span> rows,
+       <span class="f">SUM</span>(<span class="i">r.amount</span>) <span class="k">AS</span> amount, <span class="f">AVG</span>(<span class="i">r.days</span>) <span class="k">AS</span> avg_days
+<span class="k">FROM</span> records r
+<span class="k">JOIN</span> categories c <span class="k">ON</span> r.category_id = c.id
+<span class="k">WHERE</span> r.status = <span class="s">'COMPLETED'</span>
+<span class="k">GROUP BY</span> c.name <span class="k">ORDER BY</span> amount <span class="k">DESC</span> <span class="k">LIMIT</span> 50;</pre>
+                  <div class="result-foot"><span class="row" style="gap:4px;color:var(--ok)"><svg class="icon sm"><use href="#i-check"/></svg>Guard passed</span><span>Dialect from schema</span><span class="spacer"></span><button class="btn sm ghost" data-toast="SQL copied"><svg class="icon sm"><use href="#i-copy"/></svg>Copy</button></div>
+                </div>
+
+                <div role="tabpanel" id="p-trace" aria-labelledby="t-trace" class="trace" hidden>
+                  <div>
+                    <h3 class="eyebrow" id="ins-trace" style="margin-block-end:8px">Stage timings</h3>
+                    <ol class="steps" aria-labelledby="ins-trace">
+                      <li class="step done"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Interpret</span><span class="t">8 ms</span></li>
+                      <li class="step done"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Plan</span><span class="t">45 ms</span></li>
+                      <li class="step skip-s"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Generate <span class="muted">· cached</span></span><span class="t">—</span></li>
+                      <li class="step done"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Validate</span><span class="t">3 ms</span></li>
+                      <li class="step done"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Execute</span><span class="t">28 ms</span></li>
+                      <li class="step done"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Answer</span><span class="t">58 ms</span></li>
+                    </ol>
+                    <p class="muted num" style="font-size:var(--fs-xs);margin-block-start:8px">Total 142 ms · from <code>stageTimings</code></p>
+                  </div>
+                  <div>
+                    <h3 class="eyebrow" style="margin-block-end:6px">Warnings</h3>
+                    <p class="muted" style="font-size:var(--fs-sm)">None. Items from <code>warnings[]</code> appear here.</p>
+                  </div>
+                  <div class="row" style="flex-wrap:wrap">
+                    <span style="font-size:var(--fs-sm);font-weight:600">Was the SQL correct?</span>
+                    <span class="spacer"></span>
+                    <button class="btn sm" data-toast="Marked correct — will help future matches"><svg class="icon sm"><use href="#i-up"/></svg>Yes</button>
+                    <button class="btn sm" popovertarget="pop-fb"><svg class="icon sm"><use href="#i-down"/></svg>No, fix it</button>
+                  </div>
+                </div>
+
+                <div class="result-foot">
+                  <span class="num"><strong style="color:var(--text)">3</strong> of 3 rows</span>
+                  <span class="spacer"></span>
+                  <button class="btn sm" data-go-nav="reports" data-toast="Report queued — track it in Reports"><svg class="icon sm"><use href="#i-file"/></svg>Run full report</button>
+                </div>
+              </section>
+
+              <div class="actions" role="group" aria-label="Message actions">
+                <button class="btn ghost icon-only sm" aria-label="Helpful" data-toast="Thanks — positive feedback saved" aria-pressed="false"><svg class="icon sm"><use href="#i-up"/></svg></button>
+                <button class="btn ghost icon-only sm" aria-label="Not helpful" popovertarget="pop-fb"><svg class="icon sm"><use href="#i-down"/></svg></button>
+                <button class="btn ghost sm" data-toast="Answer copied"><svg class="icon sm"><use href="#i-copy"/></svg>Copy</button>
+                <button class="btn ghost sm" id="saveBtn"><svg class="icon sm"><use href="#i-star"/></svg><span data-ar="حفظ">Save</span></button>
+                <button class="btn ghost sm" id="saveBtn2"><svg class="icon sm"><use href="#i-cal"/></svg><span data-ar="جدولة">Schedule</span></button>
+                <button class="btn ghost sm" data-go="chat-stream"><svg class="icon sm"><use href="#i-refresh"/></svg><span data-ar="إعادة">Regenerate</span></button>
+              </div>            </div>
+          </article>
+        </div>
+
+        <!-- 2 · EMPTY -->
+        <div class="hero" data-s="chat-empty" hidden>
+          <div style="display:grid;gap:10px">
+            <svg class="avatar" style="inline-size:48px;block-size:48px;padding:9px;border-radius:14px"><use href="#i-logo"/></svg>
+            <h1 data-ar="ماذا نراجع اليوم؟">What should we look into today?</h1>
+            <p class="muted" data-ar="اسأل بالعربية أو بالإنجليزية. يجيب نابه من قاعدة البيانات التي تتصل بها.">Ask in English or Arabic. Nabeh answers from the database you connect.</p>
+          </div>
+          <div class="suggest" role="list">
+            <button class="card" role="listitem" data-fill="Show completed totals by category for last month"><span class="badge ok" style="justify-self:start"><svg class="icon sm"><use href="#i-check"/></svg>Verified</span><span class="q">Completed totals by category last month</span></button>
+            <button class="card" role="listitem" lang="ar" dir="rtl" data-fill="ما هي أحدث السجلات خلال الأسبوع الماضي؟"><span class="badge ok" style="justify-self:start"><svg class="icon sm"><use href="#i-check"/></svg>موثّق</span><span class="q">أحدث السجلات خلال الأسبوع الماضي</span></button>
+            <button class="card" role="listitem" data-fill="Which groups grew the most compared with last month?"><span class="badge ok" style="justify-self:start"><svg class="icon sm"><use href="#i-check"/></svg>Verified</span><span class="q">Which groups grew the most</span></button>
+            <button class="card" role="listitem" data-go-nav="catalog"><span class="badge acc" style="justify-self:start"><svg class="icon sm"><use href="#i-table"/></svg>Explore</span><span class="q">Browse the tables I can query</span></button>
+          </div>
+        </div>
+
+        <!-- 3 · STREAMING -->
+        <div class="thread" data-s="chat-stream" hidden>
+          <div class="msg-user">Show completed totals by category for last month</div>
+          <article class="msg-ai" aria-label="Nabeh is working" aria-busy="true">
+            <div class="avatar"><svg><use href="#i-logo"/></svg></div>
+            <div class="ai-body">
+              <section class="card" style="padding:14px 16px" aria-live="polite">
+                <div class="row" style="margin-block-end:6px"><strong style="font-size:var(--fs-sm)">Working on it…</strong><span class="spacer"></span><button class="btn sm"><svg class="icon sm"><use href="#i-stop"/></svg>Stop</button></div>
+                <ol class="steps">
+                  <li class="step done"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Interpret <span class="muted">· English</span></span><span class="t">12 ms</span></li>
+                  <li class="step done"><span class="ind"><svg class="icon sm"><use href="#i-check"/></svg></span><span>Plan <span class="muted">· tables from the schema</span></span><span class="t">45 ms</span></li>
+                  <li class="step active"><span class="ind"></span><span><strong>Generate SQL</strong></span><span class="t">…</span></li>
+                  <li class="step"><span class="ind"></span><span class="muted">Validate</span><span class="t"></span></li>
+                  <li class="step"><span class="ind"></span><span class="muted">Execute</span><span class="t"></span></li>
+                  <li class="step"><span class="ind"></span><span class="muted">Answer</span><span class="t"></span></li>
+                </ol>
+                <p class="muted" style="font-size:var(--fs-xs);margin-block-start:8px">Stage names and messages come straight from the SSE <code>stage</code> events.</p>
+              </section>
+              <div class="card" style="padding:14px;display:grid;gap:10px" aria-hidden="true">
+                <div class="skeleton" style="block-size:14px;inline-size:40%"></div>
+                <div class="skeleton" style="block-size:12px"></div><div class="skeleton" style="block-size:12px;inline-size:92%"></div><div class="skeleton" style="block-size:12px;inline-size:70%"></div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- 4 · EDGE STATES -->
+        <div class="thread" data-s="chat-edge" hidden>
+          <p class="eyebrow">A · Blocked by the safety guard</p>
+          <div class="msg-user">Delete all cancelled records</div>
+          <article class="msg-ai"><div class="avatar"><svg><use href="#i-logo"/></svg></div>
+            <div class="ai-body">
+              <div class="notice err" role="alert"><span class="ni"><svg class="icon"><use href="#i-lock"/></svg></span>
+                <div style="display:grid;gap:8px"><strong>This workspace is read-only, so I can’t change data.</strong>
+                  <span class="muted">Nabeh only answers questions by reading data. Try asking to list or count instead.</span>
+                  <span class="mono muted" style="font-size:var(--fs-xs)">code: MUTATIVE_INTENT</span></div></div>
+            </div></article>
+
+          <p class="eyebrow">B · Failures from the error event</p>
+          <article class="msg-ai"><div class="avatar"><svg><use href="#i-logo"/></svg></div>
+            <div class="ai-body" style="gap:12px">
+              <div class="notice warn"><span class="ni"><svg class="icon"><use href="#i-search"/></svg></span>
+                <div style="display:grid;gap:8px"><strong>No rows matched your question.</strong>
+                  <span class="muted">Nothing in the data fits those filters.</span>
+                  <div class="row"><button class="btn ghost sm" data-go="chat-answer">Show SQL</button></div></div></div>
+              <div class="notice err" role="alert"><span class="ni"><svg class="icon"><use href="#i-alert"/></svg></span>
+                <div style="display:grid;gap:8px"><strong>The AI language model service is currently unavailable.</strong>
+                  <span class="muted">Your question is still in the box. Try again in a moment.</span>
+                  <div class="row"><button class="btn sm primary" data-go="chat-stream"><svg class="icon sm"><use href="#i-refresh"/></svg>Retry</button><span class="spacer"></span><span class="mono muted" style="font-size:var(--fs-xs)">code: LLM_UNAVAILABLE</span></div></div></div>
+              <div class="notice err" role="alert"><span class="ni"><svg class="icon"><use href="#i-alert"/></svg></span>
+                <div style="display:grid;gap:8px"><strong>The query produced more rows than permitted.</strong>
+                  <span class="muted">Narrow the question, or run it as a full report.</span>
+                  <div class="row"><button class="btn sm" data-go-nav="reports"><svg class="icon sm"><use href="#i-file"/></svg>Run as report</button><span class="spacer"></span><span class="mono muted" style="font-size:var(--fs-xs)">code: TOO_MANY_ROWS</span></div></div></div>
+            </div></article>
+        </div>
+      </div>
+
+      <!-- Composer -->
+      <div class="composer-wrap" id="composerWrap">
+        <form class="composer" id="composer" onsubmit="return false">
+          <label for="prompt" class="sr-only">Ask a question about your data</label>
+          <textarea id="prompt" rows="2" placeholder="Ask about your data — in English or العربية" data-ar-ph="اسأل عن بياناتك بالعربية أو الإنجليزية"></textarea>
+          <div class="composer-bar">
+            <button type="button" class="chip" popovertarget="pop-run"><svg class="icon sm"><use href="#i-sliders"/></svg><span class="hide-narrow">Cache · Fast · Explain</span><span class="show-narrow">Run</span></button>
+            <span class="spacer"></span>
+            <span class="chip hide-narrow" style="border-style:dashed"><svg class="icon sm"><use href="#i-globe"/></svg>Auto EN / AR</span>
+            <button type="submit" class="send" id="sendBtn" aria-label="Ask" data-go="chat-stream"><svg class="icon flip-none"><use href="#i-send"/></svg></button>
+          </div>
+        </form>
+        <p class="composer-hint hide-narrow"><kbd>Enter</kbd> ask · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · Answers can be wrong — check the SQL.</p>
+      </div>
+    </div>
+
+    <!-- ============ VIEW: CATALOG ============ -->
+    <div class="scroll" id="view-catalog" hidden>
+      <div class="page">
+        <div class="page-head"><h1 data-ar="الجداول">Catalog</h1><span class="spacer"></span>
+          <div class="search" style="min-inline-size:240px"><svg class="icon"><use href="#i-search"/></svg><input class="field" type="search" placeholder="Filter tables or columns" aria-label="Filter tables"></div></div>
+        <div class="split">
+          <nav class="card tbl-list" aria-label="Tables">
+            <button class="list-item" aria-current="true"><svg class="icon"><use href="#i-table"/></svg><span>records<small>from schema</small></span></button>
+            <button class="list-item"><svg class="icon"><use href="#i-table"/></svg><span>categories<small>from schema</small></span></button>
+            <button class="list-item"><svg class="icon"><use href="#i-table"/></svg><span>accounts<small>from schema</small></span></button>
+          </nav>
+          <section class="card detail" aria-labelledby="dt">
+            <div class="row" style="flex-wrap:wrap"><h2 id="dt" class="mono" style="font-size:var(--fs-lg)">records</h2><span class="muted grow">Description, synonyms, and columns come from the connected schema</span><button class="btn primary sm" data-go="chat-empty" data-fill="Show the latest 10 records"><svg class="icon sm"><use href="#i-chat"/></svg>Ask about this table</button></div>
+            <div class="row" style="flex-wrap:wrap"><span class="eyebrow">Also called</span><span class="chip">items</span><span class="chip">سجلات</span><span class="chip">entries</span></div>
+            <div style="overflow:auto"><table class="cols-table" style="inline-size:100%">
+              <thead><tr><th>Column</th><th>Type</th><th>Meaning</th><th>Sample / values</th></tr></thead>
+              <tbody>
+                <tr><td class="mono"><svg class="icon sm" style="color:var(--warn);vertical-align:-3px"><use href="#i-key"/></svg> id</td><td class="mono muted">from schema</td><td>Primary key</td><td class="muted">—</td></tr>
+                <tr><td class="mono">name</td><td class="mono muted">from schema</td><td>Display name</td><td class="mono muted">from samples</td></tr>
+                <tr><td class="mono">status</td><td class="mono muted">from schema</td><td>Lifecycle state</td><td><span class="badge">OPEN</span> <span class="badge">CLOSED</span> <span class="badge">PENDING</span></td></tr>
+                <tr><td class="mono">amount</td><td class="mono muted">from schema</td><td>Numeric measure</td><td class="muted">—</td></tr>
+                <tr><td class="mono"><svg class="icon sm" style="color:var(--accent);vertical-align:-3px"><use href="#i-link"/></svg> category_id</td><td class="mono muted">→ categories.id</td><td>Related category</td><td class="muted">—</td></tr>
+              </tbody></table></div>
+            <div><h3 class="eyebrow" style="margin-block-end:8px">Relationships</h3>
+              <svg viewBox="0 0 560 90" role="img" aria-label="records joins categories and accounts" style="inline-size:100%;max-inline-size:560px;direction:ltr">
+                <g font-size="12" style="font-family:var(--font-mono)"><rect x="10" y="30" width="120" height="32" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)"/><text x="70" y="50" text-anchor="middle" fill="var(--text-2)">categories</text>
+                <rect x="220" y="30" width="120" height="32" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="280" y="50" text-anchor="middle" fill="var(--accent)" font-weight="600">records</text>
+                <rect x="430" y="30" width="120" height="32" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)"/><text x="490" y="50" text-anchor="middle" fill="var(--text-2)">accounts</text>
+                <path d="M130 46h90M340 46h90" stroke="var(--text-3)" stroke-width="1.5"/></g></svg></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<!-- ======================= DOC SCREEN: DESIGN SYSTEM ======================= -->
+<div class="doc" id="doc-system" hidden>
+ <div class="doc-in">
+  <header><h1>Design system</h1><p class="lead">Tokens first. Every colour, radius and shadow below is a CSS custom property, so PrimeNG theming, light/dark and any future brand-skin share one source. Colours use OKLCH with <code>light-dark()</code>, so a single declaration serves both themes.</p></header>
+  <section><h2>Colour roles</h2>
+    <div class="swatches">
+      <div class="sw"><i style="background:var(--bg)"></i><span>bg <code>canvas</code></span></div>
+      <div class="sw"><i style="background:var(--surface)"></i><span>surface <code>cards</code></span></div>
+      <div class="sw"><i style="background:var(--surface-3)"></i><span>surface-3 <code>user msg</code></span></div>
+      <div class="sw"><i style="background:var(--text)"></i><span>text <code>≥ 12:1</code></span></div>
+      <div class="sw"><i style="background:var(--text-3)"></i><span>text-3 <code>≥ 4.5:1</code></span></div>
+      <div class="sw"><i style="background:var(--accent)"></i><span>accent <code>actions, focus</code></span></div>
+      <div class="sw"><i style="background:var(--accent-soft)"></i><span>accent-soft <code>selection</code></span></div>
+      <div class="sw"><i style="background:var(--ok)"></i><span>ok <code>verified</code></span></div>
+      <div class="sw"><i style="background:var(--warn)"></i><span>warn <code>attention</code></span></div>
+      <div class="sw"><i style="background:var(--err)"></i><span>err <code>blocked, failed</code></span></div>
+      <div class="sw"><i style="background:var(--spark)"></i><span>spark <code>logo only</code></span></div>
+    </div>
+    <p class="muted" style="font-size:var(--fs-sm);margin-block-start:10px">One accent hue. Status colours always travel with an icon and a word — never colour alone.</p></section>
+  <section><h2>Typography</h2>
+    <div class="grid-2"><div class="card" style="padding:20px;display:grid;gap:8px">
+      <div style="font-size:var(--fs-2xl);font-weight:650;letter-spacing:-.02em">Display 32 / 650</div>
+      <div style="font-size:var(--fs-xl);font-weight:650">Title 24 / 650</div>
+      <div style="font-size:1.0625rem">Answer 17 / 400 — the first thing people read</div>
+      <div>Body 15 / 400 — default UI text</div>
+      <div style="font-size:var(--fs-sm)">Small 13 — controls, table cells</div>
+      <div style="font-size:var(--fs-xs)" class="muted">Caption 12 — the minimum size anywhere</div>
+      <div class="mono num">SELECT 7,723,900 — mono, tabular</div></div>
+     <div class="card" style="padding:20px;display:grid;gap:10px" lang="ar" dir="rtl"><div style="font-size:var(--fs-xl);font-weight:650">عنوان رئيسي بخط عربي واضح</div><div>نص أساسي بارتفاع سطر أكبر (1.75) لأن الحروف العربية تحتاج مساحة رأسية أكبر.</div><div class="muted" style="font-size:var(--fs-sm)">UI: Inter + IBM Plex Sans Arabic, self-hosted variable fonts.</div></div></div></section>
+  <section><h2>Components</h2>
+    <div class="card" style="padding:20px;display:grid;gap:18px">
+      <div class="row" style="flex-wrap:wrap"><button class="btn primary">Primary</button><button class="btn">Secondary</button><button class="btn ghost">Ghost</button><button class="btn primary sm">Small</button><button class="btn icon-only" aria-label="Copy"><svg class="icon"><use href="#i-copy"/></svg></button><button class="btn" disabled style="opacity:.5;cursor:not-allowed">Disabled</button></div>
+      <div class="row" style="flex-wrap:wrap"><span class="badge ok"><svg class="icon sm"><use href="#i-check"/></svg>Verified</span><span class="badge warn"><svg class="icon sm"><use href="#i-alert"/></svg>Degraded</span><span class="badge err"><svg class="icon sm"><use href="#i-lock"/></svg>Blocked</span><span class="badge acc">Cron</span><span class="chip"><svg class="icon sm"><use href="#i-table"/></svg>@table</span><kbd>⌘K</kbd></div>
+      <div class="row" style="flex-wrap:wrap"><div class="search" style="inline-size:260px"><svg class="icon"><use href="#i-search"/></svg><input class="field" placeholder="Input (focus me)"></div><label class="row"><input type="checkbox" class="switch" checked> Switch</label><div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">Tab</button><button class="tab" role="tab">Tab</button></div></div>
+    </div></section>
+  <section><h2>Motion, shape, depth</h2>
+    <ul class="plain"><li>Durations 140–280 ms, <code>cubic-bezier(.2,.7,.2,1)</code>; animate <code>opacity</code>, <code>translate</code> and grid tracks only.</li><li>Radii 6 / 10 / 14 / 20 px; shadows only on floating layers (popover, dialog, composer).</li><li><code>prefers-reduced-motion</code> collapses every transition; streaming uses a text caret, not bouncing dots.</li><li>Targets 36 px (44 px on coarse pointers); visible 2 px focus ring on every interactive element.</li></ul></section>
+ </div>
+</div>
+
+<!-- ======================= DOC SCREEN: REVIEW & PLAN ======================= -->
+<div class="doc" id="doc-review" hidden>
+ <div class="doc-in">
+  <header><h1>Review of v1 &amp; proposal for v2</h1><p class="lead">v1 had the right product instincts — bilingual, trust-forward, command palette, async reports. It stalled on foundations: styling stack, accessibility, RTL and information hierarchy. v2 keeps the instincts and rebuilds the foundations to match the real stack (Angular 20 + PrimeNG 20).</p></header>
+
+  <section><h2>Findings on the previous wireframe</h2>
+   <div class="card" style="overflow:auto"><table class="findings">
+    <thead><tr><th>Sev.</th><th>Finding</th><th>v2 answer</th></tr></thead>
+    <tbody>
+     <tr><td><span class="badge err">High</span></td><td>Styling relied on an unofficial Tailwind script URL plus <code>!important</code>; the product uses PrimeNG + <code>@primeuix/themes</code>, not Tailwind. Not buildable as drawn.</td><td>Token-based CSS that maps 1:1 onto a PrimeNG preset (<code>definePreset</code>); no CDN.</td></tr>
+     <tr><td><span class="badge err">High</span></td><td>Accessibility: clickable <code>div</code>/<code>span</code>, no focus ring, 10–11 px text, slate-400 on white below 4.5:1, emoji as icons, modals without focus trap/Esc, toasts not live regions, sort arrows without <code>aria-sort</code>, flex <code>&lt;td&gt;</code> breaking table semantics.</td><td>Semantic landmarks, ARIA tabs/dialog/popover, 12 px floor, verified contrast tokens, SVG icons with labels, live regions.</td></tr>
+     <tr><td><span class="badge err">High</span></td><td>RTL via physical utilities (<code>left-3</code>, <code>text-right</code>, <code>border-l</code>) and string-swapping JS; layout can’t truly mirror.</td><td>Logical properties only; toggle <code>dir</code> and the whole layout mirrors (try the toolbar).</td></tr>
+     <tr><td><span class="badge warn">Med</span></td><td>Icon-picker and “Change Icon” live in production chrome — a design decision leaking into the product.</td><td>Removed. Nun + amber spark kept as the mark; decide brand once.</td></tr>
+     <tr><td><span class="badge warn">Med</span></td><td>Header carries ~9 controls; pipeline settings hidden in a header menu far from where they matter.</td><td>Slim top bar (sidebar · data source · title · search · account); run settings live in the composer.</td></tr>
+     <tr><td><span class="badge warn">Med</span></td><td>Four 11 px sidebar tabs, trust badges repeated five times, one long stacked answer card.</td><td>Rail + closable contextual panel; one “Verified” pill; answer → Table / SQL / Trace tabs.</td></tr>
+     <tr><td><span class="badge warn">Med</span></td><td>Only the happy path drawn. No empty, streaming, blocked, zero-row, offline or mobile states; Catalog page missing.</td><td>Screens 2–4 plus a viewport switch.</td></tr>
+     <tr><td><span class="badge">Low</span></td><td>Dark verified only; ~300 hard-coded colour classes; stage bar detached from the answer; Google Fonts CDN (breaks air-gapped Docker/Helm installs).</td><td>Light/dark/auto from tokens; progress lives inside the message; self-hosted variable fonts.</td></tr>
+    </tbody></table></div></section>
+
+  <section><h2>What changed — and why</h2>
+   <div class="grid-2">
+    <div class="card" style="padding:18px"><h3>Information architecture</h3><ul class="plain" style="margin-block-start:8px"><li><b>Rail</b> for destinations: Ask, Catalog, Saved, Reports. The rail stays put.</li><li><b>Contextual panel</b> for the current destination (verified questions, saved, reports). Close it from the top bar, the panel’s close button, or the dimmed backdrop on small screens. Choosing Ask, Saved, or Reports opens it again.</li><li><b>Pipeline trace</b> is a tab on the result (Table / SQL / Trace): stage timings, warnings, and “was the SQL correct?”. No separate window. While a question is running, the same stages stay inline in the message.</li></ul></div>
+    <div class="card" style="padding:18px"><h3>Conversation UX</h3><ul class="plain" style="margin-block-start:8px"><li>Answer first, evidence second; 780 px reading column.</li><li>Streaming shows real stages (they already exist as SSE <code>StageEvent</code>s) inside the message.</li><li>Blocked and failed requests use the backend’s own error codes and messages.</li></ul></div>
+    <div class="card" style="padding:18px"><h3>Modern platform techniques</h3><ul class="plain" style="margin-block-start:8px"><li>OKLCH + <code>light-dark()</code>, <code>@layer</code>, container queries (components respond to their frame, not the window).</li><li>Native <code>&lt;dialog&gt;</code>, Popover API, <code>field-sizing: content</code>, animated grid tracks, <code>text-wrap: balance/pretty</code>.</li><li>Keyboard-first: ⌘K palette, roving tabs, <code>/</code> and <code>@</code> in composer.</li></ul></div>
+    <div class="card" style="padding:18px"><h3>Angular 20 / PrimeNG mapping</h3><ul class="plain" style="margin-block-start:8px"><li>Signals + zoneless change detection; stage events → <code>signal&lt;Stage[]&gt;</code>.</li><li><code>@defer</code> for the Catalog route; CDK virtual scroll for long tables/threads.</li><li>CDK <code>LiveAnnouncer</code>, <code>FocusTrap</code>, Overlay; keep PrimeNG Table/Dialog/Toast, restyled via preset tokens.</li></ul></div>
+   </div></section>
+
+  <section><h2>Scope: Phase 1 uses only what the backend already serves</h2>
+   <div class="grid-2">
+    <div class="card" style="padding:18px"><h3>In this wireframe (existing APIs)</h3><ul class="plain" style="margin-block-start:8px"><li>Ask and stream: <code>/api/ask</code>, <code>/api/ask/stream</code> (six stages: Interpret, Plan, Generate, Validate, Execute, Answer).</li><li>Catalog and verified questions: <code>/api/schema</code>.</li><li>Feedback, memory reset, saved queries and schedules, reports, <code>/api/me</code>.</li><li>Run settings: use-cache, fast mode, and explain (<code>useCache</code>, <code>fastMode</code>, <code>synthesizeAnswer</code>).</li></ul></div>
+    <div class="card" style="padding:18px"><h3>Deliberately left out (needs backend)</h3><ul class="plain" style="margin-block-start:8px"><li><b>Phase 2:</b> tables used, guard checks and EXPLAIN estimate in the trace; error suggestions; row counts in the catalog.</li><li><b>Phase 3:</b> conversation history list, clarification choices, Health and Activity pages, data-source switcher, follow-up chips, table pinning.</li></ul></div>
+   </div></section>
+
+  <section><h2>Proposed rollout</h2>
+   <ol class="plain" style="padding-inline-start:20px">
+    <li><b>Foundations</b> — tokens, PrimeNG preset, fonts, logical-property sweep, RTL check.</li>
+    <li><b>Shell</b> — rail, closable contextual panel, slim top bar, responsive container breakpoints.</li>
+    <li><b>Conversation</b> — assistant message split into <i>answer · result card</i>; composer with run settings; streaming and error states.</li>
+    <li><b>Pipeline trace</b> — Trace tab on the result card: stage timings, warnings, feedback.</li>
+    <li><b>Catalog and Setup</b> on the same primitives. Then an a11y audit (axe, keyboard, screen reader, EN and AR).</li>
+   </ol></section>
+
+  <section><h2>Decisions I need from you</h2>
+   <div class="callout"><ol class="plain" style="padding-inline-start:20px">
+    <li><b>Pipeline trace:</b> decided — a Trace tab on the result, not a separate panel.</li>
+    <li><b>Default theme:</b> follow the OS (proposed) or dark-first like v1?</li>
+    <li><b>Component library:</b> stay on PrimeNG (proposed, lower risk) or move to headless primitives later?</li>
+    <li><b>Brand mark:</b> confirm Nun + spark (Option A) so the picker can be dropped for good.</li>
+   </ol></div></section>
+ </div>
+</div>
+
+<!-- ======================= OVERLAYS ======================= -->
+<div popover id="pop-user"><div class="row" style="padding:8px 10px"><strong>Mohamed Elsawy</strong></div>
+  <button class="menu-item" id="menuLang"><svg class="icon"><use href="#i-globe"/></svg>Language<small>English / العربية</small></button>
+  <button class="menu-item" id="menuTheme"><svg class="icon"><use href="#i-sun"/></svg>Theme<small>Auto / Light / Dark</small></button>
+  <button class="menu-item"><svg class="icon"><use href="#i-key"/></svg>Keyboard shortcuts<small>?</small></button>
+  <button class="menu-item"><svg class="icon"><use href="#i-user"/></svg>Sign out</button></div>
+
+<div popover id="pop-trust"><div style="padding:10px;display:grid;gap:8px;font-size:var(--fs-sm)"><strong class="row"><svg class="icon" style="color:var(--ok)"><use href="#i-shield"/></svg>Why this is safe</strong>
+  <span class="muted">The generated SQL passed the safety guard before it ran, and queries execute on a read-only connection.</span>
+  <button class="btn sm" id="showTrace">Show pipeline trace</button></div></div>
+
+<div popover id="pop-export" role="menu">
+  <button class="menu-item" role="menuitem" data-toast="Downloading 3 rows as CSV"><svg class="icon"><use href="#i-download"/></svg>Visible rows (CSV)<small>Instant</small></button>
+  <button class="menu-item" role="menuitem" data-go-nav="reports" data-toast="Full CSV report queued"><svg class="icon"><use href="#i-file"/></svg>Full report (CSV)<small>Background job</small></button>
+  <button class="menu-item" role="menuitem" data-go-nav="reports" data-toast="Full XLSX report queued"><svg class="icon"><use href="#i-file"/></svg>Full report (XLSX)<small>Background job</small></button></div>
+
+<div popover id="pop-run"><div style="padding:8px 10px;display:grid;gap:14px;min-inline-size:280px"><strong style="font-size:var(--fs-sm)">Run settings</strong>
+  <label class="row"><span class="grow"><b style="font-size:var(--fs-sm)" data-ar="استخدام الذاكرة">Use cache</b><br><small class="muted" data-ar="مطابقة حرفية ودلالية">Exact (L1) and semantic (L2) matches</small></span><input type="checkbox" class="switch" checked></label>
+  <label class="row"><span class="grow"><b style="font-size:var(--fs-sm)" data-ar="الوضع السريع">Fast mode</b><br><small class="muted" data-ar="يدمج الفهم مع توليد SQL في طلب واحد">Fold interpretation into SQL generation</small></span><input type="checkbox" class="switch" checked aria-label="Fast mode"></label>
+  <label class="row"><span class="grow"><b style="font-size:var(--fs-sm)" data-ar="اشرح بالكلمات">Explain in words</b><br><small class="muted" data-ar="اكتب ملخصًا للنتيجة">Write a summary of the result</small></span><input type="checkbox" class="switch" checked></label></div></div>
+
+<div popover id="pop-fb"><form style="padding:10px;display:grid;gap:10px;min-inline-size:300px" onsubmit="return false"><strong style="font-size:var(--fs-sm)">What was wrong?</strong>
+  <textarea class="field" rows="3" placeholder="Optional: what was wrong, or the correct SQL" style="padding-block:8px;font-family:var(--font-mono)"></textarea>
+  <button class="btn primary sm" data-toast="Thanks — flagged for review" style="justify-self:end">Send feedback</button></form></div>
+
+<dialog id="saveDlg" aria-labelledby="saveT">
+  <form method="dialog" style="display:grid">
+    <div class="row" style="padding:18px 20px 6px"><h2 id="saveT" style="font-size:var(--fs-lg)">Save query</h2><span class="spacer"></span><button class="btn ghost icon-only sm" value="cancel" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div style="padding:8px 20px 16px;display:grid;gap:14px">
+      <label style="display:grid;gap:6px"><span style="font-size:var(--fs-sm);font-weight:600">Name</span><input class="field" value="Completed totals by category"></label>
+      <p class="muted" style="font-size:var(--fs-sm)">Keep this question in Saved so you can run it again.</p>
+    </div>
+    <div class="row" style="justify-content:flex-end;padding:12px 20px 18px;border-block-start:1px solid var(--border)"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="save" data-toast="Saved to Saved queries">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="schedDlg" aria-labelledby="schedT">
+  <form method="dialog" style="display:grid">
+    <div class="row" style="padding:18px 20px 6px"><h2 id="schedT" style="font-size:var(--fs-lg)">Schedule query</h2><span class="spacer"></span><button class="btn ghost icon-only sm" value="cancel" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div style="padding:8px 20px 16px;display:grid;gap:14px">
+      <label style="display:grid;gap:6px"><span style="font-size:var(--fs-sm);font-weight:600">Name</span><input class="field" value="Completed totals by category"></label>
+      <label style="display:grid;gap:6px"><span style="font-size:var(--fs-sm);font-weight:600">When</span><select class="field"><option selected>Every Monday, 08:00</option><option>Daily, 06:00</option><option>Custom cron…</option></select></label>
+      <label class="row" style="align-items:flex-start"><input type="checkbox" class="switch" checked style="margin-block-start:2px"><span><b style="font-size:var(--fs-sm)">Include all rows</b><br><small class="muted">Removes LIMIT 50; reports stream up to 500,000 rows.</small></span></label>
+      <p class="muted" style="font-size:var(--fs-sm)">This also saves the query, so you can run it anytime from Saved.</p>
+    </div>
+    <div class="row" style="justify-content:flex-end;padding:12px 20px 18px;border-block-start:1px solid var(--border)"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="schedule" data-toast="Scheduled — find it in Saved">Schedule</button></div>
+  </form>
+</dialog>
+
+<dialog id="palette" aria-label="Command palette" style="inline-size:min(600px,94vw);margin-block-start:12vh">
+  <div class="search" style="padding:12px 12px 8px"><svg class="icon" style="inset-inline-start:24px"><use href="#i-search"/></svg><input class="field" id="palIn" placeholder="Search tables, saved queries, actions…" aria-label="Command palette" autocomplete="off" style="border:0;padding-inline-start:44px;font-size:var(--fs-md)"></div>
+  <div id="palList" role="listbox" style="padding:4px 8px 10px;max-block-size:50vh;overflow:auto;border-block-start:1px solid var(--border)">
+    <div class="eyebrow" style="padding:10px 10px 4px">Actions</div>
+    <button class="menu-item" role="option" data-pal="new chat" data-go="chat-empty"><svg class="icon"><use href="#i-plus"/></svg>New chat<small>⌘N</small></button>
+    <button class="menu-item" role="option" data-pal="toggle theme" id="palTheme"><svg class="icon"><use href="#i-sun"/></svg>Toggle theme</button>
+    <div class="eyebrow" style="padding:10px 10px 4px">Tables</div>
+    <button class="menu-item" role="option" data-pal="records table" data-go-nav="catalog"><svg class="icon"><use href="#i-table"/></svg>records<small>from schema</small></button>
+    <button class="menu-item" role="option" data-pal="categories table" data-go-nav="catalog"><svg class="icon"><use href="#i-table"/></svg>categories<small>from schema</small></button>
+    <button class="menu-item" role="option" data-pal="accounts table" data-go-nav="catalog"><svg class="icon"><use href="#i-table"/></svg>accounts<small>from schema</small></button>
+    <div class="eyebrow" style="padding:10px 10px 4px">Verified questions</div>
+    <button class="menu-item" role="option" data-pal="completed totals by category" data-fill="Show completed totals by category for last month"><svg class="icon"><use href="#i-check"/></svg>Completed totals by category last month</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const body = document.body, root = document.documentElement, app = $('#app');
+  const APP_SCREENS = ['chat-answer','chat-empty','chat-stream','chat-edge','catalog'];
+  const NAV_TO_SCREEN = { ask:'chat-answer', catalog:'catalog', saved:null, reports:null, setup:null };
+  const TITLES = { 'chat-answer':'Monthly results','chat-empty':'New chat','chat-stream':'Monthly results','chat-edge':'Edge states','catalog':'Catalog' };
+
+  /* toast */
+  let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2600); };
+
+  /* routing */
+  function go(screen) {
+    if (!screen) return;
+    body.dataset.screen = screen; history.replaceState(null, '', '#' + screen);
+    const isApp = APP_SCREENS.includes(screen);
+    $('#frame').hidden = !isApp; $('#doc-system').hidden = screen !== 'system'; $('#doc-review').hidden = screen !== 'review';
+    $$('#screenSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === screen));
+    if (!isApp) return;
+    const view = screen === 'catalog' ? 'catalog' : 'chat';
+    app.dataset.view = view;
+    $('#view-chat').style.display = view === 'chat' ? 'contents' : 'none';
+    $('#view-catalog').hidden = view !== 'catalog';
+    $$('[data-s]').forEach(el => el.hidden = el.dataset.s !== screen);
+    $('#topTitle').textContent = TITLES[screen];
+    const nav = view === 'catalog' ? 'catalog' : (currentPanel === 'saved' || currentPanel === 'reports' ? currentPanel : 'ask');
+    setNav(nav, false);
+    $('#sendBtn').dataset.go = 'chat-stream';
+    $('#scroller').scrollTop = 0;
+    syncPanelChrome();
+  }
+  let currentPanel = 'ask';
+  const PANEL_LABEL = { ask: ['Ask', 'اسأل'], saved: ['Saved', 'المحفوظات'], reports: ['Reports', 'التقارير'] };
+  function setNav(n, navigate = true) {
+    $$('.rail-btn').forEach(b => b.toggleAttribute('aria-current', b.dataset.nav === n) || (b.dataset.nav === n && b.setAttribute('aria-current','page')));
+    $$('.rail-btn').forEach(b => { if (b.dataset.nav === n) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    if (['ask','saved','reports'].includes(n)) {
+      currentPanel = n;
+      $$('[data-panel]').forEach(p => p.style.display = p.dataset.panel === n ? 'contents' : 'none');
+      if (navigate) {
+        if (narrow()) app.dataset.panelOpen = 'true';
+        else app.dataset.sidebar = 'open';
+        if (!['chat-answer','chat-empty','chat-stream','chat-edge'].includes(body.dataset.screen)) go('chat-answer');
+      }
+    } else if (navigate) go(NAV_TO_SCREEN[n] || 'chat-answer');
+    syncPanelChrome();
+  }
+  const narrow = () => $('#frame').clientWidth <= 880;
+
+  document.addEventListener('click', e => {
+    const g = e.target.closest('[data-go]'); const gn = e.target.closest('[data-go-nav]'); const f = e.target.closest('[data-fill]');
+    const t = e.target.closest('[data-toast]'); const nb = e.target.closest('.rail-btn');
+    if (f) { go(body.dataset.screen === 'catalog' ? 'chat-empty' : body.dataset.screen); $('#prompt').value = f.dataset.fill; $('#prompt').focus(); app.dataset.panelOpen = 'false'; }
+    if (t) toast(t.dataset.toast);
+    if (nb) { setNav(nb.dataset.nav); if (nb.dataset.nav === 'setup') toast('Setup wizard — same shell, 3 steps (not drawn)'); }
+    else if (gn) { gn.closest('[popover]')?.hidePopover?.(); setNav(gn.dataset.goNav); }
+    else if (g && !g.closest('#screenSeg')) { go(g.dataset.go); app.dataset.panelOpen = 'false'; if (g.closest('#palette')) $('#palette').close(); }
+    if (e.target.closest('#screenSeg button')) go(e.target.closest('button').dataset.go);
+    syncPanelChrome();
+  });
+
+  /* tabs (ARIA, arrow-key roving) */
+  $$('[role=tablist]').forEach(list => {
+    const tabs = $$('[role=tab]', list); if (!tabs.length || !tabs[0].getAttribute('aria-controls')) return;
+    const sel = t => { tabs.forEach(x => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; $('#' + x.getAttribute('aria-controls')).hidden = !on; }); };
+    tabs.forEach((t, i) => { t.addEventListener('click', () => sel(t)); t.addEventListener('keydown', e => {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const n = tabs[(i + (document.dir === 'rtl' || root.dir === 'rtl' ? -d : d) + tabs.length) % tabs.length]; n.focus(); sel(n); e.preventDefault(); }); });
+  });
+
+  /* viewport / theme / direction */
+  const VW = { desktop:'100%', tablet:'820px', mobile:'390px' };
+  $$('#vpSeg button').forEach(b => b.addEventListener('click', () => { body.dataset.vp = b.dataset.vp; $('#frame').style.setProperty('--vw', VW[b.dataset.vp]);
+    $$('#vpSeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); setTimeout(syncPanelChrome, 320); }));
+  function setTheme(t) { t === 'system' ? root.removeAttribute('data-theme') : root.dataset.theme = t; $$('#themeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === t)); }
+  $$('#themeSeg button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
+  const cycle = ['system','light','dark']; const nextTheme = () => { const cur = root.dataset.theme || 'system'; setTheme(cycle[(cycle.indexOf(cur) + 1) % 3]); toast('Theme: ' + (root.dataset.theme || 'auto')); };
+  $('#menuTheme').addEventListener('click', nextTheme); $('#palTheme').addEventListener('click', () => { $('#palette').close(); nextTheme(); });
+
+  function setDir(rtl) {
+    root.dir = rtl ? 'rtl' : 'ltr'; root.lang = rtl ? 'ar' : 'en'; $('#dirBtn').setAttribute('aria-pressed', rtl);
+    $$('[data-ar]').forEach(el => { if (!el.dataset.en) el.dataset.en = el.innerHTML; el.innerHTML = rtl ? el.dataset.ar : el.dataset.en; });
+    $$('[data-ar-ph]').forEach(el => { if (!el.dataset.enPh) el.dataset.enPh = el.placeholder; el.placeholder = rtl ? el.dataset.arPh : el.dataset.enPh; });
+    $('#userMsg').textContent = rtl ? 'أظهر إجمالي السجلات المكتملة حسب الفئة للشهر الماضي' : 'Show completed totals by category for last month';
+    syncPanelChrome();
+  }
+  $('#dirBtn').addEventListener('click', () => setDir(root.dir !== 'rtl')); $('#menuLang').addEventListener('click', () => setDir(root.dir !== 'rtl'));
+
+  /* sidebar + inline pipeline trace */
+  function syncPanelChrome() {
+    const rtl = root.dir === 'rtl';
+    const open = app.dataset.view !== 'catalog' && (narrow() ? app.dataset.panelOpen === 'true' : app.dataset.sidebar !== 'closed');
+    const label = rtl ? (open ? 'إغلاق الشريط الجانبي' : 'فتح الشريط الجانبي') : (open ? 'Close sidebar' : 'Open sidebar');
+    const toggle = $('#panelToggle');
+    toggle.setAttribute('aria-pressed', String(open));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    const closeLabel = rtl ? 'إغلاق الشريط الجانبي' : 'Close sidebar';
+    $('#panelClose').setAttribute('aria-label', closeLabel);
+    $('#panelClose').title = closeLabel;
+    $('#panelScrim').setAttribute('aria-label', closeLabel);
+    const names = PANEL_LABEL[currentPanel] || PANEL_LABEL.ask;
+    $('#panelLabel').textContent = rtl ? names[1] : names[0];
+    $('.panel').inert = !open;
+    $('#panelScrim').hidden = !(narrow() && app.dataset.panelOpen === 'true' && app.dataset.view !== 'catalog');
+  }
+  function closePanel() {
+    if (narrow()) app.dataset.panelOpen = 'false';
+    else app.dataset.sidebar = 'closed';
+    syncPanelChrome();
+  }
+  function togglePanel() {
+    if (narrow()) app.dataset.panelOpen = app.dataset.panelOpen === 'true' ? 'false' : 'true';
+    else app.dataset.sidebar = app.dataset.sidebar === 'closed' ? 'open' : 'closed';
+    syncPanelChrome();
+  }
+  $('#panelToggle').addEventListener('click', togglePanel);
+  $('#panelClose').addEventListener('click', closePanel);
+  $('#panelScrim').addEventListener('click', closePanel);
+  $('#showTrace').addEventListener('click', () => {
+    $('#pop-trust').hidePopover();
+    if (body.dataset.screen !== 'chat-answer') go('chat-answer');
+    $('#t-trace').click();
+    $('#p-trace').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+  new ResizeObserver(() => syncPanelChrome()).observe($('#frame'));
+
+  /* popover placement (anchor positioning isn't baseline yet) */
+  $$('[popover]').forEach(p => p.addEventListener('beforetoggle', e => {
+    if (e.newState !== 'open') return; const inv = document.querySelector(`[popovertarget="${p.id}"]`); if (!inv) return;
+    const anchor = p.id === 'pop-run' ? ($('#composerWrap') || inv) : inv;
+    const r = anchor.getBoundingClientRect(); p.style.visibility = 'hidden';
+    requestAnimationFrame(() => { const w = p.offsetWidth, h = p.offsetHeight; const rtl = root.dir === 'rtl';
+      let x = rtl ? r.right - w : r.left; x = Math.max(8, Math.min(x, innerWidth - w - 8));
+      let y = r.bottom + 6; if (p.id === 'pop-run' || y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
+      p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.visibility = ''; });
+  }));
+
+  /* dialogs + palette */
+  $('#saveBtn').addEventListener('click', () => $('#saveDlg').showModal());
+  $('#saveBtn2').addEventListener('click', () => $('#schedDlg').showModal());
+  $('#saveDlg').addEventListener('close', () => { if ($('#saveDlg').returnValue === 'save') toast('Saved to Saved queries'); });
+  $('#schedDlg').addEventListener('close', () => { if ($('#schedDlg').returnValue === 'schedule') toast('Scheduled — find it in Saved'); });
+  const pal = $('#palette'); const openPal = () => { pal.showModal(); $('#palIn').value = ''; filterPal(''); $('#palIn').focus(); };
+  const filterPal = q => $$('#palList [data-pal]').forEach(b => b.hidden = !b.dataset.pal.includes(q.toLowerCase()));
+  $('#paletteBtn').addEventListener('click', openPal); $('#palIn').addEventListener('input', e => filterPal(e.target.value));
+  pal.addEventListener('click', e => { if (e.target === pal) pal.close(); });
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); pal.open ? pal.close() : openPal(); } });
+  $('#palList').addEventListener('click', e => { if (e.target.closest('[data-pal]') && !e.target.closest('[data-go],[data-go-nav],[data-fill]')) pal.close(); else if (e.target.closest('[data-pal]')) pal.close(); });
+
+  /* composer: Enter sends, Shift+Enter newline */
+  $('#prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go('chat-stream'); } });
+
+  /* init */
+  setNav('ask', false);
+  const h = location.hash.slice(1); go([...APP_SCREENS, 'system', 'review'].includes(h) ? h : 'chat-answer');
+})();
+</script>
+</body>
+</html>

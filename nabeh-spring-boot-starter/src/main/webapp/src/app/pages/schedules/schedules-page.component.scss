@@ -1,0 +1,203 @@
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.schedules {
+  padding: 1.25rem 1.5rem 2rem;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.schedules-head {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.titles h1 {
+  margin: 0;
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+
+.titles p {
+  margin: 0.25rem 0 0;
+  max-width: 42rem;
+  color: var(--p-text-muted-color);
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.head-actions input {
+  min-width: min(18rem, 70vw);
+}
+
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--p-border-radius-md, 10px);
+  background: var(--p-content-background);
+  color: var(--p-text-muted-color);
+  font-size: 0.9rem;
+}
+
+.table-card {
+  border: 1px solid color-mix(in srgb, var(--p-content-border-color) 80%, transparent);
+  border-radius: 16px;
+  background: var(--p-content-background);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 12px 32px -20px rgb(15 23 42 / 28%);
+}
+
+:host ::ng-deep .table-card .p-paginator {
+  border: 0;
+  border-top: 1px solid var(--p-content-border-color);
+  border-radius: 0;
+  background: transparent;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+:host ::ng-deep .column-picker {
+  min-width: 9.5rem;
+}
+
+.col-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  white-space: nowrap;
+}
+
+.pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--p-text-muted-color);
+  cursor: pointer;
+
+  &.on {
+    color: var(--p-primary-color);
+    background: color-mix(in srgb, var(--p-primary-color) 14%, transparent);
+  }
+}
+
+:host ::ng-deep .schedules-table.p-datatable-scrollable {
+  th.p-datatable-frozen-column,
+  td.p-datatable-frozen-column {
+    background: var(--p-content-background);
+    z-index: 1;
+  }
+
+  .p-datatable-tbody > tr.p-datatable-row-selected > td.p-datatable-frozen-column {
+    background: var(--p-datatable-row-selected-background);
+  }
+
+  th.p-datatable-frozen-column {
+    z-index: 2;
+  }
+}
+
+:host ::ng-deep .schedules-table {
+  th {
+    white-space: nowrap;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--p-text-muted-color);
+  }
+
+  td {
+    vertical-align: middle;
+  }
+
+  .schedule-row > td {
+    white-space: nowrap;
+  }
+
+  .p-datatable-tbody > tr {
+    cursor: default;
+  }
+
+}
+
+:host ::ng-deep .name-link {
+  justify-content: flex-start;
+  padding: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.muted {
+  color: var(--p-text-muted-color);
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+:host ::ng-deep .query-link {
+  justify-content: flex-start;
+  text-align: start;
+  white-space: nowrap;
+
+  .p-button-label {
+    white-space: nowrap;
+  }
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 2.5rem 1rem;
+  color: var(--p-text-muted-color);
+
+  i {
+    font-size: 1.6rem;
+    color: var(--p-primary-color);
+  }
+
+  strong {
+    color: var(--p-text-color);
+  }
+}
+
+.schedule-row {
+  cursor: default;
+}
+
+:host ::ng-deep .page-message {
+  width: fit-content;
+}

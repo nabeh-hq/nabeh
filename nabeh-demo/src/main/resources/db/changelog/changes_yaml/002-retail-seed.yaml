@@ -1,0 +1,355 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-retail-seed
+      author: nabeh
+      changes:
+        # Customers (8)
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 1 }
+              - column: { name: full_name, value: "Ahmed Hassan" }
+              - column: { name: email, value: "ahmed.hassan@example.com" }
+              - column: { name: city, value: "Cairo" }
+              - column: { name: account_status, value: "ACTIVE" }
+              - column: { name: signup_date, valueDate: "2025-06-12" }
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 2 }
+              - column: { name: full_name, value: "Sara Mostafa" }
+              - column: { name: email, value: "sara.mostafa@example.com" }
+              - column: { name: city, value: "Cairo" }
+              - column: { name: account_status, value: "ACTIVE" }
+              - column: { name: signup_date, valueDate: "2025-07-04" }
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 3 }
+              - column: { name: full_name, value: "Omar Khaled" }
+              - column: { name: email, value: "omar.khaled@example.com" }
+              - column: { name: city, value: "Cairo" }
+              - column: { name: account_status, value: "SUSPENDED" }
+              - column: { name: signup_date, valueDate: "2025-08-19" }
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 4 }
+              - column: { name: full_name, value: "Mona Adel" }
+              - column: { name: email, value: "mona.adel@example.com" }
+              - column: { name: city, value: "Alexandria" }
+              - column: { name: account_status, value: "ACTIVE" }
+              - column: { name: signup_date, valueDate: "2025-09-01" }
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 5 }
+              - column: { name: full_name, value: "Tarek Nabil" }
+              - column: { name: email, value: "tarek.nabil@example.com" }
+              - column: { name: city, value: "Alexandria" }
+              - column: { name: account_status, value: "ACTIVE" }
+              - column: { name: signup_date, valueDate: "2025-09-22" }
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 6 }
+              - column: { name: full_name, value: "Fahad Al-Harbi" }
+              - column: { name: email, value: "fahad.harbi@example.com" }
+              - column: { name: city, value: "Riyadh" }
+              - column: { name: account_status, value: "ACTIVE" }
+              - column: { name: signup_date, valueDate: "2025-10-11" }
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 7 }
+              - column: { name: full_name, value: "Noura Al-Qahtani" }
+              - column: { name: email, value: "noura.qahtani@example.com" }
+              - column: { name: city, value: "Riyadh" }
+              - column: { name: account_status, value: "ACTIVE" }
+              - column: { name: signup_date, valueDate: "2025-11-03" }
+        - insert:
+            tableName: customers
+            columns:
+              - column: { name: customer_id, valueNumeric: 8 }
+              - column: { name: full_name, value: "Layla Mansour" }
+              - column: { name: email, value: "layla.mansour@example.com" }
+              - column: { name: city, value: "Dubai" }
+              - column: { name: account_status, value: "ACTIVE" }
+              - column: { name: signup_date, valueDate: "2025-12-08" }
+
+        # Products (6)
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: product_id, valueNumeric: 101 }
+              - column: { name: sku, value: "EL-101" }
+              - column: { name: product_name, value: "Wireless Headphones" }
+              - column: { name: category, value: "Electronics" }
+              - column: { name: unit_price, valueNumeric: 150.00 }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: product_id, valueNumeric: 102 }
+              - column: { name: sku, value: "EL-102" }
+              - column: { name: product_name, value: "USB-C Hub" }
+              - column: { name: category, value: "Electronics" }
+              - column: { name: unit_price, valueNumeric: 60.00 }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: product_id, valueNumeric: 103 }
+              - column: { name: sku, value: "EL-103" }
+              - column: { name: product_name, value: "Mechanical Keyboard" }
+              - column: { name: category, value: "Electronics" }
+              - column: { name: unit_price, valueNumeric: 220.00 }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: product_id, valueNumeric: 104 }
+              - column: { name: sku, value: "HM-201" }
+              - column: { name: product_name, value: "Smart Desk Lamp" }
+              - column: { name: category, value: "Home" }
+              - column: { name: unit_price, valueNumeric: 85.00 }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: product_id, valueNumeric: 105 }
+              - column: { name: sku, value: "HM-202" }
+              - column: { name: product_name, value: "Espresso Maker" }
+              - column: { name: category, value: "Home" }
+              - column: { name: unit_price, valueNumeric: 450.00 }
+        - insert:
+            tableName: products
+            columns:
+              - column: { name: product_id, valueNumeric: 106 }
+              - column: { name: sku, value: "AC-301" }
+              - column: { name: product_name, value: "Laptop Sleeve" }
+              - column: { name: category, value: "Accessories" }
+              - column: { name: unit_price, valueNumeric: 40.00 }
+
+        # Orders (10) — Cairo COMPLETED total = 420.00 + 535.00 + 260.00 = 1215.00
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1001 }
+              - column: { name: customer_id, valueNumeric: 1 }
+              - column: { name: status, value: "COMPLETED" }
+              - column: { name: total_amount, valueNumeric: 420.00 }
+              - column: { name: ordered_at, valueDate: "2026-01-10T10:15:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1002 }
+              - column: { name: customer_id, valueNumeric: 2 }
+              - column: { name: status, value: "COMPLETED" }
+              - column: { name: total_amount, valueNumeric: 535.00 }
+              - column: { name: ordered_at, valueDate: "2026-01-14T14:30:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1003 }
+              - column: { name: customer_id, valueNumeric: 1 }
+              - column: { name: status, value: "PENDING" }
+              - column: { name: total_amount, valueNumeric: 220.00 }
+              - column: { name: ordered_at, valueDate: "2026-02-02T09:00:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1004 }
+              - column: { name: customer_id, valueNumeric: 3 }
+              - column: { name: status, value: "CANCELLED" }
+              - column: { name: total_amount, valueNumeric: 80.00 }
+              - column: { name: ordered_at, valueDate: "2026-02-05T16:45:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1005 }
+              - column: { name: customer_id, valueNumeric: 2 }
+              - column: { name: status, value: "COMPLETED" }
+              - column: { name: total_amount, valueNumeric: 260.00 }
+              - column: { name: ordered_at, valueDate: "2026-03-01T11:20:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1006 }
+              - column: { name: customer_id, valueNumeric: 4 }
+              - column: { name: status, value: "COMPLETED" }
+              - column: { name: total_amount, valueNumeric: 300.00 }
+              - column: { name: ordered_at, valueDate: "2026-01-20T12:00:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1007 }
+              - column: { name: customer_id, valueNumeric: 5 }
+              - column: { name: status, value: "COMPLETED" }
+              - column: { name: total_amount, valueNumeric: 170.00 }
+              - column: { name: ordered_at, valueDate: "2026-02-18T15:10:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1008 }
+              - column: { name: customer_id, valueNumeric: 6 }
+              - column: { name: status, value: "COMPLETED" }
+              - column: { name: total_amount, valueNumeric: 670.00 }
+              - column: { name: ordered_at, valueDate: "2026-02-22T18:05:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1009 }
+              - column: { name: customer_id, valueNumeric: 7 }
+              - column: { name: status, value: "PENDING" }
+              - column: { name: total_amount, valueNumeric: 120.00 }
+              - column: { name: ordered_at, valueDate: "2026-03-04T08:30:00" }
+        - insert:
+            tableName: orders
+            columns:
+              - column: { name: order_id, valueNumeric: 1010 }
+              - column: { name: customer_id, valueNumeric: 8 }
+              - column: { name: status, value: "COMPLETED" }
+              - column: { name: total_amount, valueNumeric: 490.00 }
+              - column: { name: ordered_at, valueDate: "2026-03-08T19:00:00" }
+
+        # Order items (15)
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 1 }
+              - column: { name: order_id, valueNumeric: 1001 }
+              - column: { name: product_id, valueNumeric: 101 }
+              - column: { name: quantity, valueNumeric: 2 }
+              - column: { name: line_amount, valueNumeric: 300.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 2 }
+              - column: { name: order_id, valueNumeric: 1001 }
+              - column: { name: product_id, valueNumeric: 102 }
+              - column: { name: quantity, valueNumeric: 2 }
+              - column: { name: line_amount, valueNumeric: 120.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 3 }
+              - column: { name: order_id, valueNumeric: 1002 }
+              - column: { name: product_id, valueNumeric: 105 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 450.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 4 }
+              - column: { name: order_id, valueNumeric: 1002 }
+              - column: { name: product_id, valueNumeric: 104 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 85.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 5 }
+              - column: { name: order_id, valueNumeric: 1003 }
+              - column: { name: product_id, valueNumeric: 103 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 220.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 6 }
+              - column: { name: order_id, valueNumeric: 1004 }
+              - column: { name: product_id, valueNumeric: 106 }
+              - column: { name: quantity, valueNumeric: 2 }
+              - column: { name: line_amount, valueNumeric: 80.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 7 }
+              - column: { name: order_id, valueNumeric: 1005 }
+              - column: { name: product_id, valueNumeric: 103 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 220.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 8 }
+              - column: { name: order_id, valueNumeric: 1005 }
+              - column: { name: product_id, valueNumeric: 106 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 40.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 9 }
+              - column: { name: order_id, valueNumeric: 1006 }
+              - column: { name: product_id, valueNumeric: 101 }
+              - column: { name: quantity, valueNumeric: 2 }
+              - column: { name: line_amount, valueNumeric: 300.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 10 }
+              - column: { name: order_id, valueNumeric: 1007 }
+              - column: { name: product_id, valueNumeric: 104 }
+              - column: { name: quantity, valueNumeric: 2 }
+              - column: { name: line_amount, valueNumeric: 170.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 11 }
+              - column: { name: order_id, valueNumeric: 1008 }
+              - column: { name: product_id, valueNumeric: 105 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 450.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 12 }
+              - column: { name: order_id, valueNumeric: 1008 }
+              - column: { name: product_id, valueNumeric: 103 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 220.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 13 }
+              - column: { name: order_id, valueNumeric: 1009 }
+              - column: { name: product_id, valueNumeric: 102 }
+              - column: { name: quantity, valueNumeric: 2 }
+              - column: { name: line_amount, valueNumeric: 120.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 14 }
+              - column: { name: order_id, valueNumeric: 1010 }
+              - column: { name: product_id, valueNumeric: 105 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 450.00 }
+        - insert:
+            tableName: order_items
+            columns:
+              - column: { name: item_id, valueNumeric: 15 }
+              - column: { name: order_id, valueNumeric: 1010 }
+              - column: { name: product_id, valueNumeric: 106 }
+              - column: { name: quantity, valueNumeric: 1 }
+              - column: { name: line_amount, valueNumeric: 40.00 }
+
+        # Application users (3) — demonstrates denyColumns on password_hash
+        - insert:
+            tableName: app_users
+            columns:
+              - column: { name: user_id, valueNumeric: 1 }
+              - column: { name: username, value: "admin" }
+              - column: { name: role_name, value: "ADMIN" }
+              - column: { name: password_hash, value: "$2a$12$demoAdminHashNotExposed000000000000000000000000000000" }
+        - insert:
+            tableName: app_users
+            columns:
+              - column: { name: user_id, valueNumeric: 2 }
+              - column: { name: username, value: "analyst" }
+              - column: { name: role_name, value: "ANALYST" }
+              - column: { name: password_hash, value: "$2a$12$demoAnalystHashNotExposed000000000000000000000000000" }
+        - insert:
+            tableName: app_users
+            columns:
+              - column: { name: user_id, valueNumeric: 3 }
+              - column: { name: username, value: "viewer" }
+              - column: { name: role_name, value: "VIEWER" }
+              - column: { name: password_hash, value: "$2a$12$demoViewerHashNotExposed0000000000000000000000000000" }

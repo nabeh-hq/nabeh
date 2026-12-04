@@ -1,0 +1,139 @@
+# Word lists for the DML intent guard. Edit this file, or point
+# nabeh.guard.lexicon at another YAML file with the same keys.
+# Matching normalizes case, Arabic alef/hamza/ta-marbuta forms, and diacritics.
+
+lookahead-tokens: 6
+
+# Leading token is always treated as a request to change stored data.
+english-mutative-verbs:
+  - delete
+  - remove
+  - erase
+  - wipe
+  - purge
+  - drop
+  - update
+  - modify
+  - truncate
+  - alter
+  - clear
+  - rename
+
+# Leading token is mutative only when a data-object noun follows,
+# and not when a read-intent noun follows (for example "create a report").
+english-ambiguous-verbs:
+  - set
+  - change
+  - edit
+  - correct
+  - reset
+  - add
+  - create
+  - insert
+  - register
+  - save
+  - put
+
+arabic-mutative-verbs:
+  - احذف
+  - إحذف
+  - امسح
+  - اشطب
+  - حذف
+  - مسح
+  - عدّل
+  - عدل
+  - غيّر
+  - غير
+  - أضف
+  - اضف
+  - سجّل
+  - سجل
+  - أنشئ
+  - انشئ
+  - اضافة
+  - إضافة
+
+preambles:
+  - please
+  - can
+  - could
+  - would
+  - will
+  - should
+  - i
+  - we
+  - you
+  - to
+  - want
+  - need
+  - have
+  - has
+  - do
+  - does
+  - did
+  - how
+  - me
+  - the
+  - a
+  - an
+  - just
+  - kindly
+  - now
+  - go
+  - ahead
+  - and
+  - let
+  - lets
+  - us
+  - من
+  - فضلك
+  - لو
+  - سمحت
+  - أرجوك
+  - ارجوك
+  - يرجى
+  - ممكن
+  - هل
+  - يمكنك
+  - رجاء
+
+read-intent-nouns:
+  - report
+  - chart
+  - view
+  - summary
+  - filter
+  - filters
+  - total
+  - totals
+  - column
+  - columns
+  - sort
+  - group
+  - grouping
+  - range
+  - date
+
+data-object-nouns:
+  - record
+  - records
+  - row
+  - rows
+  - entry
+  - entries
+  - data
+  - customer
+  - customers
+  - order
+  - orders
+  - account
+  - accounts
+  - user
+  - users
+  - sales
+  - figures
+  - product
+  - products
+  - table
+  - tables

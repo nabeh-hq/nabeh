@@ -1,0 +1,42 @@
+package io.github.nabehhq.nabeh.savedquery.repository;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.jspecify.annotations.Nullable;
+
+import io.github.nabehhq.nabeh.api.ReportFormat;
+import io.github.nabehhq.nabeh.api.ScheduleKind;
+
+/** Schedule rows the ticker and the history API share. Not part of {@code SavedQuery}. */
+public final class ScheduleRows {
+
+    private ScheduleRows() {
+    }
+
+    public record StoredSchedule(String scheduleId, String savedQueryId, String tenantId, String actorId, String name,
+            ReportFormat format, ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt,
+            String definitionKey, String timezone, boolean enabled, @Nullable Instant nextFireAt,
+            int consecutiveFailures, @Nullable String pausedReason, @Nullable Instant lastRunAt,
+            @Nullable String lastReportId, @Nullable String lastOutcome, Instant createdAt, Instant updatedAt) {
+        public boolean paused() {
+            return pausedReason != null;
+        }
+    }
+
+    /**
+     * One due schedule after this process won the compare-and-set. {@code claimedSlot} is the previous
+     * {@code next_fire_at}.
+     */
+    public record DueSchedule(String scheduleId, String savedQueryId, String tenantId, String actorId,
+            ScheduleKind kind, ReportFormat format, String timezone, Instant claimedSlot, int consecutiveFailures) {
+    }
+
+    public record ScheduleRunRow(String runId, String scheduleId, String savedQueryId, String tenantId, String actorId,
+            Instant scheduledFor, Instant firedAt, String outcome, @Nullable String reportId,
+            @Nullable String errorCode, @Nullable String errorMessage) {
+    }
+
+    public record ScheduleClaim(List<DueSchedule> claimed, int lostClaims, int invalidCronPauses) {
+    }
+}

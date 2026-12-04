@@ -1,0 +1,60 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-conversation-memory
+      author: nabeh
+      context: memory-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_conversation_turn
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+                  startWith: 1
+                  incrementBy: 1
+              - column:
+                  name: conversation_key
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: question
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_text
+                  type: ${text.long.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: explanation
+                  type: ${text.type}
+              - column:
+                  name: answer
+                  type: ${text.type}
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: nabeh_conversation_turn
+            indexName: nabeh_conversation_turn_key
+            columns:
+              - column: {name: conversation_key}
+              - column: {name: id}
+        - createIndex:
+            tableName: nabeh_conversation_turn
+            indexName: nabeh_conversation_turn_expires
+            columns:
+              - column: {name: expires_at}

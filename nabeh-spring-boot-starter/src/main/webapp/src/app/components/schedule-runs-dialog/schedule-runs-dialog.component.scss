@@ -1,0 +1,32 @@
+.runs-note {
+  margin: 0 0 0.75rem;
+  color: var(--p-text-muted-color);
+}
+
+.muted {
+  color: var(--p-text-muted-color);
+}
+
+:host ::ng-deep .runs-table {
+  th {
+    white-space: nowrap;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--p-text-muted-color);
+  }
+
+  td {
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+}
+
+:host ::ng-deep .p-paginator {
+  border: 0;
+  border-top: 1px solid var(--p-content-border-color);
+  background: transparent;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 0.5rem 0 0;
+}

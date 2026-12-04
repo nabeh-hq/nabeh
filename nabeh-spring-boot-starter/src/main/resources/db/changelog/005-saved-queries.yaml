@@ -1,0 +1,94 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-saved-queries
+      author: nabeh
+      context: report-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_saved_queries
+            columns:
+              - column:
+                  name: saved_query_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_text
+                  type: ${text.medium.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_hash
+                  type: CHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: format
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_used_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_run_at
+                  type: TIMESTAMP
+              - column:
+                  name: last_report_id
+                  type: VARCHAR(64)
+              - column:
+                  name: last_run_by
+                  type: VARCHAR(255)
+              - column:
+                  name: last_run_status
+                  type: VARCHAR(16)
+              - column:
+                  name: last_error_code
+                  type: VARCHAR(32)
+              - column:
+                  name: last_error_message
+                  type: ${text.type}
+        - createIndex:
+            tableName: nabeh_saved_queries
+            indexName: uq_nabeh_saved_queries_hash
+            unique: true
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: sql_hash}
+        - createIndex:
+            tableName: nabeh_saved_queries
+            indexName: idx_nabeh_saved_queries_listing
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: last_used_at}
+              - column: {name: saved_query_id}

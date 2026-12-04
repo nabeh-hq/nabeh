@@ -1,0 +1,997 @@
+<section class="nb-page reports-page" aria-labelledby="reports-heading">
+  <header class="nb-page-head">
+    <div class="nb-page-titles">
+      <h1 id="reports-heading">
+        <span>Reports</span>
+        <span class="nb-pill acc nb-num" aria-live="polite">
+          {{ reportService.summary()?.totalCount ?? reportService.total() }}
+        </span>
+        @if (reportService.activeCount() > 0) {
+          <span class="nb-pill acc">
+            <i class="nb-pulse-dot" aria-hidden="true"></i>
+            {{ reportService.activeCount() }} active · live
+          </span>
+        }
+      </h1>
+      <p>Durable CSV and Excel exports generated from chat questions, saved queries, and schedules.</p>
+    </div>
+
+    <div class="nb-head-actions">
+      <select
+        id="rep-sort"
+        name="repSort"
+        class="nb-select"
+        aria-label="Sort reports"
+        [ngModel]="reportService.sort()"
+        (ngModelChange)="onSortChange($event)">
+        <option value="createdAt:desc">Sort: Newest created</option>
+        <option value="createdAt:asc">Sort: Oldest created</option>
+        <option value="byteSize:desc">Sort: Largest file</option>
+        <option value="rowCount:desc">Sort: Most rows</option>
+        <option value="expiresAt:asc">Sort: Expiring soon</option>
+      </select>
+
+      <button
+        type="button"
+        class="nb-btn icon-only"
+        aria-label="Refresh reports"
+        pTooltip="Refresh"
+        tooltipPosition="bottom"
+        [disabled]="reportService.loading()"
+        (click)="refresh()">
+        <nabeh-icon name="refresh"></nabeh-icon>
+      </button>
+    </div>
+  </header>
+
+  @if (reportService.savedQueryId()) {
+    <div class="nb-scope-banner" role="status">
+      <span class="nb-pill acc">Saved query filter</span>
+      <span>Showing reports generated from “<span dir="auto">{{ scopedSavedQueryName() }}</span>”.</span>
+      <button type="button" class="nb-btn link" (click)="clearSavedQueryScope()">Show all</button>
+    </div>
+  }
+
+  @if (reportService.loadError() && reportService.reports().length === 0) {
+    <p-message severity="error" icon="pi pi-exclamation-circle" styleClass="page-message">
+      Reports could not be loaded.
+    </p-message>
+    <div>
+      <button type="button" class="nb-btn" (click)="refresh()">Try again</button>
+    </div>
+  } @else {
+    <!-- Clickable 4-KPI Summary Strip (1:1 synced with Status & Expiry filters) -->
+    <div class="rep-kpi-grid" role="group" aria-label="Report status overview filters">
+      @for (k of kpiCards(); track k.key) {
+        <button
+          type="button"
+          class="rep-kpi-card"
+          [attr.aria-pressed]="k.pressed"
+          (click)="toggleKpi(k.key)">
+          <div class="rep-kpi-top">
+            <span>{{ k.label }}</span>
+            <span [class]="'nb-pill ' + k.cls">
+              @if (k.key === 'ACTIVE' && k.val > 0) {
+                <i class="nb-pulse-dot" aria-hidden="true"></i>Live
+              } @else {
+                {{ k.key }}
+              }
+            </span>
+          </div>
+          <div class="rep-kpi-val nb-num">{{ k.val }}</div>
+          <div class="rep-kpi-sub">{{ k.sub }}</div>
+        </button>
+      }
+    </div>
+
+    <!-- Live Active Jobs Spotlight -->
+    @if (activeJobs().length > 0) {
+      <div class="rep-spotlight-grid">
+        @for (job of activeJobs(); track job.reportId) {
+          <article class="rep-live-card">
+            <div class="rep-live-head">
+              <div class="rep-live-main">
+                <span [class]="'rep-format-emblem ' + job.format">{{ job.format.toUpperCase() }}</span>
+                <div class="rep-live-titles">
+                  <button
+                    type="button"
+                    class="nb-btn link rep-artifact-title"
+                    dir="auto"
+                    (click)="openInspector(job)">
+                    {{ job.question }}
+                  </button>
+                  <div class="rep-artifact-meta">
+                    <span class="nb-pill acc">
+                      <i class="nb-pulse-dot" aria-hidden="true"></i>
+                      {{ job.status === 'QUEUED' ? 'Queued' : 'Streaming · ' + progress(job) + '%' }}
+                    </span>
+                    <span>Started {{ timeAgo(job.createdAt) }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="rep-live-actions">
+                <button type="button" class="nb-btn sm" (click)="openInspector(job)">Inspect</button>
+                <button type="button" class="nb-btn sm" (click)="cancel(job)">Cancel</button>
+              </div>
+            </div>
+
+            <div class="rep-stage-track">
+              @let currentStep = stageIndex(job);
+              @for (stage of spotlightStages; track stage; let idx = $index) {
+                <div class="rep-stage-step" [class.done]="idx < currentStep" [class.active]="idx === currentStep">
+                  <span>{{ stage }}</span>
+                  <span class="rep-stage-bar"></span>
+                </div>
+              }
+            </div>
+
+            <div class="rep-live-stats nb-num">
+              <span>
+                {{ formatCount(job.rowCount) }}
+                @if (job.estimatedScanRows > 0) {
+                  / {{ formatCount(job.estimatedScanRows) }} est. rows
+                } @else {
+                  rows
+                }
+              </span>
+              <span>{{ formatBytes(job.byteSize) }}</span>
+            </div>
+            <div
+              class="rep-progress-track"
+              role="progressbar"
+              [attr.aria-valuenow]="progress(job)"
+              aria-valuemin="0"
+              aria-valuemax="100">
+              <i [style.width.%]="progress(job)"></i>
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    <!-- Revamped Responsive Filter Dock (<search> + Container Queries) -->
+    <search class="nb-filter-dock" aria-label="Filter reports">
+      <div class="nb-fd-controls-grid rep-grid">
+        <div class="nb-fd-search" [class.has-value]="reportService.filter().length > 0">
+          <nabeh-icon name="search"></nabeh-icon>
+          <label class="nb-sr-only" for="rep-q">Search reports</label>
+          <input
+            #searchInput
+            id="rep-q"
+            type="search"
+            placeholder="Search question, report ID, or error…"
+            dir="auto"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="search"
+            [ngModel]="reportService.filter()"
+            (ngModelChange)="reportService.setFilter($event)"
+            (keydown)="onSearchKeydown($event)" />
+          <kbd class="nb-fd-search-kbd" aria-hidden="true">/</kbd>
+          @if (reportService.filter().length > 0) {
+            <button
+              type="button"
+              class="nb-fd-search-clear"
+              aria-label="Clear search"
+              (click)="clearSearch()">
+              &times;
+            </button>
+          }
+        </div>
+
+        <button
+          #createdTrigger
+          type="button"
+          class="nb-fd-trigger"
+          [class.is-active]="reportService.createdActive()"
+          id="rep-created-btn"
+          [attr.popovertarget]="'rep-created-pop'"
+          [attr.aria-expanded]="createdPopOpen()"
+          aria-controls="rep-created-pop"
+          (click)="handlePopToggle(createdPop, createdTrigger, 'created')">
+          <span class="nb-fd-trigger-lead">
+            <nabeh-icon name="cal"></nabeh-icon>
+            <span class="nb-fd-trigger-label">{{ createdButtonLabel() }}</span>
+          </span>
+          <nabeh-icon name="chevron-down" class="nb-fd-chev"></nabeh-icon>
+        </button>
+
+        <button
+          #statusTrigger
+          type="button"
+          class="nb-fd-trigger nb-fd-hide-mobile"
+          [class.is-active]="reportService.status() !== 'all'"
+          id="rep-status-btn"
+          [attr.popovertarget]="'rep-status-pop'"
+          [attr.aria-expanded]="statusPopOpen()"
+          aria-controls="rep-status-pop"
+          (click)="handlePopToggle(statusPop, statusTrigger, 'status')">
+          <span class="nb-fd-trigger-lead">
+            @if (reportService.status() !== 'all') {
+              <span [class]="'nb-status-dot ' + statusButtonMeta().dot" aria-hidden="true"></span>
+            }
+            <span class="nb-fd-trigger-label">{{ statusButtonLabel() }}</span>
+          </span>
+          <nabeh-icon name="chevron-down" class="nb-fd-chev"></nabeh-icon>
+        </button>
+
+        <button
+          #originTrigger
+          type="button"
+          class="nb-fd-trigger nb-fd-hide-mobile"
+          [class.is-active]="reportService.origin() !== 'all'"
+          id="rep-origin-btn"
+          [attr.popovertarget]="'rep-origin-pop'"
+          [attr.aria-expanded]="originPopOpen()"
+          aria-controls="rep-origin-pop"
+          (click)="handlePopToggle(originPop, originTrigger, 'origin')">
+          <span class="nb-fd-trigger-lead">
+            <nabeh-icon name="globe"></nabeh-icon>
+            <span class="nb-fd-trigger-label">{{ originButtonLabel() }}</span>
+          </span>
+          <nabeh-icon name="chevron-down" class="nb-fd-chev"></nabeh-icon>
+        </button>
+
+        <button
+          type="button"
+          class="nb-fd-drawer-btn"
+          [class.is-active]="reportService.activeFilterCount() > 0"
+          id="rep-all-filters-btn"
+          [attr.aria-expanded]="filterDrawerOpen()"
+          aria-controls="rep-filter-drawer"
+          (click)="openFilterDrawer()">
+          <nabeh-icon name="filter"></nabeh-icon>
+          <span>All filters</span>
+          @if (reportService.activeFilterCount() > 0) {
+            <span class="nb-fd-drawer-badge nb-num">{{ reportService.activeFilterCount() }}</span>
+          }
+        </button>
+      </div>
+
+      @if (activeChips().length > 0) {
+        <div class="nb-fd-chips-row">
+          <div class="nb-fd-chips-list">
+            @for (chip of activeChips(); track chip.key) {
+              <span [class]="'nb-fd-chip ' + (chip.cls || '')">
+                <button
+                  type="button"
+                  class="nb-fd-chip-edit"
+                  [title]="'Edit ' + chip.k + ' filter'"
+                  (click)="editChip(chip.target)">
+                  <span class="nb-fd-chip-key">{{ chip.k }}:</span>
+                  <span>{{ chip.v }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="nb-fd-chip-rm"
+                  [attr.aria-label]="'Remove ' + chip.k + ' filter'"
+                  (click)="clearChip(chip.key)">
+                  &times;
+                </button>
+              </span>
+            }
+          </div>
+          <div class="nb-fd-chips-meta">
+            <button type="button" class="nb-btn sm ghost" (click)="reportService.resetFilters()">Clear all</button>
+            <span class="nb-fd-summary nb-num" aria-live="polite">{{ matchReadout() }}</span>
+          </div>
+        </div>
+      }
+    </search>
+
+    <!-- Artifact Feed -->
+    @if (reportService.loading() && reportService.reports().length === 0) {
+      <div class="nb-empty-panel">
+        <i class="pi pi-spin pi-spinner" style="font-size: 1.5rem; color: var(--nb-primary)"></i>
+        <strong>Loading reports…</strong>
+      </div>
+    } @else if (reportService.reports().length === 0) {
+      <div class="nb-empty-panel">
+        <nabeh-icon name="file"></nabeh-icon>
+        <strong>{{ activeChips().length > 0 ? 'No reports match these filters' : 'No reports yet' }}</strong>
+        <span>
+          {{
+            activeChips().length > 0
+              ? 'Clear or adjust one of the filters or KPI cards above.'
+              : 'Ask a question and export the result set, or run a saved query.'
+          }}
+        </span>
+        @if (activeChips().length > 0) {
+          <button type="button" class="nb-btn sm soft" (click)="reportService.resetFilters()">Clear all filters</button>
+        }
+      </div>
+    } @else {
+      <div class="rep-feed-wrap">
+        @for (group of feedGroups(); track group.label) {
+          <section class="rep-feed-group" [attr.aria-label]="group.label">
+            <h2 class="rep-group-label">
+              <span>{{ group.label }}</span>
+              <span class="nb-pill nb-num">{{ group.items.length }}</span>
+            </h2>
+
+            @for (rep of group.items; track rep.reportId) {
+              @let exp = isExpired(rep);
+              @let pill = statusPill(rep);
+              <article
+                class="rep-artifact-card"
+                [class.is-expired]="exp"
+                [class.is-highlighted]="rep.reportId === reportService.highlightedId() || rep.reportId === reportService.inspectorReportId() || reportService.isRecentlyReady(rep.reportId)"
+                [attr.id]="'report-' + rep.reportId">
+                <span [class]="'rep-format-emblem ' + emblemClass(rep)">{{ rep.format.toUpperCase() }}</span>
+
+                <div class="rep-artifact-main">
+                  <div class="rep-artifact-title-row">
+                    <button
+                      type="button"
+                      class="rep-artifact-title"
+                      dir="auto"
+                      [title]="rep.question"
+                      (click)="openInspector(rep)">
+                      {{ rep.question }}
+                    </button>
+                    <span [class]="'nb-pill ' + pill.cls">{{ pill.label }}</span>
+                    @if (reportService.isRecentlyReady(rep.reportId)) {
+                      <span class="nb-pill ok">New</span>
+                    }
+                    @if (rep.savedQueryId; as sqId) {
+                      <button
+                        type="button"
+                        class="nb-pill"
+                        [class.info]="rep.origin === 'SCHEDULE'"
+                        [class.acc]="rep.origin !== 'SCHEDULE'"
+                        title="Open source saved query"
+                        (click)="openSavedQuery(sqId)">
+                        {{ rep.origin === 'SCHEDULE' ? 'Scheduled' : 'Saved query' }} ↗
+                      </button>
+                    } @else {
+                      <span class="nb-pill">Chat</span>
+                    }
+                  </div>
+
+                  <div class="rep-artifact-meta nb-num">
+                    <code class="rep-mono">{{ rep.reportId }}</code>
+                    <span>{{ rep.rowCount > 0 ? formatCount(rep.rowCount) + ' rows' : '—' }}</span>
+                    <span>{{ formatBytes(rep.byteSize) }}</span>
+                    <span>Created {{ formatDate(rep.createdAt) }}</span>
+                    <span [class]="isExpiringSoon(rep) ? 'nb-pill warn' : ''">{{ expiresLabel(rep) }}</span>
+                  </div>
+
+                  @if (rep.errorMessage) {
+                    <div class="rep-artifact-err">
+                      @if (rep.errorCode) {
+                        <strong>{{ rep.errorCode }}</strong>
+                        <span>·</span>
+                      }
+                      <span>{{ rep.errorMessage }}</span>
+                    </div>
+                  }
+                </div>
+
+                <div class="rep-artifact-actions">
+                  @if (canDownload(rep)) {
+                    <button type="button" class="nb-btn sm primary" (click)="download(rep)">
+                      <nabeh-icon name="download"></nabeh-icon>
+                      <span>Download</span>
+                    </button>
+                  }
+                  @if (isActive(rep)) {
+                    <button type="button" class="nb-btn sm" (click)="cancel(rep)">Cancel</button>
+                  }
+                  <button type="button" class="nb-btn sm" (click)="openInspector(rep)">Inspect</button>
+                  @if (canDelete(rep)) {
+                    <button
+                      type="button"
+                      class="nb-btn icon-only ghost danger"
+                      aria-label="Delete report"
+                      pTooltip="Delete"
+                      tooltipPosition="top"
+                      (click)="confirmDelete(rep)">
+                      <nabeh-icon name="trash"></nabeh-icon>
+                    </button>
+                  }
+                </div>
+              </article>
+            }
+          </section>
+        }
+
+        <div class="rep-paginator-shell nb-paginator-card standalone">
+          <p-paginator
+            [first]="reportService.page() * reportService.size()"
+            [rows]="reportService.size()"
+            [totalRecords]="reportService.total()"
+            [rowsPerPageOptions]="[10, 20, 50]"
+            [showCurrentPageReport]="true"
+            currentPageReportTemplate="{first}–{last} of {totalRecords}"
+            dropdownAppendTo="body"
+            (onPageChange)="onPage($event)" />
+        </div>
+      </div>
+    }
+  }
+</section>
+
+<!-- Anchored Quick Popover: Created time -->
+<div
+  #createdPop
+  id="rep-created-pop"
+  [attr.popover]="'auto'"
+  class="nb-qpop"
+  aria-label="Filter reports by created time"
+  (beforetoggle)="onPopBeforeToggle($event, createdPop, 'rep-created-btn')"
+  (toggle)="onPopToggle($event, 'created')">
+  <div class="nb-qpop-head">
+    <strong>Created time</strong>
+    <button type="button" class="nb-btn sm ghost" (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
+      Done
+    </button>
+  </div>
+  <fieldset class="nb-fieldset">
+    <legend class="nb-sr-only">Quick date presets</legend>
+    <div class="nb-pill-radios cols-2">
+      @for (opt of timePresetOptions; track opt.value) {
+        <div class="nb-pill-radio">
+          <input
+            type="radio"
+            name="rep-pop-cpreset"
+            [id]="'rep-pop-cpreset-' + opt.value"
+            [value]="opt.value"
+            [checked]="reportService.createdPreset() === opt.value"
+            (change)="setCreatedPreset(opt.value)" />
+          <label [for]="'rep-pop-cpreset-' + opt.value">{{ opt.label }}</label>
+        </div>
+      }
+    </div>
+  </fieldset>
+  <div class="nb-date-divider">Custom range</div>
+  <div class="nb-date-stack">
+    <div class="nb-field-group">
+      <label for="rep-pop-created-from">From</label>
+      <input
+        id="rep-pop-created-from"
+        class="nb-input"
+        type="datetime-local"
+        [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+        [attr.aria-describedby]="createdRangeInvalid() ? 'rep-pop-created-err' : null"
+        [ngModel]="reportService.createdFrom()"
+        (ngModelChange)="onCreatedDateChange('from', $event)" />
+    </div>
+    <div class="nb-field-group">
+      <label for="rep-pop-created-to">To</label>
+      <input
+        id="rep-pop-created-to"
+        class="nb-input"
+        type="datetime-local"
+        [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+        [attr.aria-describedby]="createdRangeInvalid() ? 'rep-pop-created-err' : null"
+        [ngModel]="reportService.createdTo()"
+        (ngModelChange)="onCreatedDateChange('to', $event)" />
+    </div>
+    @if (createdRangeInvalid()) {
+      <div class="nb-range-error" id="rep-pop-created-err" role="alert">
+        <span>Start time must be before end time.</span>
+        <button type="button" class="nb-btn sm" (click)="swapCreatedRange()">Swap</button>
+      </div>
+    }
+  </div>
+  <div class="nb-qpop-foot">
+    @if (reportService.createdActive()) {
+      <button type="button" class="nb-btn sm ghost" (click)="clearCreatedRange()">Clear range</button>
+    }
+    <button
+      type="button"
+      class="nb-btn sm primary"
+      (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
+      Apply
+    </button>
+  </div>
+</div>
+
+<!-- Anchored Quick Popover: Export status -->
+<div
+  #statusPop
+  id="rep-status-pop"
+  [attr.popover]="'auto'"
+  class="nb-qpop compact-pop"
+  aria-label="Filter reports by status"
+  (beforetoggle)="onPopBeforeToggle($event, statusPop, 'rep-status-btn')"
+  (toggle)="onPopToggle($event, 'status')">
+  <div class="nb-qpop-head">
+    <strong>Export status</strong>
+    <button type="button" class="nb-btn sm ghost" (click)="closePop('status', statusPop, statusTriggerRef()?.nativeElement)">
+      Done
+    </button>
+  </div>
+  <fieldset class="nb-fieldset">
+    <legend class="nb-sr-only">Select export status</legend>
+    <div class="nb-radio-list">
+      @for (opt of statusOptions(); track opt.value) {
+        <div class="nb-radio-row">
+          <input
+            type="radio"
+            name="rep-pop-status"
+            [id]="'rep-pop-status-' + opt.value"
+            [value]="opt.value"
+            [checked]="reportService.status() === opt.value"
+            (change)="setStatus(opt.value, true)" />
+          <label [for]="'rep-pop-status-' + opt.value">
+            <span class="nb-radio-main">
+              @if (opt.dot !== undefined) {
+                <span [class]="'nb-status-dot ' + opt.dot" aria-hidden="true"></span>
+              }
+              <span>{{ opt.label }}</span>
+            </span>
+            @if (opt.count !== undefined) {
+              <span class="nb-radio-count nb-num">{{ opt.count }}</span>
+            }
+          </label>
+        </div>
+      }
+    </div>
+  </fieldset>
+</div>
+
+<!-- Anchored Quick Popover: Export origin -->
+<div
+  #originPop
+  id="rep-origin-pop"
+  [attr.popover]="'auto'"
+  class="nb-qpop compact-pop"
+  aria-label="Filter reports by origin"
+  (beforetoggle)="onPopBeforeToggle($event, originPop, 'rep-origin-btn')"
+  (toggle)="onPopToggle($event, 'origin')">
+  <div class="nb-qpop-head">
+    <strong>Export origin</strong>
+    <button type="button" class="nb-btn sm ghost" (click)="closePop('origin', originPop, originTriggerRef()?.nativeElement)">
+      Done
+    </button>
+  </div>
+  <fieldset class="nb-fieldset">
+    <legend class="nb-sr-only">Select export origin</legend>
+    <div class="nb-radio-list">
+      @for (opt of originOptions; track opt.value) {
+        <div class="nb-radio-row">
+          <input
+            type="radio"
+            name="rep-pop-origin"
+            [id]="'rep-pop-origin-' + opt.value"
+            [value]="opt.value"
+            [checked]="reportService.origin() === opt.value"
+            (change)="setOrigin(opt.value, true)" />
+          <label [for]="'rep-pop-origin-' + opt.value">
+            <span class="nb-radio-main">{{ opt.label }}</span>
+          </label>
+        </div>
+      }
+    </div>
+  </fieldset>
+</div>
+
+<!-- Slide-Over All Filters Drawer -->
+<dialog
+  #filterDrawer
+  id="rep-filter-drawer"
+  class="nb-dialog drawer-end"
+  [attr.closedby]="'any'"
+  aria-labelledby="rep-fdrawer-title"
+  (close)="onFilterDrawerClose()">
+  <div class="nb-dialog-head">
+    <div class="nb-dialog-head-title">
+      <h2 id="rep-fdrawer-title">Filter reports</h2>
+      @if (reportService.activeFilterCount() > 0) {
+        <span class="nb-pill acc nb-num" dir="ltr">{{ reportService.activeFilterCount() }} active</span>
+      }
+    </div>
+    <button
+      type="button"
+      class="nb-btn icon-only round ghost"
+      aria-label="Close filters"
+      (click)="closeFilterDrawer()">
+      &times;
+    </button>
+  </div>
+
+  <div class="nb-dialog-body">
+    <fieldset
+      class="nb-filter-section"
+      id="rep-sec-status"
+      [class.flash-focus]="flashedSectionId() === 'rep-sec-status'">
+      <legend>Lifecycle status</legend>
+      <div class="nb-pill-radios cols-2">
+        @for (opt of statusOptions(); track opt.value) {
+          <div class="nb-pill-radio" [class.start-align]="opt.count !== undefined">
+            <input
+              type="radio"
+              name="rep-drw-status"
+              [id]="'rep-drw-status-' + opt.value"
+              [value]="opt.value"
+              [checked]="reportService.status() === opt.value"
+              (change)="setStatus(opt.value)" />
+            <label [for]="'rep-drw-status-' + opt.value">
+              <span class="nb-radio-main">
+                @if (opt.dot !== undefined) {
+                  <span [class]="'nb-status-dot ' + opt.dot" aria-hidden="true"></span>
+                }
+                <span>{{ opt.label }}</span>
+              </span>
+              @if (opt.count !== undefined) {
+                <span class="nb-radio-count nb-num">{{ opt.count }}</span>
+              }
+            </label>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="rep-sec-origin"
+      [class.flash-focus]="flashedSectionId() === 'rep-sec-origin'">
+      <legend>Export origin</legend>
+      <div class="nb-pill-radios cols-2">
+        @for (opt of originOptions; track opt.value) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="rep-drw-origin"
+              [id]="'rep-drw-origin-' + opt.value"
+              [value]="opt.value"
+              [checked]="reportService.origin() === opt.value"
+              (change)="setOrigin(opt.value)" />
+            <label [for]="'rep-drw-origin-' + opt.value">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="rep-sec-format"
+      [class.flash-focus]="flashedSectionId() === 'rep-sec-format'">
+      <legend>File format</legend>
+      <div class="nb-pill-radios equal-grid">
+        @for (opt of formatOptions; track opt.value) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="rep-drw-fmt"
+              [id]="'rep-drw-fmt-' + opt.value"
+              [value]="opt.value"
+              [checked]="reportService.format() === opt.value"
+              (change)="setFormat(opt.value)" />
+            <label [for]="'rep-drw-fmt-' + opt.value">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="rep-sec-expiry"
+      [class.flash-focus]="flashedSectionId() === 'rep-sec-expiry'">
+      <legend>Expiry &amp; retention TTL</legend>
+      <div class="nb-pill-radios cols-2">
+        @for (opt of expiryOptions; track opt.value) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="rep-drw-exp"
+              [id]="'rep-drw-exp-' + opt.value"
+              [value]="opt.value"
+              [checked]="reportService.expiry() === opt.value"
+              (change)="setExpiry(opt.value)" />
+            <label [for]="'rep-drw-exp-' + opt.value">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="rep-sec-created"
+      [class.flash-focus]="flashedSectionId() === 'rep-sec-created'">
+      <legend>Created time</legend>
+      <div class="nb-pill-radios cols-2">
+        @for (opt of timePresetOptions; track opt.value) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="rep-drw-cpreset"
+              [id]="'rep-drw-cpreset-' + opt.value"
+              [value]="opt.value"
+              [checked]="reportService.createdPreset() === opt.value"
+              (change)="setCreatedPreset(opt.value)" />
+            <label [for]="'rep-drw-cpreset-' + opt.value">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+      <div class="nb-date-stack">
+        <div class="nb-field-group">
+          <label for="rep-drw-created-from">From</label>
+          <input
+            id="rep-drw-created-from"
+            class="nb-input"
+            type="datetime-local"
+            [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+            [attr.aria-describedby]="createdRangeInvalid() ? 'rep-drw-created-err' : null"
+            [ngModel]="reportService.createdFrom()"
+            (ngModelChange)="onCreatedDateChange('from', $event)" />
+        </div>
+        <div class="nb-field-group">
+          <label for="rep-drw-created-to">To</label>
+          <input
+            id="rep-drw-created-to"
+            class="nb-input"
+            type="datetime-local"
+            [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+            [attr.aria-describedby]="createdRangeInvalid() ? 'rep-drw-created-err' : null"
+            [ngModel]="reportService.createdTo()"
+            (ngModelChange)="onCreatedDateChange('to', $event)" />
+        </div>
+        @if (createdRangeInvalid()) {
+          <div class="nb-range-error" id="rep-drw-created-err" role="alert">
+            <span>Start time must be before end time.</span>
+            <button type="button" class="nb-btn sm" (click)="swapCreatedRange()">Swap</button>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="rep-sec-rows"
+      [class.flash-focus]="flashedSectionId() === 'rep-sec-rows'">
+      <legend>Row count</legend>
+      <div class="nb-pill-radios cols-2">
+        @for (opt of rowPresets; track opt.key) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="rep-drw-rpre"
+              [id]="'rep-drw-rpre-' + opt.key"
+              [value]="opt.key"
+              [checked]="currentRowPreset() === opt.key"
+              (change)="applyRowPreset(opt.key)" />
+            <label [for]="'rep-drw-rpre-' + opt.key">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+      <div class="nb-num-range-pair">
+        <div class="nb-field-group">
+          <label for="rep-min-rows">Minimum</label>
+          <div class="nb-input-with-unit">
+            <input
+              id="rep-min-rows"
+              class="nb-input nb-num"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              placeholder="0"
+              [attr.aria-invalid]="rowsRangeInvalid() ? 'true' : null"
+              [attr.aria-describedby]="rowsRangeInvalid() ? 'rep-rows-err' : null"
+              [ngModel]="reportService.minRows()"
+              (ngModelChange)="onNumberFilterChange('minRows', $event)" />
+            <span class="nb-input-unit" aria-hidden="true">rows</span>
+          </div>
+        </div>
+        <span class="nb-num-range-dash" aria-hidden="true">–</span>
+        <div class="nb-field-group">
+          <label for="rep-max-rows">Maximum</label>
+          <div class="nb-input-with-unit">
+            <input
+              id="rep-max-rows"
+              class="nb-input nb-num"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              placeholder="500,000"
+              [attr.aria-invalid]="rowsRangeInvalid() ? 'true' : null"
+              [attr.aria-describedby]="rowsRangeInvalid() ? 'rep-rows-err' : null"
+              [ngModel]="reportService.maxRows()"
+              (ngModelChange)="onNumberFilterChange('maxRows', $event)" />
+            <span class="nb-input-unit" aria-hidden="true">rows</span>
+          </div>
+        </div>
+      </div>
+      @if (rowsRangeInvalid()) {
+        <div class="nb-range-error" id="rep-rows-err" role="alert">
+          <span>Minimum rows cannot exceed maximum.</span>
+          <button type="button" class="nb-btn sm" (click)="swapRowsRange()">Swap</button>
+        </div>
+      }
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="rep-sec-size"
+      [class.flash-focus]="flashedSectionId() === 'rep-sec-size'">
+      <legend>File size</legend>
+      <div class="nb-pill-radios cols-2">
+        @for (opt of sizePresets; track opt.key) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="rep-drw-spre"
+              [id]="'rep-drw-spre-' + opt.key"
+              [value]="opt.key"
+              [checked]="currentSizePreset() === opt.key"
+              (change)="applySizePreset(opt.key)" />
+            <label [for]="'rep-drw-spre-' + opt.key">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+      <div class="nb-num-range-pair">
+        <div class="nb-field-group">
+          <label for="rep-min-mb">Minimum</label>
+          <div class="nb-input-with-unit">
+            <input
+              id="rep-min-mb"
+              class="nb-input nb-num"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="0.1"
+              placeholder="0"
+              [attr.aria-invalid]="sizeRangeInvalid() ? 'true' : null"
+              [attr.aria-describedby]="sizeRangeInvalid() ? 'rep-size-err' : null"
+              [ngModel]="reportService.minMb()"
+              (ngModelChange)="onNumberFilterChange('minMb', $event)" />
+            <span class="nb-input-unit" aria-hidden="true">MiB</span>
+          </div>
+        </div>
+        <span class="nb-num-range-dash" aria-hidden="true">–</span>
+        <div class="nb-field-group">
+          <label for="rep-max-mb">Maximum</label>
+          <div class="nb-input-with-unit">
+            <input
+              id="rep-max-mb"
+              class="nb-input nb-num"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="0.1"
+              placeholder="128"
+              [attr.aria-invalid]="sizeRangeInvalid() ? 'true' : null"
+              [attr.aria-describedby]="sizeRangeInvalid() ? 'rep-size-err' : null"
+              [ngModel]="reportService.maxMb()"
+              (ngModelChange)="onNumberFilterChange('maxMb', $event)" />
+            <span class="nb-input-unit" aria-hidden="true">MiB</span>
+          </div>
+        </div>
+      </div>
+      @if (sizeRangeInvalid()) {
+        <div class="nb-range-error" id="rep-size-err" role="alert">
+          <span>Minimum size cannot exceed maximum.</span>
+          <button type="button" class="nb-btn sm" (click)="swapSizeRange()">Swap</button>
+        </div>
+      }
+    </fieldset>
+  </div>
+
+  <div class="nb-dialog-foot split">
+    <button
+      type="button"
+      class="nb-btn ghost"
+      [disabled]="!hasAnyFilterOrSearch()"
+      (click)="reportService.resetFilters()">
+      Reset all
+    </button>
+    <button type="button" class="nb-btn primary" (click)="closeFilterDrawer()">
+      {{ drawerApplyLabel() }}
+    </button>
+  </div>
+</dialog>
+
+<!-- Native Slide-Over Report Inspector Drawer -->
+<dialog
+  #inspectorDialog
+  id="rep-inspector-dialog"
+  class="nb-dialog drawer-end inspector-wide"
+  [attr.closedby]="'any'"
+  aria-labelledby="rep-insp-title"
+  (close)="onInspectorDialogClose()">
+  <div class="nb-dialog-head">
+    <h2 id="rep-insp-title">
+      {{ inspectorReport() ? 'Export · ' + inspectorReport()!.reportId : 'Export Details' }}
+    </h2>
+    <button
+      type="button"
+      class="nb-btn icon-only round ghost"
+      aria-label="Close inspector"
+      (click)="closeInspector()">
+      &times;
+    </button>
+  </div>
+
+  @if (inspectorReport(); as r) {
+    @let currentStep = stageIndex(r);
+    @let terminalStepLabel =
+      r.status === 'FAILED' ? 'Failed' : r.status === 'CANCELLED' ? 'Cancelled' : 'Ready for Download';
+    <div class="nb-dialog-body">
+      <div>
+        <div class="rep-insp-eyebrow">Question / Title</div>
+        <p class="rep-insp-question" dir="auto">{{ r.question }}</p>
+      </div>
+
+      <ol class="rep-stepper-list">
+        @for (lbl of inspectorSteps; track lbl; let idx = $index) {
+          @let done = idx < currentStep || r.status === 'READY';
+          @let active = !done && idx === currentStep && isActive(r);
+          <li class="rep-stepper-item" [class.done]="done" [class.active]="active">
+            <span class="rep-stepper-badge">{{ done ? '✓' : idx + 1 }}</span>
+            <span>{{ lbl }}</span>
+          </li>
+        }
+        <li
+          class="rep-stepper-item"
+          [class.done]="r.status === 'READY'"
+          [class.failed]="r.status === 'FAILED' || r.status === 'CANCELLED'">
+          <span class="rep-stepper-badge">
+            {{ r.status === 'READY' ? '✓' : (r.status === 'FAILED' || r.status === 'CANCELLED') ? '!' : 4 }}
+          </span>
+          <span>{{ terminalStepLabel }}</span>
+        </li>
+      </ol>
+
+      <dl class="rep-detail-kv">
+        <dt>Report ID</dt>
+        <dd><code class="rep-mono">{{ r.reportId }}</code></dd>
+        <dt>Status</dt>
+        <dd>{{ statusPill(r).label }}</dd>
+        <dt>Format</dt>
+        <dd>{{ r.format.toUpperCase() }}</dd>
+        <dt>Origin</dt>
+        <dd>{{ r.origin || 'QUESTION' }}</dd>
+        <dt>Rows streamed</dt>
+        <dd class="nb-num">
+          {{ formatCount(r.rowCount) }}
+          @if (r.estimatedScanRows > 0) {
+            (est. {{ formatCount(r.estimatedScanRows) }})
+          }
+        </dd>
+        <dt>File size</dt>
+        <dd class="nb-num">{{ formatBytes(r.byteSize) }}</dd>
+        <dt>Created</dt>
+        <dd class="nb-num">{{ formatDate(r.createdAt) }}</dd>
+        <dt>Updated</dt>
+        <dd class="nb-num">{{ formatDate(r.updatedAt) }}</dd>
+        <dt>TTL Expiry</dt>
+        <dd>{{ formatDate(r.expiresAt) }} · <strong>{{ expiresLabel(r) }}</strong></dd>
+      </dl>
+
+      @if (r.savedQueryId; as sqId) {
+        <div class="rep-insp-source">
+          <div class="rep-insp-source-head">
+            <span>Source Saved Query</span>
+            <button type="button" class="nb-btn link" (click)="openSavedQuery(sqId)">Open in Workbench &rarr;</button>
+          </div>
+          <code class="rep-mono">{{ sqId }}</code>
+        </div>
+      }
+
+      @if (r.errorMessage) {
+        <div class="rep-artifact-err" role="alert">
+          @if (r.errorCode) {
+            <strong>{{ r.errorCode }}:</strong>
+          }
+          <span>{{ r.errorMessage }}</span>
+        </div>
+      }
+    </div>
+
+    <div class="nb-dialog-foot">
+      <button type="button" class="nb-btn ghost" (click)="closeInspector()">Close</button>
+      @if (isActive(r)) {
+        <button type="button" class="nb-btn" (click)="cancel(r)">Cancel run</button>
+      }
+      @if (canDownload(r)) {
+        <button type="button" class="nb-btn primary" (click)="download(r)">Download {{ r.format.toUpperCase() }}</button>
+      }
+      @if (canDelete(r)) {
+        <button type="button" class="nb-btn danger" (click)="confirmDelete(r)">Delete</button>
+      }
+    </div>
+  }
+</dialog>

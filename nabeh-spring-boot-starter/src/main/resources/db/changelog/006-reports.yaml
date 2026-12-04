@@ -1,0 +1,159 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-reports
+      author: nabeh
+      context: report-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_reports
+            columns:
+              - column:
+                  name: report_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: idempotency_key
+                  type: VARCHAR(128)
+              - column:
+                  name: question
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_text
+                  type: ${text.medium.type}
+              - column:
+                  name: format
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: storage_key
+                  type: VARCHAR(512)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: progress_stage
+                  type: VARCHAR(24)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: row_count
+                  type: BIGINT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: byte_size
+                  type: BIGINT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: estimated_scan_rows
+                  type: BIGINT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_timezone
+                  type: VARCHAR(64)
+                  defaultValue: "UTC"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+              - column:
+                  name: saved_query_id
+                  type: VARCHAR(64)
+              - column:
+                  name: origin
+                  type: VARCHAR(16)
+              - column:
+                  name: error_code
+                  type: VARCHAR(64)
+              - column:
+                  name: error_message
+                  type: VARCHAR(2000)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: worker_id
+                  type: VARCHAR(64)
+              - column:
+                  name: heartbeat_at
+                  type: TIMESTAMP
+              - column:
+                  name: attempts
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: nabeh_reports
+            indexName: idx_nabeh_reports_owner
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: created_at}
+        - createIndex:
+            tableName: nabeh_reports
+            indexName: idx_nabeh_reports_status
+            columns:
+              - column: {name: status}
+              - column: {name: updated_at}
+        - createIndex:
+            tableName: nabeh_reports
+            indexName: idx_nabeh_reports_expiry
+            columns:
+              - column: {name: expires_at}
+        - createIndex:
+            tableName: nabeh_reports
+            indexName: idx_nabeh_reports_schedule_active
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: saved_query_id}
+              - column: {name: origin}
+              - column: {name: status}
+        - createIndex:
+            tableName: nabeh_reports
+            indexName: uq_nabeh_reports_idem
+            unique: true
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: idempotency_key}

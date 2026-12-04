@@ -1,0 +1,135 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nabeh.fullname" . }}
+  labels:
+    {{- include "nabeh.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "nabeh.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "nabeh.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: NABEH_SEMANTIC_FILE
+              value: {{ .Values.nabeh.semantic.file | quote }}
+            - name: NABEH_DATASOURCE_URL
+              value: {{ required "nabeh.datasource.url is required" .Values.nabeh.datasource.url | quote }}
+            {{- if .Values.nabeh.datasource.username }}
+            - name: NABEH_DATASOURCE_USERNAME
+              value: {{ .Values.nabeh.datasource.username | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.datasource.password }}
+            - name: NABEH_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nabeh.fullname" . }}
+                  key: datasource-password
+            {{- end }}
+            - name: SPRING_AI_OLLAMA_BASE_URL
+              value: {{ .Values.nabeh.ai.ollama.baseUrl | quote }}
+            - name: SPRING_AI_OLLAMA_CHAT_MODEL
+              value: {{ .Values.nabeh.ai.ollama.chatModel | quote }}
+            - name: SPRING_AI_OLLAMA_EMBEDDING_MODEL
+              value: {{ .Values.nabeh.ai.ollama.embeddingModel | quote }}
+            - name: NABEH_CACHE_STORE
+              value: {{ .Values.nabeh.cache.store | quote }}
+            - name: NABEH_MEMORY_STORE
+              value: {{ .Values.nabeh.memory.store | quote }}
+            - name: NABEH_FEEDBACK_STORE
+              value: {{ .Values.nabeh.feedback.store | quote }}
+            - name: NABEH_SCHEMA_LINKING_STORE
+              value: {{ .Values.nabeh.schemaLinking.store | quote }}
+            - name: NABEH_SECURITY_ALLOW_ANONYMOUS
+              value: {{ .Values.nabeh.security.allowAnonymous | quote }}
+            - name: NABEH_SESSION_STORE
+              value: {{ .Values.nabeh.security.sessionStore | quote }}
+            {{- if .Values.nabeh.persistence.redis.host }}
+            - name: SPRING_DATA_REDIS_HOST
+              value: {{ .Values.nabeh.persistence.redis.host | quote }}
+            - name: SPRING_DATA_REDIS_PORT
+              value: {{ .Values.nabeh.persistence.redis.port | quote }}
+            {{- end }}
+            - name: NABEH_SESSION_COOKIE_SECURE
+              value: {{ .Values.nabeh.security.sessionCookieSecure | quote }}
+            {{- if and (not .Values.nabeh.security.allowAnonymous) .Values.nabeh.security.auth.localUser.username }}
+            - name: NABEH_SECURITY_AUTH_LOCAL_USERS_0_USERNAME
+              value: {{ .Values.nabeh.security.auth.localUser.username | quote }}
+            {{- if .Values.nabeh.security.auth.localUser.password }}
+            - name: NABEH_SECURITY_AUTH_LOCAL_USERS_0_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nabeh.fullname" . }}
+                  key: auth-password
+            {{- end }}
+            - name: NABEH_SECURITY_AUTH_LOCAL_USERS_0_ROLES
+              value: {{ .Values.nabeh.security.auth.localUser.roles | quote }}
+            {{- end }}
+            - name: NABEH_OTEL_ENABLED
+              value: {{ .Values.nabeh.otel.enabled | quote }}
+            - name: NABEH_OTEL_INCLUDE_STATEMENT
+              value: {{ .Values.nabeh.otel.includeStatement | quote }}
+            - name: NABEH_OTEL_STATEMENT_MAX_LENGTH
+              value: {{ .Values.nabeh.otel.statementMaxLength | quote }}
+            - name: NABEH_OTEL_TRANSPORT
+              value: {{ .Values.nabeh.otel.transport | quote }}
+            - name: NABEH_OTEL_METRICS_ENDPOINT
+              value: {{ .Values.nabeh.otel.metricsEndpoint | quote }}
+            - name: NABEH_OTEL_ENDPOINT
+              value: {{ .Values.nabeh.otel.endpoint | quote }}
+            - name: NABEH_OTEL_SCHEME
+              value: {{ .Values.nabeh.otel.scheme | quote }}
+            - name: NABEH_OTEL_HOST
+              value: {{ .Values.nabeh.otel.host | quote }}
+            - name: NABEH_OTEL_PORT
+              value: {{ .Values.nabeh.otel.port | quote }}
+            - name: NABEH_OTEL_PATH
+              value: {{ .Values.nabeh.otel.path | quote }}
+            {{- if .Values.nabeh.otel.authorization }}
+            - name: NABEH_OTEL_AUTHORIZATION
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nabeh.fullname" . }}
+                  key: otel-authorization
+            {{- end }}
+            - name: NABEH_OTEL_SAMPLING_PROBABILITY
+              value: {{ .Values.nabeh.otel.samplingProbability | quote }}
+            - name: NABEH_OTEL_ENVIRONMENT
+              value: {{ .Values.nabeh.otel.environment | quote }}
+          volumeMounts:
+            - name: semantic
+              mountPath: /config
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+      volumes:
+        - name: semantic
+          {{- if .Values.nabeh.semantic.existingConfigMap }}
+          configMap:
+            name: {{ .Values.nabeh.semantic.existingConfigMap }}
+          {{- else }}
+          configMap:
+            name: {{ include "nabeh.fullname" . }}-semantic
+          {{- end }}

@@ -1,0 +1,11 @@
+# Ignore everything by default so the Docker build context stays minimal and
+# never sends .git, media assets, local databases, or node_modules to the daemon.
+*
+
+# Include only the repackaged nabeh-server JAR built by Maven.
+!nabeh-server/target/nabeh-server-*.jar
+
+# Exclude auxiliary Maven JARs if present.
+nabeh-server/target/nabeh-server-*-sources.jar
+nabeh-server/target/nabeh-server-*-javadoc.jar
+nabeh-server/target/nabeh-server-*-tests.jar

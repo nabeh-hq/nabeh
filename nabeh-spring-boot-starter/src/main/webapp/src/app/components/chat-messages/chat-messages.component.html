@@ -1,0 +1,71 @@
+<div class="chat-messages-container" #scrollContainer (scroll)="onScroll()">
+  @if (chatService.olderMessageId()) {
+    <p class="context-note"><button type="button" (click)="loadEarlier()">Load earlier messages</button></p>
+  }
+  @for (msg of messages(); track msg.id) {
+    @if (msg.role === 'welcome') {
+      <section class="hero">
+        <span class="hero-mark" aria-hidden="true"><nabeh-icon name="logo"></nabeh-icon></span>
+        <h1>What should we look into today?</h1>
+        <p>Ask in English or Arabic. Nabeh answers from the database you connect.</p>
+        <div class="suggest">
+          @for (vq of verified(); track vq.question) {
+            <p-button [text]="true" (onClick)="startVerified(vq.question)">
+              <span class="pill">Verified</span>
+              <span [attr.dir]="isArabic(vq.question) ? 'rtl' : 'ltr'">{{ vq.question }}</span>
+            </p-button>
+          }
+          <p-button [text]="true" (onClick)="browse()">
+            <span class="pill explore">Explore</span>
+            <span>Browse the tables I can query</span>
+          </p-button>
+        </div>
+      </section>
+    } @else if (msg.role === 'user') {
+      <nabeh-user-message [text]="msg.text || ''"></nabeh-user-message>
+    } @else if (msg.role === 'note') {
+      <p class="context-note">
+        {{ msg.text }}
+        @if (chatService.historyEnabled()) {
+          <button type="button" (click)="chatService.restoreContext()">Restore context</button>
+        }
+      </p>
+    } @else if (msg.role === 'assistant') {
+      <nabeh-assistant-message [message]="msg" [isLatest]="$last"></nabeh-assistant-message>
+    }
+  }
+
+  @if (chatService.isStreaming()) {
+    <article class="msg-ai working" aria-live="polite" aria-busy="true" aria-label="Nabeh is working">
+      <div class="avatar" aria-hidden="true"><nabeh-icon name="logo"></nabeh-icon></div>
+      <div class="ai-body">
+        <section class="work-card">
+          <div class="working-head">
+            <strong>Working on it…</strong>
+            <p-button [text]="true" (onClick)="chatService.stop()"><nabeh-icon name="stop"></nabeh-icon> Stop</p-button>
+          </div>
+          <ol class="steps">
+            @for (stage of stages; track stage) {
+              <li class="step" [class.done]="stageState(stage) === 'done'" [class.active]="stageState(stage) === 'active'">
+                <span class="ind">
+                  @if (stageState(stage) === 'done') { <nabeh-icon name="check"></nabeh-icon> }
+                </span>
+                <span>
+                  @if (stageState(stage) === 'active') { <strong>{{ label(stage) }}</strong> } @else { {{ label(stage) }} }
+                  @if (detailFor(stage)) { <span class="muted"> · {{ detailFor(stage) }}</span> }
+                </span>
+                <span class="t">{{ stageState(stage) === 'active' ? '…' : '' }}</span>
+              </li>
+            }
+          </ol>
+        </section>
+        <div class="skeleton-card" aria-hidden="true">
+          <span class="skeleton" style="width:40%"></span>
+          <span class="skeleton"></span>
+          <span class="skeleton" style="width:92%"></span>
+          <span class="skeleton" style="width:70%"></span>
+        </div>
+      </div>
+    </article>
+  }
+</div>

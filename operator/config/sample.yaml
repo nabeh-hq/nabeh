@@ -1,0 +1,18 @@
+apiVersion: nabeh.io/v1alpha1
+kind: NabehStack
+metadata:
+  name: demo
+spec:
+  image: ghcr.io/nabeh-hq/nabeh-server:0.1.0
+  database:
+    url: jdbc:mysql://mysql:3306/freight_ops
+    secretRef:
+      name: nabeh-db
+  model:
+    endpoint: http://ollama:11434
+  cache:
+    store: memory
+  memory:
+    store: memory
+  schemaLinking:
+    store: memory

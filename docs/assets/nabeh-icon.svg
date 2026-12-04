@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Nabeh icon">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="52%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#312e81"/>
+    </linearGradient>
+
+    <radialGradient id="topSheen" cx="28%" cy="14%" r="65%">
+      <stop offset="0%" stop-color="#a5b4fc" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="goldGlow" cx="50%" cy="33.5%" r="28%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.30"/>
+      <stop offset="60%" stop-color="#f59e0b" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="noonStroke" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e0e7ff"/>
+    </linearGradient>
+
+    <linearGradient id="goldDiamond" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="45%" stop-color="#f0c04a"/>
+      <stop offset="100%" stop-color="#d49422"/>
+    </linearGradient>
+
+    <filter id="markShadow" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#1e1b4b" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded squircle base -->
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#topSheen)"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#goldGlow)"/>
+  <rect x="10" y="10" width="492" height="492" rx="110" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="4"/>
+
+  <!-- Nabeh stylized Arabic Noon (ن) + golden diamond nuqta -->
+  <g filter="url(#markShadow)">
+    <path
+      d="M 150.4 216.8 C 150.4 326.8 190 362 256 362 S 361.6 326.8 361.6 216.8"
+      fill="none"
+      stroke="url(#noonStroke)"
+      stroke-width="37"
+      stroke-linecap="round"/>
+
+    <path
+      d="M 256 133.2 L 287.7 172.8 L 256 212.4 L 224.3 172.8 Z"
+      fill="url(#goldDiamond)"/>
+
+    <!-- Subtle top-left gem facet -->
+    <path
+      d="M 256 133.2 L 256 172.8 L 224.3 172.8 Z"
+      fill="#fffbeb"
+      fill-opacity="0.32"/>
+  </g>
+</svg>

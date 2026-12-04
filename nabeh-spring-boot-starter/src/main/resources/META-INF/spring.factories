@@ -1,0 +1,9 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+io.github.nabehhq.nabeh.observe.NabehAiObservationEnvironmentPostProcessor
+
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+io.github.nabehhq.nabeh.autoconfigure.MissingSemanticFileFailureAnalyzer,\
+io.github.nabehhq.nabeh.autoconfigure.AmbiguousChatModelFailureAnalyzer,\
+io.github.nabehhq.nabeh.autoconfigure.NoChatModelFailureAnalyzer,\
+io.github.nabehhq.nabeh.autoconfigure.DatabaseConnectionFailureAnalyzer,\
+io.github.nabehhq.nabeh.autoconfigure.NabehStoreFailureAnalyzer

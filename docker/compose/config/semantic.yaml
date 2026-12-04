@@ -1,0 +1,645 @@
+nabeh-semantic-layer-version: 1
+catalog: freight_ops
+dialect: mysql
+
+settings:
+  defaultLimit: 50
+  maxLimit: 500
+
+tables:
+  - name: countries
+    description: "Countries where freight customers and hubs operate"
+    synonyms: ["دول", "countries"]
+    columns:
+      - name: country_id
+        type: integer
+        pk: true
+        description: "Unique country identifier"
+      - name: country_name
+        type: varchar
+        description: "English country name"
+        samples: ["Egypt", "Saudi Arabia", "United Arab Emirates"]
+      - name: iso_code
+        type: varchar
+        description: "ISO 3166-1 alpha-2 code"
+        samples: ["EG", "SA", "AE"]
+
+  - name: cities
+    description: "Cities used as customer locations and hub locations"
+    synonyms: ["مدن", "cities", "locations"]
+    columns:
+      - name: city_id
+        type: integer
+        pk: true
+        description: "Unique city identifier"
+      - name: country_id
+        type: integer
+        description: "Foreign key to countries"
+      - name: city_name
+        type: varchar
+        description: "English city name stored in the database"
+        samples: ["Cairo", "Alexandria", "Jeddah", "Riyadh", "Dubai"]
+    joins:
+      - to: countries
+        type: many-to-one
+        on: "cities.country_id = countries.country_id"
+
+  - name: customers
+    description: "Shipper accounts that book freight and receive invoices"
+    synonyms: ["عملاء", "زبائن", "shippers", "accounts"]
+    columns:
+      - name: customer_id
+        type: integer
+        pk: true
+        description: "Unique customer identifier"
+      - name: city_id
+        type: integer
+        description: "Foreign key to the customer home city"
+      - name: full_name
+        type: varchar
+        description: "Customer legal name"
+        samples: ["Ahmed Hassan", "Sara Mostafa"]
+      - name: email
+        type: varchar
+        description: "Billing contact email"
+      - name: account_status
+        type: varchar
+        description: "Account lifecycle status"
+        enum: ["ACTIVE", "SUSPENDED"]
+        samples: ["ACTIVE"]
+      - name: signup_date
+        type: date
+        description: "Date the account was opened"
+    joins:
+      - to: cities
+        type: many-to-one
+        on: "customers.city_id = cities.city_id"
+
+  - name: customer_sites
+    description: "Pickup and delivery sites belonging to a customer"
+    synonyms: ["مواقع العملاء", "sites"]
+    columns:
+      - name: site_id
+        type: integer
+        pk: true
+        description: "Unique site identifier"
+      - name: customer_id
+        type: integer
+        description: "Foreign key to customers"
+      - name: city_id
+        type: integer
+        description: "Foreign key to cities"
+      - name: site_name
+        type: varchar
+        description: "Site display name"
+        samples: ["Cairo Dock"]
+    joins:
+      - to: customers
+        type: many-to-one
+        on: "customer_sites.customer_id = customers.customer_id"
+      - to: cities
+        type: many-to-one
+        on: "customer_sites.city_id = cities.city_id"
+
+  - name: carriers
+    description: "Transport carriers that move shipment legs"
+    synonyms: ["ناقلون", "carriers"]
+    columns:
+      - name: carrier_id
+        type: integer
+        pk: true
+        description: "Unique carrier identifier"
+      - name: carrier_name
+        type: varchar
+        description: "Carrier commercial name"
+        samples: ["Nile Freight"]
+      - name: mode
+        type: varchar
+        description: "Transport mode"
+        enum: ["ROAD", "SEA", "AIR"]
+        samples: ["ROAD", "SEA"]
+
+  - name: hubs
+    description: "Terminals where shipments are handled"
+    synonyms: ["محطات", "hubs", "terminals"]
+    columns:
+      - name: hub_id
+        type: integer
+        pk: true
+        description: "Unique hub identifier"
+      - name: city_id
+        type: integer
+        description: "Foreign key to cities"
+      - name: hub_name
+        type: varchar
+        description: "Hub display name"
+        samples: ["Cairo Gateway"]
+      - name: hub_code
+        type: varchar
+        description: "Short hub code"
+        samples: ["CAI", "DXB"]
+    joins:
+      - to: cities
+        type: many-to-one
+        on: "hubs.city_id = cities.city_id"
+
+  - name: shipments
+    description: "Booked freight movements from an origin hub to a destination hub"
+    synonyms: ["شحنات", "shipments", "consignments"]
+    columns:
+      - name: shipment_id
+        type: integer
+        pk: true
+        description: "Unique shipment identifier"
+      - name: customer_id
+        type: integer
+        description: "Foreign key to the shipper"
+      - name: origin_hub_id
+        type: integer
+        description: "Foreign key to the origin hub"
+      - name: dest_hub_id
+        type: integer
+        description: "Foreign key to the destination hub"
+      - name: status
+        type: varchar
+        description: "Shipment lifecycle status"
+        enum: ["BOOKED", "IN_TRANSIT", "DELIVERED", "CANCELLED"]
+        samples: ["DELIVERED", "IN_TRANSIT"]
+      - name: booked_at
+        type: datetime
+        description: "Timestamp the shipment was booked"
+    joins:
+      - to: customers
+        type: many-to-one
+        on: "shipments.customer_id = customers.customer_id"
+      - to: hubs
+        type: many-to-one
+        on: "shipments.origin_hub_id = hubs.hub_id"
+
+  - name: shipment_legs
+    description: "Individual carrier movements that make up a shipment"
+    synonyms: ["أجزاء الشحنة", "legs"]
+    columns:
+      - name: leg_id
+        type: integer
+        pk: true
+        description: "Unique leg identifier"
+      - name: shipment_id
+        type: integer
+        description: "Foreign key to shipments"
+      - name: carrier_id
+        type: integer
+        description: "Foreign key to carriers"
+      - name: hub_id
+        type: integer
+        description: "Hub that handled this leg"
+      - name: sequence_no
+        type: integer
+        description: "Leg order within the shipment"
+    joins:
+      - to: shipments
+        type: many-to-one
+        on: "shipment_legs.shipment_id = shipments.shipment_id"
+      - to: carriers
+        type: many-to-one
+        on: "shipment_legs.carrier_id = carriers.carrier_id"
+      - to: hubs
+        type: many-to-one
+        on: "shipment_legs.hub_id = hubs.hub_id"
+
+  - name: shipment_events
+    description: "Milestone events recorded against a shipment"
+    synonyms: ["أحداث الشحن", "events", "tracking"]
+    columns:
+      - name: event_id
+        type: integer
+        pk: true
+        description: "Unique event identifier"
+      - name: shipment_id
+        type: integer
+        description: "Foreign key to shipments"
+      - name: event_type
+        type: varchar
+        description: "Milestone type"
+        enum: ["DEPARTED", "ARRIVED", "DELIVERED"]
+        samples: ["DELIVERED"]
+      - name: event_at
+        type: datetime
+        description: "Timestamp of the milestone"
+    joins:
+      - to: shipments
+        type: many-to-one
+        on: "shipment_events.shipment_id = shipments.shipment_id"
+
+  - name: invoices
+    description: "Customer freight invoices and their payment status"
+    synonyms: ["فواتير", "invoices", "bills"]
+    columns:
+      - name: invoice_id
+        type: integer
+        pk: true
+        description: "Unique invoice identifier"
+      - name: customer_id
+        type: integer
+        description: "Foreign key to customers"
+      - name: shipment_id
+        type: integer
+        description: "Foreign key to the billed shipment"
+      - name: status
+        type: varchar
+        description: "Invoice payment status"
+        enum: ["DRAFT", "ISSUED", "PAID", "VOID"]
+        samples: ["PAID", "ISSUED"]
+      - name: total_amount
+        type: decimal
+        description: "Invoice gross amount"
+        unit: "currency"
+      - name: issued_at
+        type: datetime
+        description: "Timestamp the invoice was issued"
+    joins:
+      - to: customers
+        type: many-to-one
+        on: "invoices.customer_id = customers.customer_id"
+      - to: shipments
+        type: many-to-one
+        on: "invoices.shipment_id = shipments.shipment_id"
+
+  - name: invoice_lines
+    description: "Charge lines that add up to an invoice"
+    synonyms: ["بنود الفاتورة", "invoice lines"]
+    columns:
+      - name: line_id
+        type: integer
+        pk: true
+        description: "Unique line identifier"
+      - name: invoice_id
+        type: integer
+        description: "Foreign key to invoices"
+      - name: description
+        type: varchar
+        description: "Charge description"
+      - name: amount
+        type: decimal
+        description: "Line amount"
+        unit: "currency"
+    joins:
+      - to: invoices
+        type: many-to-one
+        on: "invoice_lines.invoice_id = invoices.invoice_id"
+
+  - name: payments
+    description: "Payments applied to freight invoices"
+    synonyms: ["مدفوعات", "payments"]
+    columns:
+      - name: payment_id
+        type: integer
+        pk: true
+        description: "Unique payment identifier"
+      - name: invoice_id
+        type: integer
+        description: "Foreign key to invoices"
+      - name: amount
+        type: decimal
+        description: "Amount received"
+        unit: "currency"
+      - name: paid_at
+        type: datetime
+        description: "Timestamp the payment was received"
+      - name: method
+        type: varchar
+        description: "Payment method"
+        enum: ["TRANSFER", "CASH"]
+        samples: ["TRANSFER"]
+    joins:
+      - to: invoices
+        type: many-to-one
+        on: "payments.invoice_id = invoices.invoice_id"
+
+  - name: departments
+    description: "Internal staff departments"
+    synonyms: ["أقسام", "departments"]
+    columns:
+      - name: department_id
+        type: integer
+        pk: true
+        description: "Unique department identifier"
+      - name: department_name
+        type: varchar
+        description: "Department name"
+        samples: ["Operations"]
+
+  - name: employees
+    description: "Freight company staff. National id is denied."
+    synonyms: ["موظفين", "employees", "staff"]
+    denyColumns:
+      - national_id
+    columns:
+      - name: employee_id
+        type: integer
+        pk: true
+        description: "Unique employee identifier"
+      - name: department_id
+        type: integer
+        description: "Foreign key to departments"
+      - name: full_name
+        type: varchar
+        description: "Employee name"
+      - name: national_id
+        type: varchar
+        description: "Government identifier. Denied."
+      - name: hired_on
+        type: date
+        description: "Hire date"
+    joins:
+      - to: departments
+        type: many-to-one
+        on: "employees.department_id = departments.department_id"
+
+  - name: employee_certifications
+    description: "Professional certificates held by employees"
+    synonyms: ["شهادات", "certifications"]
+    columns:
+      - name: certification_id
+        type: integer
+        pk: true
+        description: "Unique certification identifier"
+      - name: employee_id
+        type: integer
+        description: "Foreign key to employees"
+      - name: cert_name
+        type: varchar
+        description: "Certificate name"
+    joins:
+      - to: employees
+        type: many-to-one
+        on: "employee_certifications.employee_id = employees.employee_id"
+
+  - name: vehicles
+    description: "Road fleet vehicles"
+    synonyms: ["مركبات", "trucks", "fleet"]
+    columns:
+      - name: vehicle_id
+        type: integer
+        pk: true
+        description: "Unique vehicle identifier"
+      - name: plate_number
+        type: varchar
+        description: "License plate"
+      - name: vehicle_type
+        type: varchar
+        description: "Vehicle type"
+        samples: ["TRUCK"]
+
+  - name: vehicle_maintenance
+    description: "Workshop service records for fleet vehicles"
+    synonyms: ["صيانة", "maintenance"]
+    columns:
+      - name: maintenance_id
+        type: integer
+        pk: true
+        description: "Unique maintenance identifier"
+      - name: vehicle_id
+        type: integer
+        description: "Foreign key to vehicles"
+      - name: odometer_km
+        type: integer
+        description: "Odometer reading at service"
+      - name: serviced_on
+        type: date
+        description: "Service date"
+    joins:
+      - to: vehicles
+        type: many-to-one
+        on: "vehicle_maintenance.vehicle_id = vehicles.vehicle_id"
+
+  - name: fuel_logs
+    description: "Fuel dispensed to fleet vehicles"
+    synonyms: ["وقود", "fuel"]
+    columns:
+      - name: fuel_log_id
+        type: integer
+        pk: true
+        description: "Unique fuel log identifier"
+      - name: vehicle_id
+        type: integer
+        description: "Foreign key to vehicles"
+      - name: liters
+        type: decimal
+        description: "Liters dispensed"
+      - name: logged_on
+        type: date
+        description: "Date of the fill"
+    joins:
+      - to: vehicles
+        type: many-to-one
+        on: "fuel_logs.vehicle_id = vehicles.vehicle_id"
+
+  - name: warehouses
+    description: "Storage buildings that hold inventory lots"
+    synonyms: ["مستودعات", "warehouses"]
+    columns:
+      - name: warehouse_id
+        type: integer
+        pk: true
+        description: "Unique warehouse identifier"
+      - name: city_id
+        type: integer
+        description: "Foreign key to cities"
+      - name: warehouse_name
+        type: varchar
+        description: "Warehouse name"
+    joins:
+      - to: cities
+        type: many-to-one
+        on: "warehouses.city_id = cities.city_id"
+
+  - name: warehouse_bins
+    description: "Storage locations inside a warehouse"
+    synonyms: ["خانات", "bins"]
+    columns:
+      - name: bin_id
+        type: integer
+        pk: true
+        description: "Unique bin identifier"
+      - name: warehouse_id
+        type: integer
+        description: "Foreign key to warehouses"
+      - name: bin_code
+        type: varchar
+        description: "Bin code"
+    joins:
+      - to: warehouses
+        type: many-to-one
+        on: "warehouse_bins.warehouse_id = warehouses.warehouse_id"
+
+  - name: inventory_lots
+    description: "Stock lots stored in warehouse bins"
+    synonyms: ["مخزون", "inventory"]
+    columns:
+      - name: lot_id
+        type: integer
+        pk: true
+        description: "Unique lot identifier"
+      - name: bin_id
+        type: integer
+        description: "Foreign key to warehouse_bins"
+      - name: sku
+        type: varchar
+        description: "Stock keeping unit"
+      - name: quantity
+        type: integer
+        description: "Units on hand"
+    joins:
+      - to: warehouse_bins
+        type: many-to-one
+        on: "inventory_lots.bin_id = warehouse_bins.bin_id"
+
+  - name: suppliers
+    description: "Vendors that sell parts and supplies"
+    synonyms: ["موردون", "suppliers"]
+    columns:
+      - name: supplier_id
+        type: integer
+        pk: true
+        description: "Unique supplier identifier"
+      - name: supplier_name
+        type: varchar
+        description: "Supplier name"
+
+  - name: purchase_orders
+    description: "Orders placed with suppliers"
+    synonyms: ["أوامر الشراء", "purchase orders"]
+    columns:
+      - name: po_id
+        type: integer
+        pk: true
+        description: "Unique purchase order identifier"
+      - name: supplier_id
+        type: integer
+        description: "Foreign key to suppliers"
+      - name: status
+        type: varchar
+        description: "Purchase order status"
+        enum: ["OPEN", "CLOSED"]
+        samples: ["OPEN"]
+      - name: ordered_on
+        type: date
+        description: "Order date"
+    joins:
+      - to: suppliers
+        type: many-to-one
+        on: "purchase_orders.supplier_id = suppliers.supplier_id"
+
+  - name: purchase_order_lines
+    description: "Lines on a supplier purchase order"
+    synonyms: ["بنود الشراء", "po lines"]
+    columns:
+      - name: po_line_id
+        type: integer
+        pk: true
+        description: "Unique line identifier"
+      - name: po_id
+        type: integer
+        description: "Foreign key to purchase_orders"
+      - name: sku
+        type: varchar
+        description: "Ordered SKU"
+      - name: quantity
+        type: integer
+        description: "Ordered quantity"
+    joins:
+      - to: purchase_orders
+        type: many-to-one
+        on: "purchase_order_lines.po_id = purchase_orders.po_id"
+
+  - name: assets
+    description: "Capital assets such as forklifts"
+    synonyms: ["أصول", "assets"]
+    columns:
+      - name: asset_id
+        type: integer
+        pk: true
+        description: "Unique asset identifier"
+      - name: asset_tag
+        type: varchar
+        description: "Asset tag"
+      - name: asset_name
+        type: varchar
+        description: "Asset name"
+
+  - name: asset_depreciation
+    description: "Annual depreciation posted against assets"
+    synonyms: ["إهلاك", "depreciation"]
+    columns:
+      - name: depreciation_id
+        type: integer
+        pk: true
+        description: "Unique depreciation identifier"
+      - name: asset_id
+        type: integer
+        description: "Foreign key to assets"
+      - name: amount
+        type: decimal
+        description: "Depreciation amount"
+        unit: "currency"
+      - name: period_year
+        type: integer
+        description: "Fiscal year of the posting"
+    joins:
+      - to: assets
+        type: many-to-one
+        on: "asset_depreciation.asset_id = assets.asset_id"
+
+  - name: audit_log
+    description: "Application audit events. Not used for freight revenue."
+    synonyms: ["سجل التدقيق", "audit"]
+    columns:
+      - name: audit_id
+        type: integer
+        pk: true
+        description: "Unique audit identifier"
+      - name: action_name
+        type: varchar
+        description: "Action name"
+      - name: logged_at
+        type: datetime
+        description: "Event timestamp"
+
+  - name: app_users
+    description: "Application login accounts. Password hash is denied."
+    synonyms: ["مستخدمون", "users"]
+    denyColumns:
+      - password_hash
+    columns:
+      - name: user_id
+        type: integer
+        pk: true
+        description: "Unique user identifier"
+      - name: username
+        type: varchar
+        description: "Login name"
+      - name: password_hash
+        type: varchar
+        description: "Credential hash. Denied."
+
+verifiedQueries:
+  - question: "What is total freight revenue in Cairo?"
+    sql: "SELECT SUM(i.total_amount) AS total_revenue FROM invoices i JOIN customers c ON i.customer_id = c.customer_id JOIN cities ci ON c.city_id = ci.city_id WHERE ci.city_name = 'Cairo' AND i.status = 'PAID'"
+  - question: "ما هو إجمالي إيرادات الشحن في القاهرة؟"
+    sql: "SELECT SUM(i.total_amount) AS total_revenue FROM invoices i JOIN customers c ON i.customer_id = c.customer_id JOIN cities ci ON c.city_id = ci.city_id WHERE ci.city_name = 'Cairo' AND i.status = 'PAID'"
+  - question: "Which hubs handled delivered shipments?"
+    sql: "SELECT h.hub_name, COUNT(DISTINCT s.shipment_id) AS shipment_count FROM hubs h JOIN shipment_legs l ON h.hub_id = l.hub_id JOIN shipments s ON l.shipment_id = s.shipment_id WHERE s.status = 'DELIVERED' GROUP BY h.hub_name ORDER BY shipment_count DESC"
+  - question: "من هم العملاء النشطون؟"
+    sql: "SELECT c.full_name, ci.city_name FROM customers c JOIN cities ci ON c.city_id = ci.city_id WHERE c.account_status = 'ACTIVE'"
+
+businessTerms:
+  - term: freight_revenue
+    synonyms: ["إيرادات", "revenue", "دخل", "مبيعات الشحن"]
+    definition: "SUM(invoices.total_amount) where invoices.status = 'PAID'"
+  - term: on_time_delivery
+    synonyms: ["تسليم في الوقت", "delivered", "on time"]
+    definition: "shipment_events.event_type = 'DELIVERED'"
+  - term: active_shipper
+    synonyms: ["عميل نشط", "active customer"]
+    definition: "customers.account_status = 'ACTIVE'"

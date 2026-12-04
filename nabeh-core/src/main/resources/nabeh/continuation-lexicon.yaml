@@ -1,0 +1,285 @@
+# Bilingual continuation lexicon.
+# Matching normalizes case, Arabic alef/hamza/ta-marbuta/ya forms, diacritics,
+# tatweel, and Arabic-Indic numerals (٠-٩ -> 0-9).
+
+max-tokens: 10
+
+preambles:
+  # English
+  - please
+  - pls
+  - plz
+  - kindly
+  - can
+  - could
+  - would
+  - will
+  - you
+  - i
+  - we
+  - want
+  - need
+  - to
+  - me
+  - us
+  - just
+  - now
+  - show
+  - load
+  - view
+  - see
+  - display
+  - fetch
+  - get
+  - give
+  - list
+  - bring
+  - go
+  - keep
+  - let
+  - lets
+  - the
+  - a
+  - an
+  - some
+  - and
+  # Arabic (normalized forms)
+  - من
+  - فضلك
+  - لو
+  - سمحت
+  - ارجوك
+  - يرجي
+  - ممكن
+  - هل
+  - يمكنك
+  - رجاء
+  - اعرض
+  - عرض
+  - اظهر
+  - هات
+  - اديني
+  - وريني
+  - جبلي
+  - جيب
+  - لي
+  - ليا
+  - لنا
+  - اريد
+  - عايز
+  - ابغي
+  - ابي
+  - ال
+  - اذهب
+  - الي
+
+# Trailing polite phrases/words allowed after command_clause
+polite-tails:
+  - "thank you"
+  - "if you please"
+  - "من فضلك"
+  - "لو سمحت"
+  - please
+  - pls
+  - plz
+  - kindly
+  - thanks
+  - now
+  - فضلك
+  - سمحت
+  - رجاء
+  - ارجوك
+  - شكرا
+
+linkers:
+  - of
+  - the
+  - من
+  - في
+
+next-keywords:
+  # English
+  - continue
+  - cont
+  - more
+  - next
+  - proceed
+  - onward
+  - onwards
+  - further
+  - following
+  - rest
+  - remaining
+  - leftover
+  # Arabic (MSA + Egyptian + Gulf + Levantine)
+  - المزيد
+  - مزيد
+  - كمل
+  - اكمل
+  - استمر
+  - تابع
+  - واصل
+  - التالي
+  - التاليه
+  - الباقي
+  - باقي
+  - البقيه
+  - بقيه
+  - اكثر
+  - زياده
+  - كمان
+  - تاني
+  - تانيين
+  - بعده
+  - غيرها
+
+next-multiword-phrases:
+  - "keep going"
+  - "go on"
+  - "go ahead"
+  - "what else"
+  - "and then"
+  - "show the rest"
+  - "the rest"
+  - "اللي بعده"
+  - "الي بعده"
+  - "كمل عرض"
+  - "كمل العرض"
+  - "ما التالي"
+  - "ايه تاني"
+  - "وش بعد"
+  - "شو بعد"
+
+prev-keywords:
+  - previous
+  - prev
+  - back
+  - prior
+  - earlier
+  - السابق
+  - السابقه
+  - ارجع
+  - رجوع
+  - قبل
+  - قبله
+
+prev-multiword-phrases:
+  - "go back"
+  - "previous page"
+  - "اللي قبله"
+  - "الي قبله"
+  - "الصفحه السابقه"
+
+page-nouns:
+  - page
+  - pg
+  - صفحه
+  - الصفحه
+  - الدفعه
+  - دفعه
+
+first-modifiers:
+  - first
+  - الاولي
+  - اول
+
+first-multiword-phrases:
+  - "start over"
+  - "back to start"
+  - "back to beginning"
+  - "from the start"
+  - "من البدايه"
+  - "ارجع للبدايه"
+  - "الصفحه الاولي"
+
+all-keywords:
+  - all
+  - everything
+  - full
+  - entire
+  - الكل
+  - كل
+  - جميع
+  - كلهم
+  - الجميع
+  - كامل
+  - كامله
+
+# Conservative list — excludes common domain table names ("items", "entries", "table").
+# Further filtered dynamically against SemanticModel table/column/synonym names.
+result-nouns:
+  - result
+  - results
+  - row
+  - rows
+  - batch
+  - ones
+  - them
+  - it
+  - النتائج
+  - نتيجه
+  - نتائج
+  - الصفوف
+  - صف
+  - صفوف
+  - الدفعه
+  - اخري
+  - اضافيه
+  - اضافي
+
+symbols-next:
+  - "..."
+  - "…"
+  - ">>"
+  - ">"
+  - "+"
+  - "→"
+
+symbols-prev:
+  - "<<"
+  - "<"
+  - "←"
+
+disqualifier-nouns:
+  - than
+  - detail
+  - details
+  - info
+  - information
+  - explanation
+  - explain
+  - column
+  - columns
+  - field
+  - fields
+  - month
+  - months
+  - week
+  - weeks
+  - year
+  - years
+  - day
+  - days
+  - quarter
+  - hour
+  - hours
+  - تفاصيل
+  - التفصيل
+  - معلومات
+  - شرح
+  - اعمده
+  - الاعمده
+  - عمود
+  - حقول
+  - حقل
+  - شهر
+  - اشهر
+  - شهور
+  - اسبوع
+  - اسابيع
+  - سنه
+  - سنوات
+  - عام
+  - يوم
+  - ايام
+  - ربع

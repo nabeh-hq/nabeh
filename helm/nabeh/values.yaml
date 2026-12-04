@@ -1,0 +1,100 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/nabeh-hq/nabeh-server
+  pullPolicy: IfNotPresent
+  tag: "0.1.0"
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: nabeh.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+
+resources: {}
+
+nabeh:
+  semantic:
+    existingConfigMap: ""
+    file: /config/semantic.yaml
+  datasource:
+    url: ""
+    username: ""
+    password: ""
+    requireReadOnly: true
+  ai:
+    provider: ollama
+    ollama:
+      baseUrl: http://ollama:11434
+      chatModel: qwen3:4b
+      embeddingModel: bge-m3
+    openai:
+      baseUrl: ""
+      apiKey: ""
+      chatModel: ""
+      embeddingModel: ""
+  cache:
+    store: memory
+  memory:
+    store: memory
+  feedback:
+    store: memory
+  schemaLinking:
+    store: memory
+  persistence:
+    jdbc:
+      url: ""
+    redis:
+      host: ""
+      port: 6379
+  security:
+    # Every request needs a session (form login or OIDC) when false.
+    allowAnonymous: false
+    # Set to false only when the chart is exposed over plain HTTP (no TLS ingress).
+    sessionCookieSecure: true
+    # Where the login session lives. `memory` is per pod: with replicaCount > 1 a login on one
+    # pod is unknown to the others. Use `jdbc` (reuses nabeh.persistence.jdbc.url, no Redis) or
+    # `redis` (needs nabeh.persistence.redis.host) for >1 replica.
+    sessionStore: memory
+    auth:
+      # In-memory form-login user, used when no OIDC IdP is configured.
+      localUser:
+        username: admin
+        # DelegatingPasswordEncoder hash, e.g. "{bcrypt}$2a$12$..." — stored in a
+        # Kubernetes Secret, never commit a real one. Generate with:
+        #   htpasswd -bnBC 12 "" 'your-password' | tr -d ':\n'
+        password: ""
+        roles: NABEH_ADMIN,NABEH_USER
+  otel:
+    enabled: false
+    includeStatement: false
+    statementMaxLength: 4096
+    transport: http
+    metricsEndpoint: ""
+    endpoint: ""
+    scheme: http
+    host: ""
+    port: ""
+    path: ""
+    authorization: ""
+    samplingProbability: ""
+    environment: ""
+
+redis:
+  enabled: false
+
+ollama:
+  enabled: false
+  models:
+    pull:
+      - qwen3:4b
+      - bge-m3

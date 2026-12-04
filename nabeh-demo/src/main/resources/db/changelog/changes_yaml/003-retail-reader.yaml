@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-retail-reader
+      author: nabeh
+      changes:
+        - sql:
+            sql: GRANT SELECT ON retail_demo.* TO 'nabeh_reader'@'%';

@@ -1,0 +1,48 @@
+<p-dialog
+  [header]="schedule()?.name || 'Runs'"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [modal]="true"
+  [dismissableMask]="true"
+  appendTo="body"
+  [style]="{ width: 'min(720px, 94vw)' }">
+  <p class="runs-note" dir="auto">{{ schedule()?.summary }}</p>
+  <p-table [value]="items()" [loading]="loading()" dataKey="runId" styleClass="runs-table">
+    <ng-template #header>
+      <tr>
+        <th>Scheduled for</th>
+        <th>Fired</th>
+        <th>Outcome</th>
+        <th>Report</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-run>
+      <tr>
+        <td>{{ when(run.scheduledFor) }}</td>
+        <td>{{ when(run.firedAt) }}</td>
+        <td><p-tag [value]="outcome(run).label" [severity]="outcome(run).severity" /></td>
+        <td>
+          @if (run.reportId) {
+            <p-button label="Open" icon="pi pi-file" [text]="true" size="small" (onClick)="reportOpened.emit(run.reportId)" />
+          } @else {
+            <span class="muted">—</span>
+          }
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr>
+        <td colspan="4"><span class="muted">Not run yet.</span></td>
+      </tr>
+    </ng-template>
+  </p-table>
+  <p-paginator
+    [first]="page() * size()"
+    [rows]="size()"
+    [totalRecords]="total()"
+    [rowsPerPageOptions]="[10, 20, 50]"
+    [showCurrentPageReport]="true"
+    currentPageReportTemplate="{first}–{last} of {totalRecords}"
+    dropdownAppendTo="body"
+    (onPageChange)="onPage($event)" />
+</p-dialog>

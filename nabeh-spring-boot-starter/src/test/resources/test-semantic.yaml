@@ -1,0 +1,12 @@
+nabeh-semantic-layer-version: 1
+catalog: test_autoconf
+dialect: h2
+tables:
+  - name: test_table
+    columns:
+      - name: id
+        type: int
+        pk: true
+settings:
+  defaultLimit: 10
+  maxLimit: 100

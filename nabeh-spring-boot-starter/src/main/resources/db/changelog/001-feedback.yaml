@@ -1,0 +1,58 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-feedback
+      author: nabeh
+      context: feedback-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_feedback
+            columns:
+              - column:
+                  name: seq
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+                  startWith: 1
+                  incrementBy: 1
+              - column:
+                  name: entry_id
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: conversation_key
+                  type: VARCHAR(512)
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+              - column:
+                  name: question
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_text
+                  type: ${text.long.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rating
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment_text
+                  type: ${text.type}
+              - column:
+                  name: created_at
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: nabeh_feedback
+            indexName: nabeh_feedback_rating
+            columns:
+              - column: {name: rating}
+              - column: {name: seq}

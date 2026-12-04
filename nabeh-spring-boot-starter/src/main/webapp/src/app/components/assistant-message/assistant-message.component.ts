@@ -1,0 +1,447 @@
+import { Component, Input, ViewChild, computed, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ButtonModule } from 'primeng/button';
+import { MenuModule } from 'primeng/menu';
+import { TextareaModule } from 'primeng/textarea';
+import { MenuItem } from 'primeng/api';
+import { SqlCardComponent } from '../sql-card/sql-card.component';
+import { DataTableComponent } from '../data-table/data-table.component';
+import { ScheduleDialogComponent } from '../schedule-dialog/schedule-dialog.component';
+import { ChatMessage, QueryResult } from '../../core/models/nabeh.models';
+import { ReportFormat } from '../../core/models/report.models';
+import { SavedQuery } from '../../core/models/saved-query.models';
+import { ChatService } from '../../core/services/chat.service';
+import { SchemaService } from '../../core/services/schema.service';
+import { ReportService } from '../../core/services/report.service';
+import { SavedQueryService } from '../../core/services/saved-query.service';
+import { CsvExportService } from '../../core/services/csv-export.service';
+import { ArabicDirective, isArabic } from '../../shared/directives/arabic.directive';
+import { IconComponent } from '../icon/icon.component';
+
+type ResultTab = 'table' | 'sql' | 'trace';
+
+const STAGE_ORDER = ['INTERPRET', 'PLAN', 'GENERATE', 'VALIDATE', 'EXPLAIN', 'EXECUTE', 'ANSWER'];
+
+@Component({
+  selector: 'nabeh-assistant-message',
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    ButtonModule,
+    MenuModule,
+    TextareaModule,
+    SqlCardComponent,
+    DataTableComponent,
+    ScheduleDialogComponent,
+    ArabicDirective,
+    IconComponent
+  ],
+  templateUrl: './assistant-message.component.html',
+  styleUrls: ['./assistant-message.component.scss']
+})
+export class AssistantMessageComponent {
+  readonly reportService = inject(ReportService);
+  readonly chatService = inject(ChatService);
+  readonly savedQueryService = inject(SavedQueryService);
+  readonly schemaService = inject(SchemaService);
+  private readonly csvExport = inject(CsvExportService);
+
+  private readonly _message = signal<ChatMessage | undefined>(undefined);
+  private readonly _isLatest = signal(false);
+
+  @Input({ required: true })
+  set message(value: ChatMessage) {
+    this._message.set(value);
+  }
+  get message(): ChatMessage {
+    return this._message()!;
+  }
+
+  @Input()
+  set isLatest(value: boolean) {
+    this._isLatest.set(!!value);
+  }
+  get isLatest(): boolean {
+    return this._isLatest();
+  }
+  @ViewChild(SqlCardComponent) sqlCard?: SqlCardComponent;
+  @ViewChild('dataTable') dataTable?: DataTableComponent;
+
+  readonly tab = signal<ResultTab>('table');
+  readonly expanded = signal(false);
+  readonly fixOpen = signal(false);
+  readonly scheduleVisible = signal(false);
+  readonly tableFilter = signal('');
+  readonly searchOpen = signal(false);
+  scheduleTarget: SavedQuery | null = null;
+  scheduleDefaultName: string | null = null;
+  fixNote = '';
+  private scheduleAfterSave = false;
+
+  toggleSearch(): void {
+    const next = !this.searchOpen();
+    this.searchOpen.set(next);
+    if (!next) {
+      this.tableFilter.set('');
+    }
+  }
+
+  closeSearch(): void {
+    this.searchOpen.set(false);
+    this.tableFilter.set('');
+  }
+
+  get isAnswerArabic(): boolean {
+    return isArabic(this.message.result?.answer);
+  }
+
+  get stageTimingEntries(): [string, number][] {
+    if (!this.message.result?.stageTimings) return [];
+    return Object.entries(this.message.result.stageTimings);
+  }
+
+  get traceStages(): { key: string; label: string; time: string; cached: boolean }[] {
+    const timings = this.message.result?.stageTimings || {};
+    const known = new Map(Object.entries(timings).map(([key, value]) => [key.toUpperCase(), value]));
+    const keys = [...STAGE_ORDER];
+    for (const key of known.keys()) {
+      if (!keys.includes(key)) keys.push(key);
+    }
+    return keys.map(key => {
+      const value = known.get(key);
+      const cached = key === 'GENERATE' && !!this.message.result?.cached;
+      return {
+        key,
+        label: key.charAt(0) + key.slice(1).toLowerCase(),
+        time: value === undefined || cached ? '—' : `${value} ms`,
+        cached
+      };
+    });
+  }
+
+  get totalMs(): number {
+    return this.stageTimingEntries.reduce((sum, entry) => sum + (Number(entry[1]) || 0), 0);
+  }
+
+  get shownRows(): number {
+    return this.message.result?.rows?.length ?? 0;
+  }
+
+  get effectiveSql(): string {
+    return this.message.result?.pagination?.rootSql || this.message.result?.sql || '';
+  }
+
+  get effectiveQuestion(): string | undefined {
+    return this.message.result?.pagination?.rootQuestion || this.message.questionForFeedback;
+  }
+
+  get isStoredPreviewTruncated(): boolean {
+    const res = this.message.result;
+    return !!this.message.fromHistory && !!res && (!!this.message.previewTruncated || (res.rowCount > 0 && this.shownRows < res.rowCount));
+  }
+
+  get canPaginate(): boolean {
+    const p = this.message.result?.pagination;
+    return !this.message.fromHistory && !this.message.cursorExpired && !!p;
+  }
+
+  get isBoundaryNotice(): boolean {
+    const res = this.message.result;
+    return !!res?.pagination?.continuation && res.columns.length === 0 && res.rows.length === 0;
+  }
+
+  readonly followUpChipsSignal = computed<string[]>(() => {
+    const msg = this._message();
+    const res = msg?.result;
+    const p = res?.pagination;
+    if (
+      !this._isLatest() ||
+      !msg ||
+      !res ||
+      msg.cursorExpired ||
+      !p ||
+      this.chatService.isStreaming() ||
+      this.chatService.composerLocked()
+    ) {
+      return [];
+    }
+    const ar = this.isTurnArabic(msg, res);
+    const exportAllowed =
+      this.reportService.visible() && (!!(p.rootQuestion || msg.questionForFeedback) || !!p.reportCursor);
+    const boundaryNotice = !!p.continuation && res.columns.length === 0 && res.rows.length === 0;
+    const chips: string[] = [];
+
+    if (boundaryNotice) {
+      const recoverableAction =
+        p.continuationAction === 'PREV_PAGE' ||
+        p.continuationAction === 'GOTO_PAGE' ||
+        p.continuationAction === 'SHOW_ALL';
+      const invalidPageNotice =
+        p.continuationAction === 'GOTO_PAGE' &&
+        (res.answer?.startsWith('Please specify a valid page number') ||
+          res.answer?.startsWith('يرجى إدخال رقم صفحة'));
+      if (recoverableAction && !!p.rootSql && !p.capReached && !invalidPageNotice) {
+        const prior = this.findNearestPriorDataTurn(msg.id);
+        const priorPag = prior?.result?.pagination;
+        if (prior && !prior.cursorExpired && priorPag?.hasMore && !priorPag.capReached) {
+          chips.push(ar ? 'التالي' : 'Next page');
+        }
+      }
+      if ((p.capReached || p.reportRecommended) && exportAllowed) {
+        chips.push(ar ? 'تصدير التقرير الكامل' : 'Export full report');
+      }
+      return chips;
+    }
+
+    if (p.hasMore && !p.capReached) {
+      chips.push(ar ? 'التالي' : 'Next page');
+    }
+    if ((p.capReached || p.reportRecommended) && exportAllowed) {
+      chips.push(ar ? 'تصدير التقرير الكامل' : 'Export full report');
+    }
+    return chips;
+  });
+
+  private findNearestPriorDataTurn(messageId: string): ChatMessage | null {
+    const messages = this.chatService.messages();
+    const idx = messages.findIndex(m => m.id === messageId);
+    const startIdx = idx >= 0 ? idx - 1 : messages.length - 1;
+    for (let i = startIdx; i >= 0; i--) {
+      const candidate = messages[i];
+      if (candidate.role === 'note') {
+        break;
+      }
+      const res = candidate.result;
+      if (candidate.role !== 'assistant' || !res) {
+        continue;
+      }
+      const isCandidateBoundary = !!res.pagination?.continuation && res.columns.length === 0 && res.rows.length === 0;
+      if (isCandidateBoundary) {
+        continue;
+      }
+      return candidate;
+    }
+    return null;
+  }
+
+  private isTurnArabic(msg: ChatMessage, res: QueryResult): boolean {
+    if (res.answer && res.answer.trim().length > 0) {
+      return isArabic(res.answer);
+    }
+    if (res.language) {
+      return res.language.toLowerCase() === 'ar';
+    }
+    return isArabic(res.pagination?.rootQuestion || msg.questionForFeedback);
+  }
+
+  private pluralizeRow(count: number): string {
+    return count === 1 ? 'row' : 'rows';
+  }
+
+  get followUpChips(): string[] {
+    return this.followUpChipsSignal();
+  }
+
+  get rowRangeLabel(): string {
+    const res = this.message.result;
+    if (!res) return '0 rows';
+    const offset = res.pagination?.offset ?? 0;
+    const displayCount = this.isStoredPreviewTruncated ? this.shownRows : res.rowCount;
+    const total = res.totalRowCount;
+    if (displayCount <= 0) {
+      return '0 rows';
+    }
+    if (offset > 0) {
+      const start = offset + 1;
+      const end = offset + displayCount;
+      const denom = total != null && total >= end ? total : null;
+      return denom != null
+        ? `${start}–${end} of ${denom} ${this.pluralizeRow(denom)}`
+        : `${start}–${end} ${this.pluralizeRow(displayCount)}`;
+    }
+    if (total != null && total > displayCount) {
+      return `${displayCount} of ${total} ${this.pluralizeRow(total)}`;
+    }
+    if (total == null && res.rowCount > displayCount) {
+      return res.pagination?.hasMore
+        ? `${displayCount} of ${res.rowCount} loaded ${this.pluralizeRow(res.rowCount)}`
+        : `${displayCount} of ${res.rowCount} ${this.pluralizeRow(res.rowCount)}`;
+    }
+    return `${displayCount} ${this.pluralizeRow(displayCount)}`;
+  }
+
+  get resultFootLeadCount(): string {
+    const res = this.message.result;
+    const offset = res?.pagination?.offset ?? 0;
+    if (offset > 0 && !this.tableFilter() && this.shownRows > 0) {
+      return `${offset + 1}–${offset + this.shownRows}`;
+    }
+    return String(this.dataTable ? this.dataTable.filteredRowCount : this.shownRows);
+  }
+
+  get resultFootRangeLabel(): string {
+    const res = this.message.result;
+    if (!res) return '';
+    const offset = res.pagination?.offset ?? 0;
+    const total = res.totalRowCount;
+    if (this.tableFilter()) {
+      if (this.isStoredPreviewTruncated) {
+        return `of ${this.shownRows} preview ${this.pluralizeRow(this.shownRows)}`;
+      }
+      const partialSlice = offset > 0 || (total != null && total > this.shownRows) || !!res.pagination?.hasMore;
+      if (partialSlice) {
+        return `of ${this.shownRows} loaded ${this.pluralizeRow(this.shownRows)}`;
+      }
+      return `of ${this.shownRows} ${this.pluralizeRow(this.shownRows)}`;
+    }
+    if (offset > 0) {
+      const end = offset + this.shownRows;
+      const denom = total != null && total >= end ? total : null;
+      return denom != null ? `of ${denom} ${this.pluralizeRow(denom)}` : this.pluralizeRow(this.shownRows);
+    }
+    if (total != null) {
+      const denom = Math.max(total, res.rowCount, this.shownRows);
+      return `of ${denom} ${this.pluralizeRow(denom)}`;
+    }
+    if (res.pagination?.hasMore) {
+      return res.rowCount > this.shownRows
+        ? `of ${res.rowCount} loaded ${this.pluralizeRow(res.rowCount)}`
+        : this.pluralizeRow(this.shownRows);
+    }
+    const denom = Math.max(res.rowCount, this.shownRows);
+    return `of ${denom} ${this.pluralizeRow(denom)}`;
+  }
+
+  get followUpArabic(): boolean {
+    const res = this.message.result;
+    if (!res) {
+      return isArabic(this.effectiveQuestion);
+    }
+    return this.isTurnArabic(this.message, res);
+  }
+
+  get canExport(): boolean {
+    return this.reportService.visible() && (!!this.effectiveQuestion || !!this.message.result?.pagination?.reportCursor);
+  }
+
+  loadNextPage(): void {
+    const nextCursor = this.message.result?.pagination?.nextCursor;
+    if (nextCursor) {
+      void this.chatService.loadPage(this.message.id, nextCursor, true);
+    }
+  }
+
+  loadPreviousPage(): void {
+    const prevCursor = this.message.result?.pagination?.prevCursor;
+    if (prevCursor) {
+      void this.chatService.loadPage(this.message.id, prevCursor, false);
+    }
+  }
+
+  rerunRootQuery(): void {
+    const question = this.effectiveQuestion;
+    if (question) {
+      this.chatService.submitQuestion(question);
+    }
+  }
+
+  sendFollowUpChip(chip: string): void {
+    if (chip === 'Export full report' || chip === 'تصدير التقرير الكامل') {
+      this.exportReport(this.preferredFormat());
+      return;
+    }
+    const p = this.message.result?.pagination;
+    if (this.canPaginate && p?.nextCursor && (chip === 'Next page' || chip === 'التالي')) {
+      this.loadNextPage();
+      return;
+    }
+    this.chatService.submitQuestion(chip);
+  }
+
+  get errorKind(): 'rows' | 'retry' | 'empty' | 'generic' {
+    const code = (this.message.error?.code || '').toUpperCase();
+    if (code.includes('TOO_MANY') || code.includes('ROW_LIMIT')) return 'rows';
+    if (code.includes('LLM') || code.includes('UNAVAILABLE') || code.includes('TIMEOUT')) return 'retry';
+    if (code.includes('NO_ROW') || code.includes('EMPTY')) return 'empty';
+    return 'generic';
+  }
+
+  preferredFormat(): ReportFormat {
+    const formats = this.reportService.availableFormats();
+    return formats.includes('xlsx') ? 'xlsx' : 'csv';
+  }
+
+  generateExplanation(): void {
+    const question = this.effectiveQuestion;
+    if (question) this.chatService.regenerateAnswer(question, this.message.id);
+  }
+
+  regenerate(): void {
+    const question = this.effectiveQuestion || this.chatService.lastSubmittedQuestion();
+    if (question) this.chatService.submitQuestion(question);
+  }
+
+  save(): void {
+    this.scheduleAfterSave = false;
+    this.sqlCard?.openSaveDialog();
+  }
+
+  schedule(): void {
+    this.scheduleAfterSave = true;
+    this.sqlCard?.openSaveDialog();
+  }
+
+  onSaved(query: SavedQuery): void {
+    if (!this.scheduleAfterSave) return;
+    this.scheduleAfterSave = false;
+    this.scheduleTarget = query;
+    this.scheduleDefaultName = this.chatService.customConversationTitle()?.slice(0, 120) || query.name || null;
+    this.scheduleVisible.set(true);
+  }
+
+  async copyAnswer(): Promise<void> {
+    const text = this.message.result?.answer || this.message.result?.sql || '';
+    if (!text || typeof navigator === 'undefined') return;
+    await navigator.clipboard.writeText(text);
+  }
+
+  exportReport(format: ReportFormat): void {
+    const reportCursor = this.message.result?.pagination?.reportCursor;
+    if (reportCursor && !this.message.fromHistory && !this.message.cursorExpired) {
+      this.reportService.exportFromCursor(reportCursor, format, this.chatService.conversationId());
+      return;
+    }
+    const question = this.effectiveQuestion;
+    if (!question) return;
+    this.reportService.create(question, format, this.chatService.conversationId());
+  }
+
+  readonly exportItems = computed<MenuItem[]>(() => {
+    const available = this.reportService.availableFormats();
+    const items: MenuItem[] = [{
+      label: 'Visible rows (CSV)',
+      icon: 'pi pi-download',
+      command: () => {
+        const result = this.message.result;
+        if (result) this.csvExport.exportCsv(result.columns, result.rows);
+      }
+    }];
+    if (available.includes('csv')) {
+      items.push({
+        label: 'Full report (CSV)',
+        icon: 'pi pi-file',
+        command: () => this.exportReport('csv')
+      });
+    }
+    if (available.includes('xlsx')) {
+      items.push({
+        label: 'Full report (XLSX)',
+        icon: 'pi pi-file-excel',
+        command: () => this.exportReport('xlsx')
+      });
+    }
+    return items;
+  });
+}

@@ -1,0 +1,51 @@
+<nav class="rail" aria-label="Primary">
+  <span class="rail-logo" aria-label="Nabeh"><nabeh-icon name="logo"></nabeh-icon></span>
+
+  <p-button [styleClass]="layout.view() === 'chat' ? 'rail-btn current' : 'rail-btn'" [text]="true" (onClick)="ask()">
+    <nabeh-icon name="chat"></nabeh-icon>
+    <span>Ask</span>
+  </p-button>
+  <p-button [styleClass]="layout.view() === 'catalog' ? 'rail-btn current' : 'rail-btn'" [text]="true" (onClick)="catalog()">
+    <nabeh-icon name="table"></nabeh-icon>
+    <span>Catalog</span>
+  </p-button>
+  @if (savedQueryService.visible()) {
+    <p-button [styleClass]="layout.view() === 'saved' ? 'rail-btn current' : 'rail-btn'" [text]="true" (onClick)="saved()">
+      <nabeh-icon name="star"></nabeh-icon>
+      <span>Saved</span>
+    </p-button>
+  }
+  @if (savedQueryService.visible() && savedQueryService.scheduling()) {
+    <p-button [styleClass]="layout.view() === 'scheduled' ? 'rail-btn current' : 'rail-btn'" [text]="true" (onClick)="scheduled()">
+      <nabeh-icon name="cal"></nabeh-icon>
+      <span>Scheduled</span>
+    </p-button>
+  }
+  @if (reportService.visible()) {
+    <p-button
+      [styleClass]="layout.view() === 'reports' ? 'rail-btn current' : 'rail-btn'"
+      [text]="true"
+      [title]="reportsTooltip()"
+      (onClick)="reports()">
+      <nabeh-icon name="file"></nabeh-icon>
+      <span>Reports</span>
+      @if (reportService.readyAttentionCount() > 0) {
+        <em class="rail-count ready" aria-hidden="true">{{ reportService.readyAttentionCount() }}</em>
+        <span class="nb-sr-only">
+          , {{ reportService.readyAttentionCount() }} ready {{ reportService.readyAttentionCount() === 1 ? 'report needs' : 'reports need' }} attention
+        </span>
+      } @else if (reportService.activeCount() > 0) {
+        <em class="rail-dot" aria-hidden="true"></em>
+        <span class="nb-sr-only">
+          , {{ reportService.activeCount() }} {{ reportService.activeCount() === 1 ? 'report' : 'reports' }} generating
+        </span>
+      }
+    </p-button>
+  }
+
+  <span class="rail-spacer"></span>
+  <p-button [styleClass]="layout.view() === 'setup' ? 'rail-btn current' : 'rail-btn'" [text]="true" (onClick)="setup()">
+    <nabeh-icon name="gear"></nabeh-icon>
+    <span>Setup</span>
+  </p-button>
+</nav>

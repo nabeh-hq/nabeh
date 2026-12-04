@@ -1,0 +1,14 @@
+ollama:
+  enabled: true
+  models:
+    pull:
+      - qwen3:4b
+      - bge-m3
+
+nabeh:
+  ai:
+    provider: ollama
+    ollama:
+      baseUrl: http://{{ .Release.Name }}-ollama:11434
+      chatModel: qwen3:4b
+      embeddingModel: bge-m3

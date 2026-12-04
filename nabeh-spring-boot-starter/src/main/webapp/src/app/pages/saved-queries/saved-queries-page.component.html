@@ -1,0 +1,1142 @@
+<section class="nb-page saved-page" aria-labelledby="saved-heading">
+  <header class="nb-page-head">
+    <div class="nb-page-titles">
+      <h1 id="saved-heading">
+        <span>Saved queries</span>
+        <span class="nb-pill acc nb-num" aria-live="polite">{{ savedQueryService.total() }}</span>
+        @if (savedQueryService.sharedDeployment()) {
+          <span
+            class="nb-pill"
+            pTooltip="Saved queries are visible to everyone on this deployment; only creators can edit or delete."
+            tooltipPosition="bottom">
+            <nabeh-icon name="users"></nabeh-icon>
+            Shared library
+          </span>
+        }
+      </h1>
+      <p>Reusable SQL favorites that run directly against live data as full exports — no LLM call.</p>
+    </div>
+
+    <div class="nb-head-actions">
+      <div class="nb-seg" role="group" aria-label="Layout mode">
+        <button
+          type="button"
+          [attr.aria-pressed]="layoutMode() === 'workbench'"
+          (click)="layoutMode.set('workbench')">
+          Workbench
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="layoutMode() === 'gallery'"
+          (click)="layoutMode.set('gallery')">
+          Gallery
+        </button>
+      </div>
+
+      <select
+        id="sq-sort"
+        name="sqSort"
+        class="nb-select"
+        aria-label="Sort saved queries"
+        [ngModel]="savedQueryService.sort()"
+        (ngModelChange)="onSortChange($event)">
+        <option value="lastUsedAt:desc">Sort: Recently used</option>
+        <option value="createdAt:desc">Sort: Newest created</option>
+        <option value="createdAt:asc">Sort: Oldest created</option>
+        <option value="updatedAt:desc">Sort: Recently updated</option>
+        <option value="lastRunAt:desc">Sort: Last run</option>
+        <option value="name:asc">Sort: Name A–Z</option>
+        @if (savedQueryService.scheduling()) {
+          <option value="scheduleCount:desc">Sort: Most scheduled</option>
+        }
+      </select>
+
+      <button
+        type="button"
+        class="nb-btn icon-only"
+        aria-label="Refresh saved queries"
+        pTooltip="Refresh"
+        tooltipPosition="bottom"
+        [disabled]="savedQueryService.loading()"
+        (click)="refresh()">
+        <nabeh-icon name="refresh"></nabeh-icon>
+      </button>
+    </div>
+  </header>
+
+  @if (savedQueryService.pinnedId(); as pinned) {
+    <div class="nb-scope-banner" role="status">
+      <span class="nb-pill acc">Pinned query</span>
+      <span>Showing only saved query <code>{{ pinned }}</code> opened from another page.</span>
+      <button type="button" class="nb-btn link" (click)="clearPinned()">Show all</button>
+    </div>
+  }
+
+  @if (savedQueryService.notFoundId()) {
+    <div class="nb-scope-banner warn" role="status">
+      <span class="nb-pill warn">Unavailable</span>
+      <span>That saved query no longer exists — it may have been deleted.</span>
+      <button type="button" class="nb-btn link" (click)="savedQueryService.clearNotFound()">Dismiss</button>
+    </div>
+  }
+
+  @if (savedQueryService.loadError() && savedQueryService.items().length === 0) {
+    <p-message severity="error" icon="pi pi-exclamation-circle" styleClass="page-message">
+      Saved queries could not be loaded.
+    </p-message>
+    <div>
+      <button type="button" class="nb-btn" (click)="refresh()">Try again</button>
+    </div>
+  } @else {
+    <search class="nb-filter-dock" aria-label="Filter saved queries">
+      <!-- Row A: Composable Scope Pills + Match Readout -->
+      <div class="nb-fd-scope-row">
+        <div class="nb-fd-facets" role="group" aria-label="Quick views">
+          <button
+            type="button"
+            class="nb-fd-facet"
+            [attr.aria-pressed]="isAllQuickActive()"
+            (click)="toggleQuickScope('all')">
+            <span>All</span>
+          </button>
+          <button
+            type="button"
+            class="nb-fd-facet"
+            [attr.aria-pressed]="isMineQuickActive()"
+            (click)="toggleQuickScope('mine')">
+            <span>Mine</span>
+          </button>
+          @if (savedQueryService.scheduling()) {
+            <button
+              type="button"
+              class="nb-fd-facet"
+              [attr.aria-pressed]="isScheduledQuickActive()"
+              (click)="toggleQuickScope('scheduled')">
+              <span>Scheduled</span>
+            </button>
+          }
+          <button
+            type="button"
+            class="nb-fd-facet warn-facet"
+            [attr.aria-pressed]="isAttentionQuickActive()"
+            (click)="toggleQuickScope('attention')">
+            <span>Needs attention</span>
+            @if (savedQueryService.attentionCount() > 0) {
+              <span class="nb-fd-facet-count nb-num">{{ savedQueryService.attentionCount() }}</span>
+            }
+          </button>
+        </div>
+        <span class="nb-fd-summary nb-num" aria-live="polite">{{ summaryReadout() }}</span>
+      </div>
+
+      <!-- Row B: Container-Query Grid Controls -->
+      <div class="nb-fd-controls-grid sq-grid">
+        <div class="nb-fd-search" [class.has-value]="savedQueryService.filter().length > 0">
+          <nabeh-icon name="search"></nabeh-icon>
+          <label class="nb-sr-only" for="sq-q">Search saved queries</label>
+          <input
+            #searchInput
+            id="sq-q"
+            type="search"
+            placeholder="Search name, SQL, or creator…"
+            dir="auto"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="search"
+            [ngModel]="savedQueryService.filter()"
+            (ngModelChange)="savedQueryService.setFilter($event)"
+            (keydown)="onSearchKeydown($event)" />
+          <kbd class="nb-fd-search-kbd" aria-hidden="true">/</kbd>
+          @if (savedQueryService.filter().length > 0) {
+            <button
+              type="button"
+              class="nb-fd-search-clear"
+              aria-label="Clear search"
+              (click)="clearSearch()">
+              &times;
+            </button>
+          }
+        </div>
+
+        <button
+          #createdTrigger
+          type="button"
+          class="nb-fd-trigger"
+          [class.is-active]="savedQueryService.createdActive()"
+          id="sq-created-btn"
+          [attr.popovertarget]="'sq-created-pop'"
+          [attr.aria-expanded]="createdPopOpen()"
+          aria-controls="sq-created-pop"
+          (click)="handlePopToggle(createdPop, createdTrigger, 'created')">
+          <span class="nb-fd-trigger-lead">
+            <nabeh-icon name="cal"></nabeh-icon>
+            <span class="nb-fd-trigger-label">{{ createdButtonLabel() }}</span>
+          </span>
+          <nabeh-icon name="chevron-down" class="nb-fd-chev"></nabeh-icon>
+        </button>
+
+        <button
+          #formatTrigger
+          type="button"
+          class="nb-fd-trigger nb-fd-hide-mobile"
+          [class.is-active]="savedQueryService.format() !== 'all'"
+          id="sq-format-btn"
+          [attr.popovertarget]="'sq-format-pop'"
+          [attr.aria-expanded]="formatPopOpen()"
+          aria-controls="sq-format-pop"
+          (click)="handlePopToggle(formatPop, formatTrigger, 'format')">
+          <span class="nb-fd-trigger-lead">
+            <nabeh-icon name="file"></nabeh-icon>
+            <span class="nb-fd-trigger-label">{{ formatButtonLabel() }}</span>
+          </span>
+          <nabeh-icon name="chevron-down" class="nb-fd-chev"></nabeh-icon>
+        </button>
+
+        <button
+          type="button"
+          class="nb-fd-drawer-btn"
+          [class.is-active]="savedQueryService.activeFilterCount() > 0"
+          id="sq-all-filters-btn"
+          [attr.aria-expanded]="filterDrawerOpen()"
+          aria-controls="sq-filter-drawer"
+          (click)="openFilterDrawer()">
+          <nabeh-icon name="filter"></nabeh-icon>
+          <span>All filters</span>
+          @if (savedQueryService.activeFilterCount() > 0) {
+            <span class="nb-fd-drawer-badge nb-num">{{ savedQueryService.activeFilterCount() }}</span>
+          }
+        </button>
+      </div>
+
+      <!-- Row C: Clickable Active Filter Chips -->
+      @if (activeChips().length > 0) {
+        <div class="nb-fd-chips-row">
+          <div class="nb-fd-chips-list">
+            @for (chip of activeChips(); track chip.key) {
+              <span [class]="'nb-fd-chip ' + (chip.cls || '')">
+                <button
+                  type="button"
+                  class="nb-fd-chip-edit"
+                  [title]="'Edit ' + chip.k + ' filter'"
+                  (click)="editChip(chip.target)">
+                  <span class="nb-fd-chip-key">{{ chip.k }}:</span>
+                  <span>{{ chip.v }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="nb-fd-chip-rm"
+                  [attr.aria-label]="'Remove ' + chip.k + ' filter'"
+                  (click)="clearChip(chip.key)">
+                  &times;
+                </button>
+              </span>
+            }
+          </div>
+          <div class="nb-fd-chips-meta">
+            <button type="button" class="nb-btn sm ghost" (click)="savedQueryService.resetFilters()">Clear all</button>
+          </div>
+        </div>
+      }
+    </search>
+
+    @if (savedQueryService.loading() && savedQueryService.items().length === 0) {
+      <div class="nb-empty-panel">
+        <i class="pi pi-spin pi-spinner" style="font-size: 1.5rem; color: var(--nb-primary)"></i>
+        <strong>Loading saved queries…</strong>
+      </div>
+    } @else if (savedQueryService.items().length === 0) {
+      <div class="nb-empty-panel">
+        <nabeh-icon name="star"></nabeh-icon>
+        <strong>{{ activeChips().length > 0 ? 'No saved queries match these filters' : 'No saved queries yet' }}</strong>
+        <span>
+          {{
+            activeChips().length > 0
+              ? 'Clear or adjust one of the active filters above.'
+              : 'Ask a question in Chat, then star the generated SQL card to save it here.'
+          }}
+        </span>
+        @if (activeChips().length > 0) {
+          <button type="button" class="nb-btn sm soft" (click)="savedQueryService.resetFilters()">Clear all filters</button>
+        }
+      </div>
+    } @else if (layoutMode() === 'gallery') {
+      <div class="sq-gallery-grid">
+        @for (q of savedQueryService.items(); track q.savedQueryId) {
+          <article class="sq-gal-card">
+            <header class="sq-gal-head">
+              <span [class]="'nb-status-dot ' + statusDotClass(q)" aria-hidden="true"></span>
+              <h2 class="sq-gal-title-wrap">
+                <button
+                  type="button"
+                  class="sq-gal-title"
+                  dir="auto"
+                  [title]="q.name"
+                  (click)="inspectFromGallery(q)">
+                  {{ q.name }}
+                </button>
+              </h2>
+              <span class="nb-pill">{{ q.format.toUpperCase() }}</span>
+            </header>
+
+            <div class="sq-gal-meta">
+              <span>{{ q.mine ? 'You' : q.createdBy }}</span>
+              <span>· Created {{ timeAgo(q.createdAt) }}</span>
+              @if (q.scheduleCount > 0) {
+                <span class="nb-pill acc">{{ q.scheduleCount }} {{ q.scheduleCount === 1 ? 'schedule' : 'schedules' }}</span>
+              } @else {
+                <span>· Manual</span>
+              }
+              @if (needsAttention(q)) {
+                <span class="nb-pill err">Needs attention</span>
+              }
+            </div>
+
+            @if (q.sqlRedacted) {
+              <div class="sq-gal-redacted-box">
+                <nabeh-icon name="lock"></nabeh-icon>
+                <span>SQL redacted by column policy</span>
+              </div>
+            } @else {
+              <div class="sq-gal-sql-box">
+                <pre class="sq-gal-sql-teaser">@for (tok of teaserTokens(q); track $index) {<span [class]="tok.kind ? 'sql-' + tok.kind : ''">{{ tok.text }}</span>}</pre>
+              </div>
+            }
+
+            <footer class="sq-gal-foot">
+              <button type="button" class="nb-btn sm" (click)="inspectFromGallery(q)">
+                Inspect<span class="nb-sr-only"> {{ q.name }}</span>
+              </button>
+              <div class="sq-gal-foot-end">
+                @if (q.mine) {
+                  <button type="button" class="nb-btn sm ghost" (click)="openEdit(q)">
+                    Edit<span class="nb-sr-only"> {{ q.name }}</span>
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="nb-btn sm primary"
+                  [disabled]="!savedQueryService.canRun() || !q.sql"
+                  (click)="openRun(q)">
+                  Run<span class="nb-sr-only"> {{ q.name }}</span>
+                </button>
+              </div>
+            </footer>
+          </article>
+        }
+      </div>
+
+      <div class="sq-list-card nb-paginator-card standalone">
+        <p-paginator
+          [first]="savedQueryService.page() * savedQueryService.size()"
+          [rows]="savedQueryService.size()"
+          [totalRecords]="savedQueryService.total()"
+          [rowsPerPageOptions]="[10, 20, 50]"
+          [showCurrentPageReport]="true"
+          currentPageReportTemplate="{first}–{last} of {totalRecords}"
+          dropdownAppendTo="body"
+          (onPageChange)="onPage($event)" />
+      </div>
+    } @else {
+      <div class="sq-workbench">
+        <div class="sq-list-card nb-paginator-card">
+          <div class="sq-list-items" role="group" aria-label="Saved queries list">
+            @for (q of savedQueryService.items(); track q.savedQueryId) {
+              @let selected = selectedQuery()?.savedQueryId === q.savedQueryId;
+              <button
+                type="button"
+                class="sq-item"
+                [attr.aria-pressed]="selected"
+                [attr.aria-current]="selected ? 'true' : null"
+                (click)="selectQuery(q)">
+                <div class="sq-item-top">
+                  <span [class]="'nb-status-dot ' + statusDotClass(q)" aria-hidden="true"></span>
+                  <span class="sq-item-name" dir="auto" [title]="q.name">{{ q.name }}</span>
+                  <span class="nb-pill">{{ q.format.toUpperCase() }}</span>
+                </div>
+                <span class="sq-item-sql">{{ sqlTeaser(q) }}</span>
+                <div class="sq-item-meta">
+                  <span>{{ q.mine ? 'You' : q.createdBy }}</span>
+                  <span>· {{ timeAgo(q.createdAt) }}</span>
+                  @if (q.scheduleCount > 0) {
+                    <span class="nb-pill acc">{{ q.scheduleCount }} sched</span>
+                  } @else {
+                    <span>Manual</span>
+                  }
+                  @if (needsAttention(q)) {
+                    <span class="nb-pill err">Attention</span>
+                  }
+                </div>
+              </button>
+            }
+          </div>
+
+          <p-paginator
+            [first]="savedQueryService.page() * savedQueryService.size()"
+            [rows]="savedQueryService.size()"
+            [totalRecords]="savedQueryService.total()"
+            [rowsPerPageOptions]="[10, 20, 50]"
+            [showCurrentPageReport]="true"
+            currentPageReportTemplate="{first}–{last} of {totalRecords}"
+            dropdownAppendTo="body"
+            (onPageChange)="onPage($event)" />
+        </div>
+
+        @if (selectedQuery(); as sel) {
+          <article class="sq-inspector-card" aria-label="Selected query inspector">
+            <div class="sq-insp-head">
+              <div class="sq-insp-title-block">
+                <h2 dir="auto">{{ sel.name }}</h2>
+                <div class="sq-insp-submeta">
+                  <span class="nb-pill" [class.acc]="sel.mine">
+                    {{ sel.mine ? 'Created by you' : 'Created by ' + sel.createdBy }}
+                  </span>
+                  <code class="sq-mono">{{ sel.savedQueryId }}</code>
+                  <span>· {{ sel.scheduleCount }} {{ sel.scheduleCount === 1 ? 'schedule' : 'schedules' }}</span>
+                </div>
+              </div>
+
+              <div class="sq-insp-actions">
+                <button
+                  type="button"
+                  class="nb-btn primary"
+                  [disabled]="!savedQueryService.canRun() || !sel.sql"
+                  (click)="openRun(sel)">
+                  <nabeh-icon name="play"></nabeh-icon>
+                  <span>Run export</span>
+                </button>
+                @if (sel.mine && savedQueryService.scheduling()) {
+                  <button type="button" class="nb-btn" (click)="openSchedule(sel)">+ Schedule</button>
+                }
+                @if (sel.mine) {
+                  <button type="button" class="nb-btn" (click)="openEdit(sel)">Edit</button>
+                  <button
+                    type="button"
+                    class="nb-btn icon-only danger"
+                    aria-label="Delete saved query"
+                    pTooltip="Delete"
+                    tooltipPosition="top"
+                    (click)="confirmDelete(sel)">
+                    <nabeh-icon name="trash"></nabeh-icon>
+                  </button>
+                }
+              </div>
+            </div>
+
+            @if (needsAttention(sel)) {
+              <div class="sq-diag-banner" role="alert">
+                <span>
+                  <strong>Needs attention:</strong>
+                  {{ sel.lastErrorMessage || sel.lastErrorCode }}
+                </span>
+                @if (sel.mine) {
+                  <button type="button" class="nb-btn sm" (click)="openEdit(sel)">Fix SQL</button>
+                }
+              </div>
+            }
+
+            @if (sel.sqlRedacted) {
+              <div class="sq-redacted-panel">
+                <nabeh-icon name="lock"></nabeh-icon>
+                <span>
+                  <strong>SQL redacted.</strong>
+                  This query references a restricted column under current semantic policy; only the creator (<strong>{{ sel.createdBy }}</strong>) can view or repair it.
+                </span>
+              </div>
+            } @else {
+              <div class="sq-sql-panel">
+                <div class="sq-sql-bar">
+                  <span class="sq-mono">SQL · {{ schemaService.dialect() || 'read-only' }} (guarded)</span>
+                  <button type="button" class="nb-btn sm ghost" (click)="copySql(sel)">
+                    {{ copiedSql() ? 'Copied ✓' : 'Copy SQL' }}
+                  </button>
+                </div>
+                <pre class="sq-sql-code">@for (tok of selectedSqlTokens(); track $index) {<span [class]="tok.kind ? 'sql-' + tok.kind : ''">{{ tok.text }}</span>}</pre>
+              </div>
+            }
+
+            <div class="sq-telemetry-strip">
+              <div class="sq-tele-tile">
+                <span class="lbl">Created</span>
+                <strong class="nb-num">{{ formatDate(sel.createdAt) }}</strong>
+              </div>
+              <div class="sq-tele-tile">
+                <span class="lbl">Last updated</span>
+                <strong class="nb-num">{{ formatDate(sel.updatedAt) }}</strong>
+              </div>
+              <div class="sq-tele-tile">
+                <span class="lbl">Default format</span>
+                <strong>{{ sel.format.toUpperCase() }}</strong>
+              </div>
+              <div class="sq-tele-tile">
+                <span class="lbl">Last run</span>
+                @if (sel.lastRunAt) {
+                  <strong>
+                    {{ sel.lastRunStatus || '—' }} · {{ timeAgo(sel.lastRunAt) }}
+                    @if (!sel.runnerIsCaller && sel.lastRunBy) {
+                      by {{ sel.lastRunBy }}
+                    }
+                  </strong>
+                  @if (sel.lastReportId && reportService.visible()) {
+                    <button type="button" class="nb-btn link sq-inline-link" (click)="inspectReport(sel.lastReportId)">
+                      Inspect report &rarr;
+                    </button>
+                  }
+                } @else {
+                  <strong class="sq-muted-val">Never run</strong>
+                }
+              </div>
+            </div>
+
+            <div class="sq-context-split">
+              @if (savedQueryService.scheduling()) {
+                <section class="sq-ctx-card">
+                  <div class="sq-ctx-head">
+                    <span>Schedules ({{ sel.scheduleCount }})</span>
+                    <div class="sq-ctx-links">
+                      @if (sel.mine) {
+                        <button type="button" class="nb-btn link sq-inline-link" (click)="openSchedule(sel)">+ Add</button>
+                      }
+                      @if (sel.scheduleCount > 0) {
+                        <button type="button" class="nb-btn link sq-inline-link" (click)="openSchedules(sel)">View all &rarr;</button>
+                      }
+                    </div>
+                  </div>
+                  @if (linkedSchedules().length === 0) {
+                    <span class="sq-ctx-empty">
+                      {{ sel.scheduleCount === 0 ? 'Manual runs only — no clocks configured.' : 'Loading schedules…' }}
+                    </span>
+                  } @else {
+                    @for (sch of linkedSchedules(); track sch.scheduleId) {
+                      <div class="sq-ctx-row">
+                        <div>
+                          <div class="sq-ctx-name">{{ sch.name }}</div>
+                          <div class="sq-ctx-sub">{{ sch.summary }}</div>
+                        </div>
+                        <span class="nb-pill">{{ sch.format.toUpperCase() }}</span>
+                      </div>
+                    }
+                  }
+                </section>
+              }
+
+              @if (reportService.visible()) {
+                <section class="sq-ctx-card">
+                  <div class="sq-ctx-head">
+                    <span>Generated reports ({{ linkedReports().length }})</span>
+                    @if (linkedReports().length > 0) {
+                      <button type="button" class="nb-btn link sq-inline-link" (click)="openReportsForQuery(sel)">
+                        View in Reports &rarr;
+                      </button>
+                    }
+                  </div>
+                  @if (linkedReports().length === 0) {
+                    <span class="sq-ctx-empty">
+                      {{ linkedLoading() ? 'Loading recent runs…' : 'No generated report files yet.' }}
+                    </span>
+                  } @else {
+                    @for (rep of linkedReports(); track rep.reportId) {
+                      <div class="sq-ctx-row">
+                        <div>
+                          <button type="button" class="nb-btn link sq-inline-link" (click)="inspectReport(rep.reportId)">
+                            {{ rep.reportId }}
+                          </button>
+                          <div class="sq-ctx-sub">{{ rep.origin || 'SAVED' }} · {{ timeAgo(rep.createdAt) }}</div>
+                        </div>
+                        @if (isReportReadyAndFresh(rep)) {
+                          <button type="button" class="nb-btn sm soft" (click)="downloadReport(rep)">Download</button>
+                        } @else {
+                          <span class="nb-pill" [class.acc]="isActiveReportItem(rep)" [class.err]="rep.status === 'FAILED'">
+                            {{ rep.status }}
+                          </span>
+                        }
+                      </div>
+                    }
+                  }
+                </section>
+              }
+            </div>
+          </article>
+        }
+      </div>
+    }
+  }
+</section>
+
+<!-- Anchored Quick Popover: Created time -->
+<div
+  #createdPop
+  id="sq-created-pop"
+  [attr.popover]="'auto'"
+  class="nb-qpop"
+  aria-label="Filter saved queries by created time"
+  (beforetoggle)="onPopBeforeToggle($event, createdPop, 'sq-created-btn')"
+  (toggle)="onPopToggle($event, 'created')">
+  <div class="nb-qpop-head">
+    <strong>Created time</strong>
+    <button type="button" class="nb-btn sm ghost" (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
+      Done
+    </button>
+  </div>
+  <fieldset class="nb-fieldset">
+    <legend class="nb-sr-only">Quick date presets</legend>
+    <div class="nb-pill-radios cols-2">
+      @for (opt of timePresetOptions; track opt.value) {
+        <div class="nb-pill-radio">
+          <input
+            type="radio"
+            name="sq-pop-cpreset"
+            [id]="'sq-pop-cpreset-' + opt.value"
+            [value]="opt.value"
+            [checked]="savedQueryService.createdPreset() === opt.value"
+            (change)="setDatePreset('created', opt.value)" />
+          <label [for]="'sq-pop-cpreset-' + opt.value">{{ opt.label }}</label>
+        </div>
+      }
+    </div>
+  </fieldset>
+  <div class="nb-date-divider">Custom range</div>
+  <div class="nb-date-stack">
+    <div class="nb-field-group">
+      <label for="sq-pop-created-from">From</label>
+      <input
+        id="sq-pop-created-from"
+        class="nb-input"
+        type="datetime-local"
+        [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+        [attr.aria-describedby]="createdRangeInvalid() ? 'sq-pop-created-err' : null"
+        [ngModel]="savedQueryService.createdFrom()"
+        (ngModelChange)="onDateFieldChange('created', 'from', $event)" />
+    </div>
+    <div class="nb-field-group">
+      <label for="sq-pop-created-to">To</label>
+      <input
+        id="sq-pop-created-to"
+        class="nb-input"
+        type="datetime-local"
+        [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+        [attr.aria-describedby]="createdRangeInvalid() ? 'sq-pop-created-err' : null"
+        [ngModel]="savedQueryService.createdTo()"
+        (ngModelChange)="onDateFieldChange('created', 'to', $event)" />
+    </div>
+    @if (createdRangeInvalid()) {
+      <div class="nb-range-error" id="sq-pop-created-err" role="alert">
+        <span>Start time must be before end time.</span>
+        <button type="button" class="nb-btn sm" (click)="swapDateRange('created')">Swap</button>
+      </div>
+    }
+  </div>
+  <div class="nb-qpop-foot">
+    @if (savedQueryService.createdActive()) {
+      <button type="button" class="nb-btn sm ghost" (click)="clearCreatedRange()">Clear range</button>
+    }
+    <button
+      type="button"
+      class="nb-btn sm primary"
+      (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
+      Apply
+    </button>
+  </div>
+</div>
+
+<!-- Anchored Quick Popover: Format -->
+<div
+  #formatPop
+  id="sq-format-pop"
+  [attr.popover]="'auto'"
+  class="nb-qpop compact-pop"
+  aria-label="Filter saved queries by default format"
+  (beforetoggle)="onPopBeforeToggle($event, formatPop, 'sq-format-btn')"
+  (toggle)="onPopToggle($event, 'format')">
+  <div class="nb-qpop-head">
+    <strong>Default format</strong>
+    <button type="button" class="nb-btn sm ghost" (click)="closePop('format', formatPop, formatTriggerRef()?.nativeElement)">
+      Done
+    </button>
+  </div>
+  <fieldset class="nb-fieldset">
+    <legend class="nb-sr-only">Select format</legend>
+    <div class="nb-radio-list">
+      @for (opt of formatPopOptions; track opt.value) {
+        <div class="nb-radio-row">
+          <input
+            type="radio"
+            name="sq-pop-format"
+            [id]="'sq-pop-format-' + opt.value"
+            [value]="opt.value"
+            [checked]="savedQueryService.format() === opt.value"
+            (change)="setFormat(opt.value, true)" />
+          <label [for]="'sq-pop-format-' + opt.value">
+            <span class="nb-radio-main">{{ opt.label }}</span>
+          </label>
+        </div>
+      }
+    </div>
+  </fieldset>
+</div>
+
+<!-- Slide-Over All Filters Drawer -->
+<dialog
+  #filterDrawer
+  id="sq-filter-drawer"
+  class="nb-dialog drawer-end"
+  [attr.closedby]="'any'"
+  aria-labelledby="sq-fdrawer-title"
+  (close)="onFilterDrawerClose()">
+  <div class="nb-dialog-head">
+    <div class="nb-dialog-head-title">
+      <h2 id="sq-fdrawer-title">Filter saved queries</h2>
+      @if (savedQueryService.activeFilterCount() > 0) {
+        <span class="nb-pill acc nb-num" dir="ltr">{{ savedQueryService.activeFilterCount() }} active</span>
+      }
+    </div>
+    <button
+      type="button"
+      class="nb-btn icon-only round ghost"
+      aria-label="Close filters"
+      (click)="closeFilterDrawer()">
+      &times;
+    </button>
+  </div>
+
+  <div class="nb-dialog-body">
+    <fieldset
+      class="nb-filter-section"
+      id="sq-sec-owner"
+      [class.flash-focus]="flashedSectionId() === 'sq-sec-owner'">
+      <legend>Ownership &amp; Creator</legend>
+      <div class="nb-pill-radios equal-grid">
+        @for (opt of ownershipOptions; track opt.value) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="sq-drw-own"
+              [id]="'sq-drw-own-' + opt.value"
+              [value]="opt.value"
+              [checked]="savedQueryService.ownership() === opt.value"
+              (change)="setOwnership(opt.value)" />
+            <label [for]="'sq-drw-own-' + opt.value">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+      <div class="nb-field-group">
+        <label for="sq-drw-creator">Specific creator</label>
+        <select
+          id="sq-drw-creator"
+          class="nb-select"
+          [ngModel]="savedQueryService.creator()"
+          (ngModelChange)="onCreatorChange($event)">
+          <option value="all">All creators</option>
+          @for (actor of savedQueryService.creators(); track actor) {
+            <option [value]="actor">{{ actor }}</option>
+          }
+        </select>
+      </div>
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="sq-sec-format"
+      [class.flash-focus]="flashedSectionId() === 'sq-sec-format'">
+      <legend>Default format</legend>
+      <div class="nb-pill-radios equal-grid">
+        @for (opt of formatDrawerOptions; track opt.value) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="sq-drw-fmt"
+              [id]="'sq-drw-fmt-' + opt.value"
+              [value]="opt.value"
+              [checked]="savedQueryService.format() === opt.value"
+              (change)="setFormat(opt.value)" />
+            <label [for]="'sq-drw-fmt-' + opt.value">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    @if (savedQueryService.scheduling()) {
+      <fieldset
+        class="nb-filter-section"
+        id="sq-sec-scheduled"
+        [class.flash-focus]="flashedSectionId() === 'sq-sec-scheduled'">
+        <legend>Scheduling</legend>
+        <div class="nb-pill-radios equal-grid">
+          @for (opt of scheduledOptions; track opt.value) {
+            <div class="nb-pill-radio">
+              <input
+                type="radio"
+                name="sq-drw-sched"
+                [id]="'sq-drw-sched-' + opt.value"
+                [value]="opt.value"
+                [checked]="savedQueryService.scheduled() === opt.value"
+                (change)="setScheduled(opt.value)" />
+              <label [for]="'sq-drw-sched-' + opt.value">{{ opt.label }}</label>
+            </div>
+          }
+        </div>
+      </fieldset>
+    }
+
+    <fieldset
+      class="nb-filter-section"
+      id="sq-sec-runStatus"
+      [class.flash-focus]="flashedSectionId() === 'sq-sec-runStatus'">
+      <legend>Last run health</legend>
+      <div class="nb-pill-radios cols-2">
+        @for (opt of runStatusOptions; track opt.value) {
+          <div class="nb-pill-radio" [class.start-align]="opt.value === 'ATTENTION' && savedQueryService.attentionCount() > 0">
+            <input
+              type="radio"
+              name="sq-drw-rstat"
+              [id]="'sq-drw-rstat-' + opt.value"
+              [value]="opt.value"
+              [checked]="savedQueryService.runStatus() === opt.value"
+              (change)="setRunStatus(opt.value)" />
+            <label [for]="'sq-drw-rstat-' + opt.value">
+              <span class="nb-radio-main">
+                @if (opt.dot !== undefined) {
+                  <span [class]="'nb-status-dot ' + opt.dot" aria-hidden="true"></span>
+                }
+                <span>{{ opt.label }}</span>
+              </span>
+              @if (opt.value === 'ATTENTION' && savedQueryService.attentionCount() > 0) {
+                <span class="nb-radio-count nb-num">{{ savedQueryService.attentionCount() }}</span>
+              }
+            </label>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset
+      class="nb-filter-section"
+      id="sq-sec-redacted"
+      [class.flash-focus]="flashedSectionId() === 'sq-sec-redacted'">
+      <legend>SQL access policy</legend>
+      <div class="nb-pill-radios equal-grid">
+        @for (opt of redactedOptions; track opt.value) {
+          <div class="nb-pill-radio">
+            <input
+              type="radio"
+              name="sq-drw-redact"
+              [id]="'sq-drw-redact-' + opt.value"
+              [value]="opt.value"
+              [checked]="savedQueryService.redacted() === opt.value"
+              (change)="setRedacted(opt.value)" />
+            <label [for]="'sq-drw-redact-' + opt.value">{{ opt.label }}</label>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <div class="nb-filter-section" id="sq-sec-dates">
+      <span class="nb-section-eyebrow">Date &amp; time ranges</span>
+
+      <details
+        class="nb-filter-accordion"
+        id="sq-acc-created"
+        open
+        [class.flash-focus]="flashedSectionId() === 'sq-acc-created'">
+        <summary>
+          <span>Created time</span>
+          <span class="nb-acc-end">
+            @if (savedQueryService.createdActive()) {
+              <span class="nb-pill acc">Active</span>
+            }
+            <nabeh-icon name="chevron-down" class="nb-acc-chev"></nabeh-icon>
+          </span>
+        </summary>
+        <div class="nb-acc-body">
+          <div class="nb-pill-radios cols-2">
+            @for (opt of timePresetOptions; track opt.value) {
+              <div class="nb-pill-radio">
+                <input
+                  type="radio"
+                  name="sq-drw-cpreset"
+                  [id]="'sq-drw-cpreset-' + opt.value"
+                  [value]="opt.value"
+                  [checked]="savedQueryService.createdPreset() === opt.value"
+                  (change)="setDatePreset('created', opt.value)" />
+                <label [for]="'sq-drw-cpreset-' + opt.value">{{ opt.label }}</label>
+              </div>
+            }
+          </div>
+          <div class="nb-date-stack">
+            <div class="nb-field-group">
+              <label for="sq-drw-created-from">From</label>
+              <input
+                id="sq-drw-created-from"
+                class="nb-input"
+                type="datetime-local"
+                [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+                [attr.aria-describedby]="createdRangeInvalid() ? 'sq-drw-created-err' : null"
+                [ngModel]="savedQueryService.createdFrom()"
+                (ngModelChange)="onDateFieldChange('created', 'from', $event)" />
+            </div>
+            <div class="nb-field-group">
+              <label for="sq-drw-created-to">To</label>
+              <input
+                id="sq-drw-created-to"
+                class="nb-input"
+                type="datetime-local"
+                [attr.aria-invalid]="createdRangeInvalid() ? 'true' : null"
+                [attr.aria-describedby]="createdRangeInvalid() ? 'sq-drw-created-err' : null"
+                [ngModel]="savedQueryService.createdTo()"
+                (ngModelChange)="onDateFieldChange('created', 'to', $event)" />
+            </div>
+            @if (createdRangeInvalid()) {
+              <div class="nb-range-error" id="sq-drw-created-err" role="alert">
+                <span>Start time must be before end time.</span>
+                <button type="button" class="nb-btn sm" (click)="swapDateRange('created')">Swap</button>
+              </div>
+            }
+          </div>
+        </div>
+      </details>
+
+      <details
+        class="nb-filter-accordion"
+        id="sq-acc-updated"
+        [class.flash-focus]="flashedSectionId() === 'sq-acc-updated'">
+        <summary>
+          <span>Last updated</span>
+          <span class="nb-acc-end">
+            @if (savedQueryService.updatedActive()) {
+              <span class="nb-pill acc">Active</span>
+            }
+            <nabeh-icon name="chevron-down" class="nb-acc-chev"></nabeh-icon>
+          </span>
+        </summary>
+        <div class="nb-acc-body">
+          <div class="nb-pill-radios cols-2">
+            @for (opt of timePresetOptions; track opt.value) {
+              <div class="nb-pill-radio">
+                <input
+                  type="radio"
+                  name="sq-drw-upreset"
+                  [id]="'sq-drw-upreset-' + opt.value"
+                  [value]="opt.value"
+                  [checked]="savedQueryService.updatedPreset() === opt.value"
+                  (change)="setDatePreset('updated', opt.value)" />
+                <label [for]="'sq-drw-upreset-' + opt.value">{{ opt.label }}</label>
+              </div>
+            }
+          </div>
+          <div class="nb-date-stack">
+            <div class="nb-field-group">
+              <label for="sq-drw-updated-from">Updated from</label>
+              <input
+                id="sq-drw-updated-from"
+                class="nb-input"
+                type="datetime-local"
+                [attr.aria-invalid]="updatedRangeInvalid() ? 'true' : null"
+                [attr.aria-describedby]="updatedRangeInvalid() ? 'sq-drw-updated-err' : null"
+                [ngModel]="savedQueryService.updatedFrom()"
+                (ngModelChange)="onDateFieldChange('updated', 'from', $event)" />
+            </div>
+            <div class="nb-field-group">
+              <label for="sq-drw-updated-to">Updated to</label>
+              <input
+                id="sq-drw-updated-to"
+                class="nb-input"
+                type="datetime-local"
+                [attr.aria-invalid]="updatedRangeInvalid() ? 'true' : null"
+                [attr.aria-describedby]="updatedRangeInvalid() ? 'sq-drw-updated-err' : null"
+                [ngModel]="savedQueryService.updatedTo()"
+                (ngModelChange)="onDateFieldChange('updated', 'to', $event)" />
+            </div>
+            @if (updatedRangeInvalid()) {
+              <div class="nb-range-error" id="sq-drw-updated-err" role="alert">
+                <span>Start time must be before end time.</span>
+                <button type="button" class="nb-btn sm" (click)="swapDateRange('updated')">Swap</button>
+              </div>
+            }
+          </div>
+        </div>
+      </details>
+
+      <details
+        class="nb-filter-accordion"
+        id="sq-acc-lastrun"
+        [class.flash-focus]="flashedSectionId() === 'sq-acc-lastrun'">
+        <summary>
+          <span>Last run time</span>
+          <span class="nb-acc-end">
+            @if (savedQueryService.lastRunActive()) {
+              <span class="nb-pill acc">Active</span>
+            }
+            <nabeh-icon name="chevron-down" class="nb-acc-chev"></nabeh-icon>
+          </span>
+        </summary>
+        <div class="nb-acc-body">
+          <div class="nb-pill-radios cols-2">
+            @for (opt of timePresetOptions; track opt.value) {
+              <div class="nb-pill-radio">
+                <input
+                  type="radio"
+                  name="sq-drw-lpreset"
+                  [id]="'sq-drw-lpreset-' + opt.value"
+                  [value]="opt.value"
+                  [checked]="savedQueryService.lastRunPreset() === opt.value"
+                  (change)="setDatePreset('lastRun', opt.value)" />
+                <label [for]="'sq-drw-lpreset-' + opt.value">{{ opt.label }}</label>
+              </div>
+            }
+          </div>
+          <div class="nb-date-stack">
+            <div class="nb-field-group">
+              <label for="sq-drw-lastrun-from">Last run from</label>
+              <input
+                id="sq-drw-lastrun-from"
+                class="nb-input"
+                type="datetime-local"
+                [attr.aria-invalid]="lastRunRangeInvalid() ? 'true' : null"
+                [attr.aria-describedby]="lastRunRangeInvalid() ? 'sq-drw-lastrun-err' : null"
+                [ngModel]="savedQueryService.lastRunFrom()"
+                (ngModelChange)="onDateFieldChange('lastRun', 'from', $event)" />
+            </div>
+            <div class="nb-field-group">
+              <label for="sq-drw-lastrun-to">Last run to</label>
+              <input
+                id="sq-drw-lastrun-to"
+                class="nb-input"
+                type="datetime-local"
+                [attr.aria-invalid]="lastRunRangeInvalid() ? 'true' : null"
+                [attr.aria-describedby]="lastRunRangeInvalid() ? 'sq-drw-lastrun-err' : null"
+                [ngModel]="savedQueryService.lastRunTo()"
+                (ngModelChange)="onDateFieldChange('lastRun', 'to', $event)" />
+            </div>
+            @if (lastRunRangeInvalid()) {
+              <div class="nb-range-error" id="sq-drw-lastrun-err" role="alert">
+                <span>Start time must be before end time.</span>
+                <button type="button" class="nb-btn sm" (click)="swapDateRange('lastRun')">Swap</button>
+              </div>
+            }
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <div class="nb-dialog-foot split">
+    <button
+      type="button"
+      class="nb-btn ghost"
+      [disabled]="!hasAnyFilterOrSearch()"
+      (click)="savedQueryService.resetFilters()">
+      Reset all
+    </button>
+    <button type="button" class="nb-btn primary" (click)="closeFilterDrawer()">
+      {{ drawerApplyLabel() }}
+    </button>
+  </div>
+</dialog>
+
+<!-- Run dialog -->
+<p-dialog
+  header="Run saved query"
+  [visible]="runDialogVisible()"
+  (visibleChange)="runDialogVisible.set($event)"
+  [modal]="true"
+  [closable]="true"
+  [dismissableMask]="true"
+  appendTo="body"
+  styleClass="saved-query-dialog"
+  [style]="{ width: 'min(420px, 92vw)' }">
+  @if (runTarget) {
+    <p class="sq-run-target" dir="auto">{{ runTarget.name }}</p>
+  }
+  <div class="sq-dialog-field">
+    <label for="sq-run-format">Format</label>
+    <p-select
+      inputId="sq-run-format"
+      [options]="formatOptions()"
+      optionLabel="label"
+      optionValue="value"
+      [(ngModel)]="runFormat"
+      appendTo="body"
+      [fluid]="true" />
+  </div>
+  <p class="sq-dialog-note">
+    <i class="pi pi-info-circle"></i>
+    Saved queries run against live data.
+  </p>
+  <ng-template pTemplate="footer">
+    <p-button label="Cancel" styleClass="p-button-text" (onClick)="runDialogVisible.set(false)" />
+    <p-button label="Run" icon="pi pi-play" (onClick)="confirmRun()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Edit dialog with Live Syntax-Highlighted SQL Editor -->
+<p-dialog
+  header="Edit saved query"
+  [visible]="editDialogVisible()"
+  (visibleChange)="editDialogVisible.set($event)"
+  [modal]="true"
+  [closable]="!isSaving()"
+  [dismissableMask]="!isSaving()"
+  appendTo="body"
+  styleClass="saved-query-dialog"
+  [style]="{ width: 'min(700px, 95vw)' }">
+  <div class="sq-dialog-field">
+    <label for="sq-edit-name">Name</label>
+    <input id="sq-edit-name" pInputText [(ngModel)]="editName" maxlength="120" dir="auto" autocomplete="off" />
+  </div>
+  <div class="sq-dialog-field">
+    <label for="sq-edit-format">Default manual run format</label>
+    <p-select
+      inputId="sq-edit-format"
+      [options]="formatOptions()"
+      optionLabel="label"
+      optionValue="value"
+      [(ngModel)]="editFormat"
+      appendTo="body"
+      [fluid]="true" />
+  </div>
+  <div class="sq-dialog-field">
+    <label for="sq-edit-sql">SQL Statement</label>
+    <div class="sq-sql-editor">
+      <div class="sq-sql-editor-bar">
+        <span class="sq-mono">SQL · {{ schemaService.dialect() || 'read-only' }} (live highlighted)</span>
+        <span class="nb-num">{{ editSqlLineCount() }} {{ editSqlLineCount() === 1 ? 'line' : 'lines' }}</span>
+      </div>
+      <div class="sq-sql-editor-scroll">
+        <div class="sq-sql-editor-gutter" aria-hidden="true">{{ editSqlLineNumbers() }}</div>
+        <div class="sq-sql-editor-stage">
+          <pre class="sq-sql-editor-highlight" aria-hidden="true">@for (tok of editSqlTokens(); track $index) {<span [class]="tok.kind ? 'sql-' + tok.kind : ''">{{ tok.text }}</span>}{{ editSqlTrailingFiller() }}</pre>
+          <textarea
+            id="sq-edit-sql"
+            class="sq-sql-editor-input"
+            rows="7"
+            wrap="off"
+            spellcheck="false"
+            autocorrect="off"
+            autocapitalize="none"
+            autocomplete="off"
+            dir="ltr"
+            placeholder="SELECT …"
+            [ngModel]="editSql()"
+            (ngModelChange)="editSql.set($event)"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+  @if (editViolations().length) {
+    <ul class="sq-edit-violations" role="alert">
+      @for (violation of editViolations(); track violation.code + violation.message) {
+        <li>{{ violation.message }}</li>
+      }
+    </ul>
+  }
+  <ng-template pTemplate="footer">
+    <p-button label="Cancel" styleClass="p-button-text" [disabled]="isSaving()" (onClick)="editDialogVisible.set(false)" />
+    <p-button label="Save" [loading]="isSaving()" [disabled]="!editName.trim()" (onClick)="saveEdit()" />
+  </ng-template>
+</p-dialog>
+
+<nabeh-schedule-dialog
+  [query]="scheduleTarget"
+  [visible]="scheduleDialogVisible()"
+  (visibleChange)="onScheduleDialogVisibleChange($event)" />
