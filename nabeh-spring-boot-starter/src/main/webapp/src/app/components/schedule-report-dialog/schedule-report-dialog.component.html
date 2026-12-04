@@ -1,0 +1,32 @@
+<p-dialog
+  header="Report"
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  [modal]="true"
+  [dismissableMask]="true"
+  appendTo="body"
+  [style]="{ width: 'min(480px, 94vw)' }">
+  @if (missing()) {
+    <p>This file is no longer available.</p>
+  } @else if (report(); as file) {
+    <dl>
+      <dt>Schedule</dt><dd dir="auto">{{ scheduleName() }}</dd>
+      <dt>Saved query</dt><dd dir="auto">{{ file.question }}</dd>
+      <dt>Status</dt><dd>{{ file.status }}</dd>
+      <dt>Format</dt><dd>{{ file.format }}</dd>
+      <dt>Rows</dt><dd>{{ file.rowCount }}</dd>
+      <dt>Size</dt><dd>{{ file.byteSize }} bytes</dd>
+      <dt>Created</dt><dd>{{ file.createdAt }}</dd>
+      <dt>Expires</dt><dd>{{ file.expiresAt }}</dd>
+      <dt>Origin</dt><dd>Scheduled</dd>
+    </dl>
+  } @else {
+    <p>Loading…</p>
+  }
+  <ng-template pTemplate="footer">
+    @if (report() && !missing()) {
+      <p-button label="Download" (onClick)="download()" />
+    }
+    <p-button label="Close" styleClass="p-button-text" (onClick)="visible.set(false)" />
+  </ng-template>
+</p-dialog>

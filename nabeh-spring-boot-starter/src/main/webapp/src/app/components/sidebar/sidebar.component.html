@@ -1,0 +1,84 @@
+<div class="ask-panel">
+  <div class="ask-head">
+    <p-button styleClass="new-chat" (onClick)="newChat()">
+      <i class="pi pi-plus"></i> New chat
+    </p-button>
+    @if (!chatService.historyEnabled()) {
+      <div class="conv-card">
+        <span class="eyebrow">This conversation</span>
+        <strong>{{ chatService.conversationTitle() }}</strong>
+        @if (chatService.memoryEnabled()) {
+          <p-button styleClass="text-btn" [text]="true" [disabled]="chatService.isStreaming()" (onClick)="chatService.clearContext()">
+            <i class="pi pi-refresh"></i> Clear context
+          </p-button>
+        }
+      </div>
+    } @else {
+      <input class="search" type="search" placeholder="Search chats" aria-label="Search chats" [value]="query" (input)="onSearch($event)" />
+    }
+  </div>
+  <div class="ask-body">
+    @if (chatService.historyEnabled()) {
+      @for (group of groups(); track group.name) {
+        <h2 class="eyebrow">{{ group.name }}</h2>
+        @for (chat of group.chats; track chat.conversationId) {
+          <div class="chat-row" [class.current]="chat.conversationId === chatService.conversationId()">
+            @if (editingId === chat.conversationId) {
+              <input
+                class="title-edit"
+                [value]="draft"
+                (input)="onDraft($event)"
+                (keydown.enter)="commitRename(chat)"
+                (keydown.escape)="cancelRename()"
+                (blur)="commitRename(chat)"
+                autofocus
+                aria-label="Chat title" />
+            } @else {
+              <button type="button" class="title" (click)="open(chat.conversationId)">{{ chat.title }}</button>
+            }
+            <button type="button" class="more" aria-label="Chat actions" (click)="toggleMenu(chat.conversationId)">⋯</button>
+            @if (menuFor === chat.conversationId) {
+              <div class="row-menu">
+                <button type="button" (click)="rename(chat)">Rename</button>
+                <button type="button" (click)="pin(chat)">{{ chat.pinned ? 'Unpin' : 'Pin' }}</button>
+                <button type="button" class="danger" (click)="askDelete(chat)">Delete</button>
+              </div>
+            }
+          </div>
+        }
+      } @empty {
+        <p class="hint">No chats yet</p>
+      }
+      @if (chatService.nextCursor()) {
+        <button type="button" class="more-chats" (click)="chatService.loadMoreChats(query)">Load more chats</button>
+      }
+    }
+    <h2 class="eyebrow"><i class="pi pi-verified"></i> Verified questions</h2>
+    @if (verifiedQueries.length > 0) {
+      @for (vq of verifiedQueries; track vq.question) {
+        <p-button
+          styleClass="question"
+          [text]="true"
+          [attr.dir]="isQuestionArabic(vq.question) ? 'rtl' : 'ltr'"
+          (onClick)="selectVerifiedQuestion(vq.question)">
+          <i class="pi pi-check"></i>
+          <span>{{ vq.question }}</span>
+        </p-button>
+      }
+    } @else {
+      <p class="hint">No verified questions for this schema.</p>
+    }
+  </div>
+</div>
+@if (pendingDelete) {
+  <div class="mask" (click)="pendingDelete = null">
+    <div class="dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h2>Delete chat</h2>
+      <p>“{{ pendingDelete.title }}” will be removed from your chats.</p>
+      <div class="actions">
+        <button type="button" (click)="pendingDelete = null">Cancel</button>
+        <button type="button" class="danger" (click)="confirmDelete()">Delete</button>
+      </div>
+    </div>
+  </div>
+}

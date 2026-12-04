@@ -1,0 +1,51 @@
+<p-dialog
+  [visible]="layout.paletteOpen()"
+  (visibleChange)="layout.paletteOpen.set($event)"
+  [modal]="true"
+  [showHeader]="false"
+  [dismissableMask]="true"
+  appendTo="body"
+  styleClass="nabeh-palette"
+  [style]="{ width: 'min(600px, 94vw)' }">
+  <label class="palette-search">
+    <i class="pi pi-search"></i>
+    <input
+      pInputText
+      type="search"
+      [ngModel]="query()"
+      (ngModelChange)="query.set($event)"
+      placeholder="Search tables, saved questions, actions…"
+      aria-label="Command palette"
+      autocomplete="off" />
+  </label>
+  <div class="palette-list" role="listbox">
+    <p class="palette-label">Actions</p>
+    @if (matches('new chat')) {
+      <p-button [text]="true" (onClick)="newChat()"><i class="pi pi-plus"></i> New chat</p-button>
+    }
+    @if (matches('toggle theme')) {
+      <p-button [text]="true" (onClick)="toggleTheme()"><i class="pi pi-sun"></i> Theme <small>{{ themeService.preference() }}</small></p-button>
+    }
+    @if (savedQueryService.visible() && matches('saved queries')) {
+      <p-button [text]="true" (onClick)="openSavedQueries()"><i class="pi pi-star"></i> Saved queries</p-button>
+    }
+    @if (savedQueryService.visible() && savedQueryService.scheduling() && matches('schedules')) {
+      <p-button [text]="true" (onClick)="openSchedules()"><i class="pi pi-calendar"></i> Schedules</p-button>
+    }
+    @if (reportService.visible() && matches('reports exports')) {
+      <p-button [text]="true" (onClick)="openReports()"><i class="pi pi-file-export"></i> Reports</p-button>
+    }
+    <p class="palette-label">Tables</p>
+    @for (table of schemaService.schema()?.tables ?? []; track table.name) {
+      @if (matches(table.name)) {
+        <p-button [text]="true" (onClick)="openTable(table.name)"><i class="pi pi-table"></i> {{ table.name }} <small>from schema</small></p-button>
+      }
+    }
+    <p class="palette-label">Verified questions</p>
+    @for (item of schemaService.verifiedQueries(); track item.question) {
+      @if (matches(item.question)) {
+        <p-button [text]="true" (onClick)="askVerified(item.question)"><i class="pi pi-check"></i> {{ item.question }}</p-button>
+      }
+    }
+  </div>
+</p-dialog>

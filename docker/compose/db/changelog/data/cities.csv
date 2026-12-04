@@ -1,0 +1,64 @@
+city_id,country_id,city_name
+1,1,Cairo
+2,1,Alexandria
+3,1,Giza
+4,1,Luxor
+5,1,Aswan
+6,1,Port Said
+7,1,Suez
+8,1,Mansoura
+9,1,Tanta
+10,1,Zagazig
+11,2,Riyadh
+12,2,Jeddah
+13,2,Mecca
+14,2,Medina
+15,2,Dammam
+16,2,Taif
+17,2,Tabuk
+18,2,Khamis Mushait
+19,2,Al Hofuf
+20,2,Hail
+21,3,Dubai
+22,3,Abu Dhabi
+23,3,Sharjah
+24,3,Ajman
+25,3,Ras Al Khaimah
+26,3,Fujairah
+27,3,Umm Al Quwain
+28,3,Al Ain
+29,4,Doha
+30,4,Al Rayyan
+31,4,Al Wakrah
+32,4,Al Khor
+33,5,Kuwait City
+34,5,Hawalli
+35,5,Hawalli
+36,5,Salmiya
+37,5,Jahra
+38,5,Farwaniya
+39,6,Manama
+40,6,Muharraq
+41,6,Riffa
+42,6,Hamad Town
+43,6,Isa Town
+44,7,Muscat
+45,7,Salalah
+46,7,Sohar
+47,7,Nizwa
+48,7,Sur
+49,8,Amman
+50,8,Zarqa
+51,8,Irbid
+52,8,Aqaba
+53,8,Ruseifa
+54,9,Beirut
+55,9,Tripoli
+56,9,Sidon
+57,9,Tyre
+58,9,Baalbek
+59,10,Baghdad
+60,10,Basra
+61,10,Mosul
+62,10,Erbil
+63,10,Sulaymaniyah

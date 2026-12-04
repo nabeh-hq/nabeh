@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nabeh — chat history wireframe</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f6fb;
+    --surface: #fff;
+    --ink: #1c2434;
+    --muted: #5c6b82;
+    --line: #e4e8f0;
+    --soft: #eef1f7;
+    --accent: #4f46e5;
+    --accent-soft: #eef2ff;
+    --danger: #b42318;
+    --danger-soft: #fef3f2;
+    --shadow: 0 12px 40px rgba(28, 36, 52, .12);
+    --sans: system-ui, "Segoe UI", "Noto Sans Arabic", sans-serif;
+    --rail: 76px;
+    --panel: 292px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 14px/1.5 var(--sans);
+    color: var(--ink);
+    background: var(--bg);
+  }
+  [dir="rtl"] { font-family: "Noto Sans Arabic", var(--sans); }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .toolbar strong { margin-inline-end: auto; }
+  .toolbar button, .ghost, .danger, .primary {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 6px 10px;
+  }
+  .toolbar button[aria-pressed="true"] { background: var(--accent-soft); border-color: #c7d2fe; color: var(--accent); }
+  .shell { display: flex; height: calc(100% - 49px); min-height: 560px; }
+  .rail {
+    width: var(--rail);
+    background: var(--surface);
+    border-inline-end: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 0;
+  }
+  .rail span, .logo {
+    width: 52px;
+    min-height: 48px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .rail .current { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px #c7d2fe; }
+  .logo { font-weight: 700; color: var(--accent); }
+  .spacer { flex: 1; }
+  .panel {
+    width: var(--panel);
+    background: var(--surface);
+    border-inline-end: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .panel header, .search, .groups, .verified { padding: 12px; }
+  .new-chat, .primary {
+    width: 100%;
+    background: var(--accent);
+    color: white;
+    border: 0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-weight: 600;
+  }
+  .search input, .rename input {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: var(--bg);
+  }
+  .groups { overflow: auto; flex: 1; padding-top: 0; }
+  .groups h2 {
+    margin: 14px 8px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    border-radius: 10px;
+    padding: 8px;
+    text-align: start;
+  }
+  .row .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.current { background: var(--soft); }
+  .more {
+    border: 0;
+    background: transparent;
+    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+    color: var(--muted);
+  }
+  .row:hover .more, .more[aria-expanded="true"] { background: var(--surface); }
+  .menu {
+    position: absolute;
+    z-index: 2;
+    margin-inline-start: 140px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    min-width: 140px;
+    padding: 6px;
+  }
+  .menu button { display: block; width: 100%; text-align: start; border: 0; background: transparent; border-radius: 8px; padding: 8px; }
+  .menu button:hover { background: var(--soft); }
+  .menu .danger-item { color: var(--danger); }
+  .verified { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .verified strong { display: block; color: var(--ink); margin-bottom: 6px; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: -.011em; }
+  .thread { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .bubble { max-width: 640px; padding: 12px 14px; border-radius: 16px; }
+  .user { align-self: end; background: var(--accent-soft); }
+  .assistant { align-self: start; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(28, 36, 52, .05); }
+  .composer {
+    margin: 0 24px 20px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 12px 14px;
+    color: var(--muted);
+  }
+  .mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 18, 28, .45);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  .mask[hidden] { display: none; }
+  .dialog {
+    width: min(420px, 100%);
+    background: var(--surface);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .dialog h2 { margin: 0 0 8px; font-size: 18px; }
+  .dialog p { margin: 0 0 16px; color: var(--muted); }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .danger { background: var(--danger); color: white; border-color: transparent; }
+  .off .search, .off .groups { display: none; }
+  .card {
+    margin: 12px;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--soft);
+  }
+  .card .eyebrow { color: var(--muted); font-size: 12px; margin: 0; }
+  .hidden { display: none !important; }
+  .load-earlier {
+    align-self: center;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .composer.disabled { opacity: .55; pointer-events: none; }
+  .retry-bar {
+    margin: 0 24px 8px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #fff4e5;
+    border: 1px solid #f0d4a8;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .retry-bar[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <strong>Chat history wireframe</strong>
+    <button type="button" id="dir" aria-pressed="false">العربية / RTL</button>
+    <button type="button" id="feature" aria-pressed="true">History on</button>
+    <button type="button" id="continueFail" aria-pressed="false">Continue failed</button>
+  </div>
+  <div class="shell">
+    <nav class="rail" aria-label="Primary">
+      <div class="logo">N</div>
+      <span class="current">Ask</span>
+      <span>Catalog</span>
+      <span>Saved</span>
+      <span>Scheduled</span>
+      <div class="spacer"></div>
+      <span>Setup</span>
+    </nav>
+    <aside class="panel" id="panel" aria-label="Chats">
+      <header><button class="new-chat" type="button" id="newChat">New chat</button></header>
+      <div class="search"><input id="q" type="search" placeholder="Search chats" aria-label="Search chats"></div>
+      <div class="groups" id="groups"></div>
+      <div class="card hidden" id="legacy">
+        <p class="eyebrow">This conversation</p>
+        <strong>New chat</strong>
+        <p><button class="ghost" type="button">Clear context</button></p>
+      </div>
+      <div class="verified">
+        <strong>Verified questions</strong>
+        How many hubs are there?
+      </div>
+    </aside>
+    <main class="main">
+      <div class="topbar">
+        <h1 id="heading">How many hubs</h1>
+        <span style="margin-inline-start:auto"><button class="ghost" type="button" id="clearContext" title="Earlier messages stay in this chat. The next question will not use them.">Clear context</button></span>
+      </div>
+      <div class="thread" id="thread"></div>
+      <div class="retry-bar" id="retryBar" hidden>
+        <span>Could not restore prompt context for this chat.</span>
+        <button class="ghost" type="button" id="tryAgain">Try again</button>
+      </div>
+      <div class="composer" id="composer">Ask a follow-up…</div>
+    </main>
+  </div>
+  <div class="mask" id="mask" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+      <h2 id="delTitle">Delete chat</h2>
+      <p id="delBody"></p>
+      <div class="actions">
+        <button class="ghost" type="button" id="cancel">Cancel</button>
+        <button class="danger" type="button" id="confirm">Delete</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const chats = [
+      { id: "p", title: "Pinned: weekly hub check", group: "Pinned",
+        user: "Check the hubs every week.",
+        assistant: "Saved as the weekly hub count." },
+      { id: "a", title: "How many hubs", group: "Today", current: true,
+        user: "How many hubs are there?",
+        assistant: "There are 200 hubs. SELECT COUNT(DISTINCT hub_id) AS hub_count FROM hubs" },
+      { id: "b", title: "Shipments delayed in Cairo", group: "Today",
+        user: "Which shipments are delayed in Cairo?",
+        assistant: "12 shipments are past their planned arrival." },
+      { id: "c", title: "كم عدد الشحنات المتأخرة", group: "Yesterday", rtl: true,
+        user: "كم عدد الشحنات المتأخرة؟",
+        assistant: "هناك 12 شحنة تجاوزت موعد الوصول." },
+      { id: "d", title: "Hubs linked to shipment legs", group: "Previous 7 days",
+        user: "Link hub ids to shipment legs.",
+        assistant: "Joined hubs to shipment_legs." },
+      { id: "e", title: "First load of the network", group: "Older",
+        user: "When was the network first loaded?",
+        assistant: "The earliest hub row is from 2024." }
+    ];
+    const groups = document.getElementById("groups");
+    const thread = document.getElementById("thread");
+    const heading = document.getElementById("heading");
+    const mask = document.getElementById("mask");
+    let pending = null;
+    let openMenu = null;
+    let continueFailed = false;
+
+    function setContinueFailed(on) {
+      continueFailed = on;
+      document.getElementById("continueFail").setAttribute("aria-pressed", String(on));
+      document.getElementById("retryBar").hidden = !on;
+      document.getElementById("composer").classList.toggle("disabled", on);
+    }
+
+    function render() {
+      const q = document.getElementById("q").value.trim().toLowerCase();
+      groups.innerHTML = "";
+      const order = ["Pinned", "Today", "Yesterday", "Previous 7 days", "Older"];
+      for (const name of order) {
+        const rows = chats.filter(c => c.group === name && c.title.toLowerCase().includes(q));
+        if (!rows.length) continue;
+        const h = document.createElement("h2");
+        h.textContent = name;
+        groups.appendChild(h);
+        for (const chat of rows) {
+          const wrap = document.createElement("div");
+          wrap.style.position = "relative";
+          const row = document.createElement("div");
+          row.className = "row" + (chat.current ? " current" : "");
+          row.dir = chat.rtl ? "rtl" : "ltr";
+          const title = document.createElement("button");
+          title.className = "title";
+          title.style.cssText = "border:0;background:transparent;text-align:start;padding:0";
+          title.textContent = chat.title;
+          title.onclick = () => select(chat.id);
+          const more = document.createElement("button");
+          more.className = "more";
+          more.type = "button";
+          more.setAttribute("aria-label", "Chat actions");
+          more.textContent = "⋯";
+          more.onclick = (event) => {
+            event.stopPropagation();
+            toggleMenu(chat, wrap, more);
+          };
+          row.append(title, more);
+          wrap.append(row);
+          groups.append(wrap);
+        }
+      }
+    }
+
+    function prependOlder() {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ghost load-earlier";
+      btn.textContent = "Load earlier messages";
+      btn.onclick = () => {
+        btn.remove();
+        const older = document.createElement("div");
+        older.className = "bubble assistant";
+        older.textContent = "(Earlier page of 50 turns would prepend here.)";
+        thread.insertBefore(older, thread.firstChild);
+      };
+      thread.insertBefore(btn, thread.firstChild);
+    }
+
+    function divider() {
+      const note = document.createElement("div");
+      note.className = "bubble assistant";
+      note.innerHTML = "Context cleared. Earlier messages stay in this chat and are not sent with new questions. <button type='button' class='ghost'>Restore context</button>";
+      note.querySelector("button").onclick = () => {
+        const chat = chats.find(c => c.current);
+        if (chat) chat.cleared = false;
+        note.remove();
+      };
+      return note;
+    }
+
+    function select(id) {
+      chats.forEach(c => c.current = c.id === id);
+      const chat = chats.find(c => c.id === id);
+      heading.textContent = chat.title;
+      thread.innerHTML = "";
+      if (chat.id === "e") prependOlder();
+      const user = document.createElement("div");
+      user.className = "bubble user";
+      user.dir = chat.rtl ? "rtl" : "ltr";
+      user.textContent = chat.user;
+      const assistant = document.createElement("div");
+      assistant.className = "bubble assistant";
+      assistant.textContent = chat.assistant;
+      thread.append(user, assistant);
+      if (chat.cleared) thread.append(divider());
+      closeMenu();
+      setContinueFailed(false);
+      render();
+    }
+
+    function toggleMenu(chat, wrap, button) {
+      if (openMenu) closeMenu();
+      const menu = document.createElement("div");
+      menu.className = "menu";
+      menu.innerHTML = "<button type='button' data-act='rename'>Rename</button><button type='button' data-act='pin'>Pin</button><button type='button' class='danger-item' data-act='delete'>Delete</button>";
+      menu.onclick = (event) => {
+        const act = event.target.dataset.act;
+        if (act === "delete") {
+          pending = chat.id;
+          document.getElementById("delBody").textContent = "“" + chat.title + "” will be removed from your chats. The analysis record is kept.";
+          mask.hidden = false;
+        }
+        closeMenu();
+      };
+      wrap.append(menu);
+      button.setAttribute("aria-expanded", "true");
+      openMenu = menu;
+    }
+
+    function closeMenu() {
+      if (openMenu) openMenu.remove();
+      openMenu = null;
+      document.querySelectorAll(".more").forEach(b => b.setAttribute("aria-expanded", "false"));
+    }
+
+    document.getElementById("q").addEventListener("input", render);
+    document.getElementById("cancel").onclick = () => { mask.hidden = true; pending = null; };
+    document.getElementById("confirm").onclick = () => {
+      const index = chats.findIndex(c => c.id === pending);
+      if (index >= 0) chats.splice(index, 1);
+      mask.hidden = true;
+      pending = null;
+      if (!chats.some(c => c.current) && chats[0]) select(chats[0].id);
+      else render();
+    };
+    mask.addEventListener("click", (event) => { if (event.target === mask) document.getElementById("cancel").click(); });
+    document.getElementById("clearContext").onclick = () => {
+      const chat = chats.find(c => c.current);
+      if (!chat || chat.cleared) return;
+      chat.cleared = true;
+      thread.append(divider());
+    };
+    document.getElementById("newChat").onclick = () => {
+      heading.textContent = "New chat";
+      thread.innerHTML = "<div class='bubble assistant'>Ask a question about your data.</div>";
+      chats.forEach(c => c.current = false);
+      render();
+    };
+    document.getElementById("dir").onclick = (event) => {
+      const rtl = document.documentElement.dir !== "rtl";
+      document.documentElement.dir = rtl ? "rtl" : "ltr";
+      document.documentElement.lang = rtl ? "ar" : "en";
+      event.currentTarget.setAttribute("aria-pressed", String(rtl));
+    };
+    document.getElementById("continueFail").onclick = (event) => {
+      setContinueFailed(!continueFailed);
+    };
+    document.getElementById("tryAgain").onclick = () => setContinueFailed(false);
+    document.getElementById("feature").onclick = (event) => {
+      const on = document.getElementById("panel").classList.toggle("off");
+      document.getElementById("legacy").classList.toggle("hidden", !on);
+      event.currentTarget.setAttribute("aria-pressed", String(!on));
+      event.currentTarget.textContent = on ? "History off" : "History on";
+    };
+    render();
+    select("a");
+  </script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-schedules
+      author: nabeh
+      context: report-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_schedules
+            columns:
+              - column:
+                  name: schedule_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: saved_query_id
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: format
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: kind
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cron
+                  type: VARCHAR(64)
+              - column:
+                  name: run_at
+                  type: TIMESTAMP
+              - column:
+                  name: definition_key
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: timezone
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: enabled
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: next_fire_at
+                  type: TIMESTAMP
+              - column:
+                  name: consecutive_failures
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: paused_reason
+                  type: VARCHAR(32)
+              - column:
+                  name: last_run_at
+                  type: TIMESTAMP
+              - column:
+                  name: last_report_id
+                  type: VARCHAR(64)
+              - column:
+                  name: last_outcome
+                  type: VARCHAR(32)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: nabeh_schedules
+            baseColumnNames: saved_query_id
+            referencedTableName: nabeh_saved_queries
+            referencedColumnNames: saved_query_id
+            constraintName: fk_schedules_saved_query
+            onDelete: CASCADE
+        - sql:
+            sql: "ALTER TABLE nabeh_schedules ADD CONSTRAINT chk_schedules_kind CHECK ((kind = 'RECURRING' AND cron IS NOT NULL AND run_at IS NULL) OR (kind = 'ONCE' AND cron IS NULL AND run_at IS NOT NULL))"
+        - createIndex:
+            tableName: nabeh_schedules
+            indexName: idx_nabeh_schedules_due
+            columns:
+              - column: {name: enabled}
+              - column: {name: next_fire_at}
+        - createIndex:
+            tableName: nabeh_schedules
+            indexName: idx_nabeh_schedules_query
+            columns:
+              - column: {name: saved_query_id}
+              - column: {name: created_at}
+              - column: {name: schedule_id}
+        - createIndex:
+            tableName: nabeh_schedules
+            indexName: uq_nabeh_schedules_definition
+            unique: true
+            columns:
+              - column: {name: saved_query_id}
+              - column: {name: definition_key}
+        - createIndex:
+            tableName: nabeh_schedules
+            indexName: uq_nabeh_schedules_name
+            unique: true
+            columns:
+              - column: {name: saved_query_id}
+              - column: {name: name}
+
+        - createTable:
+            tableName: nabeh_schedule_runs
+            columns:
+              - column:
+                  name: run_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: schedule_id
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: saved_query_id
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scheduled_for
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fired_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: outcome
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: report_id
+                  type: VARCHAR(64)
+              - column:
+                  name: error_code
+                  type: VARCHAR(64)
+              - column:
+                  name: error_message
+                  type: VARCHAR(2000)
+        - createIndex:
+            tableName: nabeh_schedule_runs
+            indexName: idx_nabeh_schedule_runs_history
+            columns:
+              - column: {name: schedule_id}
+              - column: {name: scheduled_for}
+              - column: {name: run_id}

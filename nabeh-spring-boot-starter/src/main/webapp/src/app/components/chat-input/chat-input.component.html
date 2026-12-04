@@ -1,0 +1,41 @@
+@if (chatService.composerLocked()) {
+  <p class="context-note">Could not restore prompt context for this chat. <button type="button" (click)="chatService.retryContinue()">Try again</button></p>
+}
+<footer class="composer-wrap">
+  <form (submit)="onSubmit($event)" class="composer">
+    <label class="sr-only" for="prompt">Ask a question about your data</label>
+    <textarea
+      pTextarea
+      id="prompt"
+      #textareaRef
+      rows="2"
+      [value]="questionText()"
+      [disabled]="isStreaming() || chatService.composerLocked()"
+      [attr.dir]="isArabicInput ? 'rtl' : 'ltr'"
+      placeholder="Ask about your data — in English or العربية"
+      (input)="onInput($event)"
+      (keydown)="onKeyDown($event)">
+    </textarea>
+    <div class="composer-bar">
+      <div class="settings-anchor">
+        @if (settingsOpen) {
+          <div class="run-settings" (click)="$event.stopPropagation()">
+            <strong>Run settings</strong>
+            <label><span><b>Use cache</b><small>Exact and semantic matches</small></span><p-checkbox [ngModel]="chatService.useCache()" (ngModelChange)="chatService.setUseCache($event)" [binary]="true" inputId="use-cache" /></label>
+            <label><span><b>Fast mode</b><small>Fold interpretation into SQL generation</small></span><p-checkbox [ngModel]="chatService.fastMode()" (ngModelChange)="chatService.setFastMode($event)" [binary]="true" inputId="fast-mode" /></label>
+            <label><span><b>Explain in words</b><small>Write a summary of the result</small></span><p-checkbox [ngModel]="chatService.answerSynthesis()" (ngModelChange)="chatService.setAnswerSynthesis($event)" [binary]="true" inputId="explain" /></label>
+          </div>
+        }
+        <p-button type="button" styleClass="chip" [attr.aria-expanded]="settingsOpen" (onClick)="toggleSettings($event)">
+          <i class="pi pi-sliders-h"></i> Cache · Fast · Explain
+        </p-button>
+      </div>
+      <span class="hint">Enter to ask · Shift+Enter for a new line</span>
+      @if (isStreaming()) {
+        <p-button type="button" styleClass="send stop" (onClick)="chatService.stop()" ariaLabel="Stop" icon="pi pi-stop" />
+      } @else {
+        <p-button type="submit" styleClass="send" [disabled]="!questionText().trim()" ariaLabel="Ask" icon="pi pi-arrow-up" />
+      }
+    </div>
+  </form>
+</footer>

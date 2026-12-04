@@ -1,0 +1,808 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-freight-schema
+      author: nabeh
+      changes:
+        - createTable:
+            tableName: countries
+            columns:
+              - column:
+                  name: country_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: country_name
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: iso_code
+                  type: CHAR(2)
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: cities
+            columns:
+              - column:
+                  name: city_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: country_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: city_name
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: cities
+            baseColumnNames: country_id
+            referencedTableName: countries
+            referencedColumnNames: country_id
+            constraintName: fk_cities_country
+        - createTable:
+            tableName: customers
+            columns:
+              - column:
+                  name: customer_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: city_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: full_name
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: email
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: account_status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: signup_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: customers
+            baseColumnNames: city_id
+            referencedTableName: cities
+            referencedColumnNames: city_id
+            constraintName: fk_customers_city
+        - createTable:
+            tableName: customer_sites
+            columns:
+              - column:
+                  name: site_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: customer_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: city_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: site_name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: customer_sites
+            baseColumnNames: customer_id
+            referencedTableName: customers
+            referencedColumnNames: customer_id
+            constraintName: fk_sites_customer
+        - addForeignKeyConstraint:
+            baseTableName: customer_sites
+            baseColumnNames: city_id
+            referencedTableName: cities
+            referencedColumnNames: city_id
+            constraintName: fk_sites_city
+        - createTable:
+            tableName: carriers
+            columns:
+              - column:
+                  name: carrier_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: carrier_name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: mode
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: hubs
+            columns:
+              - column:
+                  name: hub_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: city_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: hub_name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: hub_code
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: hubs
+            baseColumnNames: city_id
+            referencedTableName: cities
+            referencedColumnNames: city_id
+            constraintName: fk_hubs_city
+        - createTable:
+            tableName: shipments
+            columns:
+              - column:
+                  name: shipment_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: customer_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: origin_hub_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dest_hub_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: booked_at
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: shipments
+            baseColumnNames: customer_id
+            referencedTableName: customers
+            referencedColumnNames: customer_id
+            constraintName: fk_ship_customer
+        - addForeignKeyConstraint:
+            baseTableName: shipments
+            baseColumnNames: origin_hub_id
+            referencedTableName: hubs
+            referencedColumnNames: hub_id
+            constraintName: fk_ship_origin
+        - addForeignKeyConstraint:
+            baseTableName: shipments
+            baseColumnNames: dest_hub_id
+            referencedTableName: hubs
+            referencedColumnNames: hub_id
+            constraintName: fk_ship_dest
+        - createTable:
+            tableName: shipment_legs
+            columns:
+              - column:
+                  name: leg_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: shipment_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: carrier_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: hub_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sequence_no
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: shipment_legs
+            baseColumnNames: shipment_id
+            referencedTableName: shipments
+            referencedColumnNames: shipment_id
+            constraintName: fk_leg_ship
+        - addForeignKeyConstraint:
+            baseTableName: shipment_legs
+            baseColumnNames: carrier_id
+            referencedTableName: carriers
+            referencedColumnNames: carrier_id
+            constraintName: fk_leg_carrier
+        - addForeignKeyConstraint:
+            baseTableName: shipment_legs
+            baseColumnNames: hub_id
+            referencedTableName: hubs
+            referencedColumnNames: hub_id
+            constraintName: fk_leg_hub
+        - createTable:
+            tableName: shipment_events
+            columns:
+              - column:
+                  name: event_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: shipment_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_at
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: shipment_events
+            baseColumnNames: shipment_id
+            referencedTableName: shipments
+            referencedColumnNames: shipment_id
+            constraintName: fk_event_ship
+        - createTable:
+            tableName: invoices
+            columns:
+              - column:
+                  name: invoice_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: customer_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: shipment_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_amount
+                  type: DECIMAL(12,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: issued_at
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: invoices
+            baseColumnNames: customer_id
+            referencedTableName: customers
+            referencedColumnNames: customer_id
+            constraintName: fk_inv_customer
+        - addForeignKeyConstraint:
+            baseTableName: invoices
+            baseColumnNames: shipment_id
+            referencedTableName: shipments
+            referencedColumnNames: shipment_id
+            constraintName: fk_inv_ship
+        - createTable:
+            tableName: invoice_lines
+            columns:
+              - column:
+                  name: line_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: invoice_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: DECIMAL(12,2)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: invoice_lines
+            baseColumnNames: invoice_id
+            referencedTableName: invoices
+            referencedColumnNames: invoice_id
+            constraintName: fk_invl_inv
+        - createTable:
+            tableName: vehicles
+            columns:
+              - column:
+                  name: vehicle_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: plate_number
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: vehicle_type
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: vehicle_maintenance
+            columns:
+              - column:
+                  name: maintenance_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: vehicle_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: odometer_km
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serviced_on
+                  type: DATE
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: vehicle_maintenance
+            baseColumnNames: vehicle_id
+            referencedTableName: vehicles
+            referencedColumnNames: vehicle_id
+            constraintName: fk_vm_vehicle
+        - createTable:
+            tableName: fuel_logs
+            columns:
+              - column:
+                  name: fuel_log_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: vehicle_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: liters
+                  type: DECIMAL(10,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: logged_on
+                  type: DATE
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: fuel_logs
+            baseColumnNames: vehicle_id
+            referencedTableName: vehicles
+            referencedColumnNames: vehicle_id
+            constraintName: fk_fl_vehicle
+        - createTable:
+            tableName: warehouses
+            columns:
+              - column:
+                  name: warehouse_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: city_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: warehouse_name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: warehouses
+            baseColumnNames: city_id
+            referencedTableName: cities
+            referencedColumnNames: city_id
+            constraintName: fk_wh_city
+        - createTable:
+            tableName: warehouse_bins
+            columns:
+              - column:
+                  name: bin_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: warehouse_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: bin_code
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: warehouse_bins
+            baseColumnNames: warehouse_id
+            referencedTableName: warehouses
+            referencedColumnNames: warehouse_id
+            constraintName: fk_wb_wh
+        - createTable:
+            tableName: inventory_lots
+            columns:
+              - column:
+                  name: lot_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: bin_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sku
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: inventory_lots
+            baseColumnNames: bin_id
+            referencedTableName: warehouse_bins
+            referencedColumnNames: bin_id
+            constraintName: fk_il_bin
+        - createTable:
+            tableName: suppliers
+            columns:
+              - column:
+                  name: supplier_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: supplier_name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: purchase_orders
+            columns:
+              - column:
+                  name: po_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: supplier_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ordered_on
+                  type: DATE
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: purchase_orders
+            baseColumnNames: supplier_id
+            referencedTableName: suppliers
+            referencedColumnNames: supplier_id
+            constraintName: fk_po_supplier
+        - createTable:
+            tableName: purchase_order_lines
+            columns:
+              - column:
+                  name: po_line_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: po_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sku
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: purchase_order_lines
+            baseColumnNames: po_id
+            referencedTableName: purchase_orders
+            referencedColumnNames: po_id
+            constraintName: fk_pol_po
+        - createTable:
+            tableName: assets
+            columns:
+              - column:
+                  name: asset_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: asset_tag
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: asset_name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: asset_depreciation
+            columns:
+              - column:
+                  name: depreciation_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: asset_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: DECIMAL(12,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: period_year
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: asset_depreciation
+            baseColumnNames: asset_id
+            referencedTableName: assets
+            referencedColumnNames: asset_id
+            constraintName: fk_dep_asset
+        - createTable:
+            tableName: audit_log
+            columns:
+              - column:
+                  name: audit_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: action_name
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: logged_at
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: app_users
+            columns:
+              - column:
+                  name: user_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: username
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: password_hash
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: payments
+            columns:
+              - column:
+                  name: payment_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: invoice_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: DECIMAL(12,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: paid_at
+                  type: DATETIME
+                  constraints:
+                    nullable: false
+              - column:
+                  name: method
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: payments
+            baseColumnNames: invoice_id
+            referencedTableName: invoices
+            referencedColumnNames: invoice_id
+            constraintName: fk_pay_inv
+        - createTable:
+            tableName: departments
+            columns:
+              - column:
+                  name: department_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: department_name
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: employees
+            columns:
+              - column:
+                  name: employee_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: department_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: full_name
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: national_id
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: hired_on
+                  type: DATE
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: employees
+            baseColumnNames: department_id
+            referencedTableName: departments
+            referencedColumnNames: department_id
+            constraintName: fk_emp_dept
+        - createTable:
+            tableName: employee_certifications
+            columns:
+              - column:
+                  name: certification_id
+                  type: INT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: employee_id
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cert_name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: employee_certifications
+            baseColumnNames: employee_id
+            referencedTableName: employees
+            referencedColumnNames: employee_id
+            constraintName: fk_cert_emp

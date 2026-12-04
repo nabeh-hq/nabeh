@@ -1,0 +1,308 @@
+services:
+  # Single ingress for every browser-facing service. Only :80 is published and
+  # everything is a path on http://localhost:
+  #   http://localhost/nabeh            nabeh-server
+  #   http://localhost/garage           Garage admin UI
+  #   http://localhost/nabeh-reports/   Garage S3 API (presigned downloads)
+  #   http://localhost/garage-admin/    Garage admin API (bearer token)
+  #   http://localhost/redis            Redis Insight (redis-stack)
+  #   http://localhost/traefik          Traefik dashboard
+  #   http://localhost/openobserve    OpenObserve (logs, metrics, traces)
+  # / redirects to /nabeh.
+  traefik:
+    image: traefik:v3.7.17
+    container_name: nabeh-traefik
+    command:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --log.level=INFO
+      - --accesslog=true
+      - --api.dashboard=true
+      - --api.basepath=/traefik
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=nabeh
+      - --entrypoints.web.address=:80
+      # Internal-only entrypoint for the ping/healthcheck handler.
+      - --entrypoints.traefik.address=:8080
+      - --ping=true
+      - --ping.entrypoint=traefik
+    ports:
+      - "80:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.dashboard.rule=Path(`/traefik`) || PathPrefix(`/traefik/`)
+      - traefik.http.routers.dashboard.entrypoints=web
+      - traefik.http.routers.dashboard.service=api@internal
+      # Keep the bare root useful: send it to the app.
+      - traefik.http.routers.root.rule=Path(`/`)
+      - traefik.http.routers.root.entrypoints=web
+      - traefik.http.routers.root.service=noop@internal
+      - traefik.http.routers.root.middlewares=root-redirect
+      - traefik.http.middlewares.root-redirect.redirectregex.regex=^http://[^/]+/$
+      - traefik.http.middlewares.root-redirect.redirectregex.replacement=http://localhost/nabeh
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Nabeh server internal persistence database (reports metadata, saved queries,
+  # schedules, audit, chat history). Managed by nabeh-server's own Liquibase
+  # (nabeh.liquibase.enabled=true) and completely isolated from the read-only
+  # target analytics database (freight-db).
+  nabeh-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: nabeh
+      MYSQL_USER: nabeh
+      MYSQL_PASSWORD: nabeh
+    ports:
+      - "3307:3306"
+    volumes:
+      - nabeh-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Target analytics database (read-only for nabeh-server). Initialized with
+  # nabeh_migrator (used only by the one-shot liquibase service below) and
+  # nabeh_reader (SELECT-only user configured in .env for nabeh-server).
+  freight-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: freight_ops
+      MYSQL_USER: nabeh_migrator
+      MYSQL_PASSWORD: nabeh_migrator
+    ports:
+      - "3306:3306"
+    volumes:
+      - nabeh-freight-db-data:/var/lib/mysql
+      - ./db/init/mysql-init.sql:/docker-entrypoint-initdb.d/01-users.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot Liquibase migrator that deploys the freight_ops schema and CSV seed
+  # data from ./db/changelog into freight-db and exits. Keeps nabeh_migrator
+  # credentials out of .env so nabeh-server never has write access to freight-db.
+  liquibase:
+    image: nabeh-liquibase:5.0.3
+    build:
+      context: ../liquibase
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      freight-db:
+        condition: service_healthy
+    environment:
+      LIQUIBASE_COMMAND_URL: jdbc:mysql://freight-db:3306/freight_ops?characterEncoding=utf8&connectionTimeZone=UTC&sslMode=DISABLED&allowPublicKeyRetrieval=true
+      LIQUIBASE_COMMAND_USERNAME: nabeh_migrator
+      LIQUIBASE_COMMAND_PASSWORD: nabeh_migrator
+      LIQUIBASE_SEARCH_PATH: /liquibase/changelog
+      LIQUIBASE_COMMAND_CHANGELOG_FILE: db/changelog/demo-changelog-master.yaml
+    volumes:
+      - ./db/changelog:/liquibase/changelog/db/changelog:ro
+    command: ["update"]
+
+  redis:
+    image: redis/redis-stack:7.4.0-v6
+    ports:
+      - "6379:6379"
+    environment:
+      # RedisInsight honours RI_PROXY_PATH; it serves the UI and API under it.
+      RI_PROXY_PATH: redis
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.redis-insight.rule=Path(`/redis`) || PathPrefix(`/redis/`)
+      - traefik.http.routers.redis-insight.entrypoints=web
+      - traefik.http.services.redis-insight.loadbalancer.server.port=8001
+    volumes:
+      - nabeh-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # S3-compatible object store for report files (nabeh.report.storage.type=s3).
+  # --single-node creates the cluster layout; --default-bucket creates the
+  # access key and bucket from GARAGE_DEFAULT_* in .env.
+  garage:
+    image: dxflrs/garage:v2.5.0
+    container_name: nabeh-garage
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    env_file:
+      - .env
+    labels:
+      - traefik.enable=true
+      # Presigned download URLs keep the S3 path /{bucket}/{key}, so the route
+      # is the bucket name itself and nothing is stripped. Keep this path in
+      # sync with NABEH_REPORT_S3_BUCKET.
+      - traefik.http.routers.garage-s3.rule=PathPrefix(`/nabeh-reports/`)
+      - traefik.http.routers.garage-s3.entrypoints=web
+      - traefik.http.routers.garage-s3.service=garage-s3
+      - traefik.http.services.garage-s3.loadbalancer.server.port=3900
+      # Admin API stays token-protected; garage-webui proxies it internally.
+      - traefik.http.routers.garage-admin.rule=Path(`/garage-admin`) || PathPrefix(`/garage-admin/`)
+      - traefik.http.routers.garage-admin.entrypoints=web
+      - traefik.http.routers.garage-admin.service=garage-admin
+      - traefik.http.routers.garage-admin.middlewares=garage-admin-strip
+      - traefik.http.middlewares.garage-admin-strip.stripprefix.prefixes=/garage-admin
+      - traefik.http.services.garage-admin.loadbalancer.server.port=3903
+    volumes:
+      - ./config/garage.toml:/etc/garage.toml:ro
+      - nabeh-garage-meta:/var/lib/garage/meta
+      - nabeh-garage-data:/var/lib/garage/data
+    healthcheck:
+      # The image has no shell/curl, so use the bundled CLI. This logs one
+      # connection per check; a longer interval keeps `docker logs` readable.
+      test: ["CMD", "/garage", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  # Garage admin UI: cluster/layout, buckets, access keys, object browser.
+  # Open http://localhost/garage. The UI proxies the admin API using
+  # API_ADMIN_KEY, so set AUTH_USER_PASS in .env before exposing it.
+  garage-webui:
+    image: khairul169/garage-webui:1.1.0
+    container_name: nabeh-garage-webui
+    depends_on:
+      garage:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      # Talk to Garage over the compose network, not through localhost.
+      API_BASE_URL: http://garage:3903
+      S3_ENDPOINT_URL: http://garage:3900
+      S3_REGION: garage
+      # The UI rewrites its assets and API calls under this prefix.
+      BASE_PATH: /garage
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.garage-webui.rule=Path(`/garage`) || PathPrefix(`/garage/`)
+      - traefik.http.routers.garage-webui.entrypoints=web
+      - traefik.http.services.garage-webui.loadbalancer.server.port=3909
+    volumes:
+      # Read for display only (rpc/s3 settings); the admin key comes from env.
+      - ./config/garage.toml:/etc/garage.toml:ro
+
+#  ollama:
+#    image: ollama/ollama:0.40.10
+#    ports:
+#      - "11434:11434"
+#    volumes:
+#      - ${HOME}/.ollama:/root/.ollama
+
+  # Bridges host loopback Ollama (127.0.0.1:11434) to docker bridge (172.17.0.1:11434)
+  # so host.docker.internal works without requiring OLLAMA_HOST=0.0.0.0 on the host
+  ollama-forwarder:
+    image: alpine/socat:latest
+    network_mode: host
+    command: "tcp-listen:11434,bind=172.17.0.1,fork,reuseaddr tcp:127.0.0.1:11434"
+    restart: unless-stopped
+
+  # Pinned with the other images (traefik:v3.7.17, dxflrs/garage:v2.5.0).
+  # The server does not wait for this container. Export errors are dropped.
+  openobserve:
+    image: public.ecr.aws/zinclabs/openobserve:v1.1.2
+    container_name: nabeh-openobserve
+    environment:
+      ZO_ROOT_USER_EMAIL: ${ZO_ROOT_USER_EMAIL}
+      ZO_ROOT_USER_PASSWORD: ${ZO_ROOT_USER_PASSWORD}
+      ZO_LOCAL_MODE: "true"
+      ZO_LOCAL_MODE_STORAGE: disk
+      ZO_DATA_DIR: /data
+      ZO_BASE_URI: /openobserve
+      ZO_WEB_URL: http://localhost/openobserve
+      ZO_TELEMETRY: "false"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.openobserve.rule=Path(`/openobserve`) || PathPrefix(`/openobserve/`)
+      - traefik.http.routers.openobserve.entrypoints=web
+      - traefik.http.services.openobserve.loadbalancer.server.port=5080
+    volumes:
+      - nabeh-openobserve-data:/data
+    # No healthcheck: the runtime image ships no shell or HTTP client, and the server
+    # does not wait for this container — export errors are dropped.
+
+  nabeh-server:
+    image: ${NABEH_IMAGE:-ghcr.io/nabeh-hq/nabeh-server:0.1.0}
+    # Pulls the published GHCR image by default (`docker compose up -d`).
+    # To build locally from source instead, run:
+    #   ./mvnw -pl nabeh-server -am -DskipTests package
+    #   docker compose -f docker/compose/compose.yaml up -d --build
+    build:
+      context: ../..
+      dockerfile: docker/server/Dockerfile
+    depends_on:
+      nabeh-db:
+        condition: service_healthy
+      freight-db:
+        condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      garage:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: compose
+      SPRING_AI_OLLAMA_BASE_URL: http://host.docker.internal:11434
+      NABEH_SEMANTIC_FILES: file:/config/semantic.yaml
+      NABEH_AI_REQUEST_TIMEOUT: "120s"
+      # Redis backs schema linking, the SQL cache, conversation memory, and
+      # feedback (NABEH_SCHEMA_LINKING_STORE / NABEH_CACHE_STORE /
+      # NABEH_MEMORY_STORE / NABEH_FEEDBACK_STORE in .env). All of it lives in nabeh-redis-data.
+      # Reports are enabled by the server defaults. Metadata is stored in nabeh-db
+      # through NABEH_PERSISTENCE_JDBC_* and report files land in the garage
+      # bucket; both are defined in .env.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    labels:
+      - traefik.enable=true
+      # Exact path plus subtree; the bucket route /nabeh-reports/ must not match.
+      - traefik.http.routers.nabeh.rule=Path(`/nabeh`) || PathPrefix(`/nabeh/`)
+      - traefik.http.routers.nabeh.entrypoints=web
+      - traefik.http.routers.nabeh.service=nabeh
+      # MCP streamable HTTP lives at /mcp, outside the /nabeh web path.
+      - traefik.http.routers.nabeh-mcp.rule=Path(`/mcp`)
+      - traefik.http.routers.nabeh-mcp.entrypoints=web
+      - traefik.http.routers.nabeh-mcp.service=nabeh
+      - traefik.http.services.nabeh.loadbalancer.server.port=8080
+    volumes:
+      - ./config:/config:ro
+      # Only used when NABEH_REPORT_STORAGE_TYPE=local; the default stack stores
+      # report files in Garage (see the garage service above).
+      - nabeh-report-data:/var/lib/nabeh/reports
+
+# All services share one user-defined network so Traefik can reach them by
+# service name. Compose prefixes the default network with the project name
+# unless an explicit name is set; the provider is pointed at "nabeh" above.
+networks:
+  default:
+    name: nabeh
+
+volumes:
+  nabeh-db-data:
+  nabeh-freight-db-data:
+  nabeh-redis-data:
+  nabeh-garage-meta:
+  nabeh-garage-data:
+  nabeh-ollama-data:
+  nabeh-report-data:
+  nabeh-openobserve-data:

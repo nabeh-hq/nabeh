@@ -1,0 +1,81 @@
+<p-table
+  [value]="sortedIndexedRows"
+  [scrollable]="useVirtualScroll"
+  [scrollHeight]="useVirtualScroll ? scrollHeight : ''"
+  [virtualScroll]="useVirtualScroll"
+  [virtualScrollItemSize]="38"
+  styleClass="modern-p-table">
+  <ng-template #header>
+    <tr>
+      @if (showRowIndex) {
+        <th class="row-idx" scope="col">#</th>
+      }
+      @for (col of columns; track col.name) {
+        <th
+          [class.align-right]="isNumeric(col)"
+          [attr.aria-sort]="sortState(col)"
+          scope="col">
+          <button
+            type="button"
+            class="th-content"
+            [class.sorted]="sortField === col.name"
+            (click)="toggleSort(col)">
+            <span class="col-type-tag">{{ colTypeIcon(col) }}</span>
+            <span class="col-name">{{ col.name }}</span>
+            <span class="sort-indicator">
+              @if (sortField === col.name) {
+                <i class="pi" [class.pi-arrow-up]="sortDir === 'asc'" [class.pi-arrow-down]="sortDir === 'desc'"></i>
+              } @else {
+                <i class="pi pi-sort-alt"></i>
+              }
+            </span>
+          </button>
+        </th>
+      }
+    </tr>
+  </ng-template>
+  <ng-template #body let-entry>
+    <tr>
+      @if (showRowIndex) {
+        <td class="row-idx">{{ startOffset + entry.originalIndex + 1 }}</td>
+      }
+      @for (col of columns; track col.name; let first = $first) {
+        @if (first && columns.length > 1) {
+          <th
+            scope="row"
+            class="row-key"
+            [class.null-value]="isNullValue(entry.row, col.name)"
+            [attr.title]="getCellValue(entry.row, col.name)">
+            @if (isNullValue(entry.row, col.name)) {
+              <span class="null-tag">null</span>
+            } @else {
+              {{ getCellValue(entry.row, col.name) }}
+            }
+          </th>
+        } @else {
+          <td
+            [class.align-right]="isNumeric(col)"
+            [class.num-cell]="isNumeric(col)"
+            [class.null-value]="isNullValue(entry.row, col.name)"
+            [attr.title]="getCellValue(entry.row, col.name)">
+            @if (isNullValue(entry.row, col.name)) {
+              <span class="null-tag">null</span>
+            } @else {
+              {{ getCellValue(entry.row, col.name) }}
+            }
+          </td>
+        }
+      }
+    </tr>
+  </ng-template>
+  <ng-template #emptymessage>
+    <tr>
+      <td [attr.colspan]="columns.length + (showRowIndex ? 1 : 0)" class="empty-state">
+        <div class="empty-wrap">
+          <i class="pi pi-inbox empty-icon"></i>
+          <span>{{ filterQuery ? 'No records match your filter.' : 'No records returned.' }}</span>
+        </div>
+      </td>
+    </tr>
+  </ng-template>
+</p-table>

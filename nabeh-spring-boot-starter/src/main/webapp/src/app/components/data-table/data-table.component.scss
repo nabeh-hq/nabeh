@@ -1,0 +1,257 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+:host ::ng-deep .modern-p-table {
+  /* Scroll Container - allows horizontal scrolling for wide columns, vertical scroll once the table exceeds max height */
+  .p-datatable-table-container {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: var(--nabeh-table-max-height, 480px) !important;
+    height: auto !important;
+    overscroll-behavior: contain;
+    direction: ltr;
+    text-align: start;
+    scrollbar-gutter: stable;
+  }
+
+  .p-datatable-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  /* Sticky Header */
+  .p-datatable-thead > tr > th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--p-surface-100, #f8fafc) !important;
+    color: var(--p-text-muted-color, #475569) !important;
+    font-size: 0.72rem !important;
+    font-weight: 650 !important;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 8px 12px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--p-content-border-color, #e2e8f0) !important;
+    white-space: nowrap;
+    user-select: none;
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &.align-right .th-content {
+      justify-content: flex-end;
+    }
+  }
+
+  /* Header Button Container */
+  .th-content {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: inherit;
+    cursor: pointer;
+    padding: 2px 4px;
+    text-align: inherit;
+    border-radius: 6px;
+    outline: none;
+    transition: color 0.15s ease, background 0.15s ease;
+
+    &:focus-visible {
+      outline: 2px solid var(--p-primary-color, #6366f1);
+      outline-offset: 1px;
+    }
+
+    &:hover {
+      color: var(--p-text-color, #0f172a);
+
+      .sort-indicator {
+        opacity: 0.9;
+        color: var(--p-text-color, #0f172a);
+      }
+    }
+
+    &.sorted {
+      color: var(--p-primary-color, #6366f1) !important;
+
+      .col-type-tag {
+        background: color-mix(in srgb, var(--p-primary-color, #6366f1) 15%, transparent);
+        color: var(--p-primary-color, #6366f1);
+      }
+
+      .sort-indicator {
+        opacity: 1;
+        color: var(--p-primary-color, #6366f1);
+      }
+    }
+  }
+
+  .col-type-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--p-surface-200, #e2e8f0);
+    color: var(--p-text-muted-color, #64748b);
+    font-size: 0.65rem;
+    font-weight: 700;
+    font-family: var(--nabeh-font-mono, monospace);
+    flex-shrink: 0;
+  }
+
+  .col-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sort-indicator {
+    display: inline-flex;
+    align-items: center;
+    color: var(--p-text-muted-color, #94a3b8);
+    opacity: 0.4;
+    font-size: 0.72rem;
+    transition: opacity 0.15s ease, color 0.15s ease;
+
+    i {
+      font-size: 0.72rem;
+    }
+  }
+
+  /* Row Index Cell (#) */
+  th.row-idx, td.row-idx {
+    width: 44px;
+    text-align: center;
+    color: var(--p-text-muted-color, #94a3b8) !important;
+    font-family: var(--nabeh-font-mono, monospace);
+    font-size: 0.72rem;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    border-inline-end: 1px solid color-mix(in srgb, var(--p-content-border-color, #e2e8f0) 70%, transparent) !important;
+    user-select: none;
+  }
+
+  /* Body Rows */
+  .p-datatable-tbody > tr {
+    transition: background-color 0.1s ease;
+
+    &:last-child > td,
+    &:last-child > th {
+      border-bottom: 0 !important;
+    }
+
+    &:hover {
+      background: var(--p-surface-50, #f8fafc) !important;
+    }
+  }
+
+  .p-datatable-tbody > tr > td,
+  .p-datatable-tbody > tr > th {
+    padding: 10px 12px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--p-content-border-color, #f1f5f9) !important;
+    color: var(--p-text-color, #0f172a);
+    white-space: nowrap;
+    text-align: start;
+    font-weight: 400;
+  }
+
+  /* First Column (Semantic Row Key) */
+  .p-datatable-tbody > tr > th.row-key {
+    font-weight: 600;
+    color: var(--p-text-color, #0f172a);
+  }
+
+  /* Numeric Columns (Plain Style) */
+  .align-right {
+    text-align: end !important;
+  }
+
+  .num-cell {
+    font-variant-numeric: tabular-nums;
+    font-family: var(--nabeh-font-mono, monospace);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  /* Null Tag */
+  .null-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--p-surface-200, #e2e8f0);
+    color: var(--p-text-muted-color, #64748b);
+    font-family: var(--nabeh-font-mono, monospace);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    border: 1px dashed color-mix(in srgb, var(--p-text-muted-color, #94a3b8) 40%, transparent);
+  }
+
+  /* Empty State */
+  .empty-state {
+    padding: 36px 16px !important;
+    text-align: center;
+  }
+
+  .empty-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    color: var(--p-text-muted-color, #64748b);
+    font-size: 0.8125rem;
+
+    .empty-icon {
+      font-size: 1.6rem;
+      opacity: 0.5;
+    }
+  }
+}
+
+/* Dark Mode Tweaks */
+:host-context([data-bs-theme="dark"]) ::ng-deep .modern-p-table,
+:host-context(.app-dark) ::ng-deep .modern-p-table {
+  .p-datatable-thead > tr > th {
+    background: #192231 !important;
+    color: #94a3b8 !important;
+    border-bottom-color: #243144 !important;
+  }
+
+  .p-datatable-tbody > tr {
+    &:hover {
+      background: rgba(255, 255, 255, 0.035) !important;
+    }
+  }
+
+  .p-datatable-tbody > tr > td,
+  .p-datatable-tbody > tr > th {
+    border-bottom-color: #1e293b !important;
+    color: #f1f5f9;
+  }
+
+  .col-type-tag {
+    background: #243144;
+    color: #94a3b8;
+  }
+
+  .null-tag {
+    background: #1e293b;
+    color: #64748b;
+    border-color: #334155;
+  }
+
+  th.row-idx, td.row-idx {
+    color: #64748b !important;
+    border-inline-end-color: #243144 !important;
+  }
+}

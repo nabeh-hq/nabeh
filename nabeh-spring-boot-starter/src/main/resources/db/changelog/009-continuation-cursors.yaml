@@ -1,0 +1,119 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-continuation-cursors
+      author: nabeh
+      context: continuation-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_continuation_cursor
+            columns:
+              - column:
+                  name: cursor_id
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scope_key
+                  type: CHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+              - column:
+                  name: is_active
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: root_question
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: root_sql
+                  type: ${text.medium.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: base_sql
+                  type: ${text.medium.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: base_explanation
+                  type: ${text.type}
+              - column:
+                  name: language
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: default_page_size
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: current_offset
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_returned_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_row_count
+                  type: BIGINT
+              - column:
+                  name: has_more
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scalar_aggregate
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: explicit_row_limit
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: order_deterministic
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consecutive_pages
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at_ms
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at_ms
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: nabeh_continuation_cursor
+            columnNames: scope_key, cursor_id
+            constraintName: pk_nabeh_continuation_cursor
+        - createIndex:
+            tableName: nabeh_continuation_cursor
+            indexName: nabeh_cont_cursor_active
+            columns:
+              - column: {name: scope_key}
+              - column: {name: conversation_id}
+              - column: {name: is_active}
+        - createIndex:
+            tableName: nabeh_continuation_cursor
+            indexName: nabeh_cont_cursor_exp
+            columns:
+              - column: {name: expires_at_ms}

@@ -1,0 +1,754 @@
+package io.github.nabehhq.nabeh.savedquery.schedule;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import io.github.nabehhq.nabeh.api.CallerScope;
+import io.github.nabehhq.nabeh.api.GuardRejectedException;
+import io.github.nabehhq.nabeh.api.NabehException;
+import io.github.nabehhq.nabeh.api.QueryCancellation;
+import io.github.nabehhq.nabeh.api.ReportFormat;
+import io.github.nabehhq.nabeh.api.ReportOrigin;
+import io.github.nabehhq.nabeh.api.ReportStatus;
+import io.github.nabehhq.nabeh.api.SavedQuery;
+import io.github.nabehhq.nabeh.api.ScheduleKind;
+import io.github.nabehhq.nabeh.core.QueryMode;
+import io.github.nabehhq.nabeh.observe.NabehObservationKeys;
+import io.github.nabehhq.nabeh.observe.NabehObservations;
+import io.github.nabehhq.nabeh.pipeline.SqlPlanner;
+import io.github.nabehhq.nabeh.properties.NabehProperties;
+import io.github.nabehhq.nabeh.properties.Report;
+import io.github.nabehhq.nabeh.report.ReportGenerationService;
+import io.github.nabehhq.nabeh.report.repository.ReportMetadataRepository;
+import io.github.nabehhq.nabeh.report.repository.ReportRecord;
+import io.github.nabehhq.nabeh.savedquery.SavedQueryService;
+import io.github.nabehhq.nabeh.savedquery.repository.SavedQueryRecord;
+import io.github.nabehhq.nabeh.savedquery.repository.SavedQueryRepository;
+import io.github.nabehhq.nabeh.savedquery.repository.ScheduleRepository;
+import io.github.nabehhq.nabeh.savedquery.repository.ScheduleRows;
+import io.github.nabehhq.nabeh.web.NabehCallerResolver;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import jakarta.servlet.http.HttpServletRequest;
+
+/**
+ * Many named schedules per saved query. Each row is either one absolute fire or a recurring cron, and carries its own
+ * file format.
+ */
+public class ScheduleService implements ScheduleRunListener {
+
+    private static final Logger log = LoggerFactory.getLogger(ScheduleService.class);
+    private static final int MAX_NAME = 120;
+
+    private final ScheduleRepository schedules;
+    private final SavedQueryRepository favorites;
+    private final ReportMetadataRepository reports;
+    private final ReportGenerationService reportService;
+    private final SqlPlanner planner;
+    private final ScheduleCompiler compiler;
+    private final NabehProperties properties;
+    private final NabehCallerResolver callerResolver;
+    private final @Nullable MeterRegistry meterRegistry;
+    private final ObservationRegistry observationRegistry;
+
+    public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
+            ReportMetadataRepository reports, ReportGenerationService reportService, SqlPlanner planner,
+            ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
+            @Nullable MeterRegistry meterRegistry) {
+        this(schedules, favorites, reports, reportService, planner, compiler, properties, callerResolver, meterRegistry,
+                ObservationRegistry.NOOP);
+    }
+
+    public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
+            ReportMetadataRepository reports, ReportGenerationService reportService, SqlPlanner planner,
+            ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
+            @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry) {
+        this.schedules = Objects.requireNonNull(schedules);
+        this.favorites = Objects.requireNonNull(favorites);
+        this.reports = Objects.requireNonNull(reports);
+        this.reportService = Objects.requireNonNull(reportService);
+        this.planner = Objects.requireNonNull(planner);
+        this.compiler = Objects.requireNonNull(compiler);
+        this.properties = Objects.requireNonNull(properties);
+        this.callerResolver = Objects.requireNonNull(callerResolver);
+        this.meterRegistry = meterRegistry;
+        this.observationRegistry = NabehObservations.registry(observationRegistry);
+    }
+
+    public record Preview(String kind, @Nullable String cron, @Nullable Instant runAt, String timezone, String summary,
+            Instant nextFireAt) {
+    }
+
+    public record RunPage(List<RunView> items, int page, int size, int total, int totalPages) {
+    }
+
+    public record RunView(String runId, String scheduleId, Instant scheduledFor, Instant firedAt, String outcome,
+            @Nullable String reportId, @Nullable String reportStatus, @Nullable String errorCode,
+            @Nullable String errorMessage) {
+    }
+
+    public record Page(List<ScheduleRows.StoredSchedule> items, @Nullable String nextCursor, int page, int size,
+            int total, int totalPages) {
+    }
+
+    /**
+     * Create and patch body. A null field on patch keeps the stored value. A non-blank {@code cron} on a recurring body
+     * is advanced mode. {@code runAt} is a local date-time with no offset.
+     */
+    public record Write(@Nullable String name, @Nullable Boolean enabled, @Nullable String format,
+            @Nullable String kind, @Nullable String timezone, @Nullable String preset, @Nullable String time,
+            @Nullable List<String> daysOfWeek, @Nullable Integer dayOfMonth, @Nullable String cron,
+            @Nullable String runAt) {
+    }
+
+    public Preview preview(Write write, HttpServletRequest servletRequest) {
+        requireAuthenticated(servletRequest);
+        return previewClock(write, Instant.now());
+    }
+
+    public ScheduleRows.StoredSchedule create(String savedQueryId, Write write, HttpServletRequest servletRequest) {
+        CallerScope caller = requireAuthenticated(servletRequest);
+        SavedQueryRecord favorite = findFavorite(caller, savedQueryId);
+        requireCreator(favorite, caller);
+        if (write.name() == null || write.name().isBlank()) {
+            throw new NabehException("INVALID_NAME", "Name must be 1-" + MAX_NAME + " characters");
+        }
+        if (write.kind() == null || write.kind().isBlank()) {
+            throw new NabehException("INVALID_SCHEDULE", "Choose once or recurring");
+        }
+        if (write.format() == null || write.format().isBlank()) {
+            throw new NabehException("UNSUPPORTED_FORMAT", "Choose a file format");
+        }
+        String name = normalizeName(write.name());
+        ReportFormat format = requireFormat(write.format());
+        boolean enabled = write.enabled() == null || write.enabled();
+        Clock clock = compile(write, Instant.now());
+        if (schedules.countBySavedQuery(savedQueryId) >= maxPerQuery()) {
+            throw new NabehException("SCHEDULE_LIMIT", "This saved query already has the maximum number of schedules");
+        }
+        if (schedules.nameTaken(savedQueryId, name, null)) {
+            throw new NabehException("SCHEDULE_NAME_TAKEN", "A schedule with this name already exists");
+        }
+        String key = definitionKey(clock, format);
+        if (schedules.definitionTaken(savedQueryId, key, null)) {
+            throw new NabehException("SCHEDULE_DUPLICATE", "An identical schedule already exists");
+        }
+        Instant now = Instant.now();
+        SavedQuery query = favorite.query();
+        ScheduleRows.StoredSchedule row = new ScheduleRows.StoredSchedule("sch-" + UUID.randomUUID(), savedQueryId,
+                query.tenantId() == null ? "" : query.tenantId(), query.actorId(), name, format, clock.kind(),
+                clock.cron(), clock.runAt(), key, clock.timezone(), enabled, enabled ? clock.nextFireAt() : null, 0,
+                null, null, null, null, now, now);
+        schedules.insert(row);
+        return row;
+    }
+
+    public ScheduleRows.StoredSchedule patch(String scheduleId, Write write, HttpServletRequest servletRequest) {
+        CallerScope caller = requireAuthenticated(servletRequest);
+        ScheduleRows.StoredSchedule current = requireOwned(caller, scheduleId);
+        boolean nameOnly = !hasClock(write) && write.format() == null && write.enabled() == null
+                && write.kind() == null;
+        if (nameOnly) {
+            if (write.name() == null) {
+                return current;
+            }
+            String name = normalizeName(write.name());
+            if (name.equals(current.name())) {
+                return current;
+            }
+            if (schedules.nameTaken(current.savedQueryId(), name, current.scheduleId())) {
+                throw new NabehException("SCHEDULE_NAME_TAKEN", "A schedule with this name already exists");
+            }
+            ScheduleRows.StoredSchedule renamed = copy(current, name, current.format(), current.kind(), current.cron(),
+                    current.runAt(), current.definitionKey(), current.timezone(), current.enabled(),
+                    current.nextFireAt(), current.consecutiveFailures(), current.pausedReason());
+            schedules.replace(renamed);
+            return schedules.findById(scheduleId).orElse(renamed);
+        }
+
+        String name = write.name() == null || write.name().isBlank() ? current.name() : normalizeName(write.name());
+        if (!name.equals(current.name()) && schedules.nameTaken(current.savedQueryId(), name, current.scheduleId())) {
+            throw new NabehException("SCHEDULE_NAME_TAKEN", "A schedule with this name already exists");
+        }
+        ReportFormat format = write.format() == null || write.format().isBlank() ? current.format()
+                : requireFormat(write.format());
+        boolean enabled = write.enabled() == null ? current.enabled() : write.enabled();
+        Clock clock = hasClock(write) || (write.kind() != null && !write.kind().isBlank())
+                ? compile(merged(current, write), Instant.now())
+                : storedClock(current);
+        if (enabled && clock.kind() == ScheduleKind.ONCE && !clock.runAt().isAfter(Instant.now())
+                && !clock.runAt().equals(current.runAt())) {
+            throw new NabehException("INVALID_SCHEDULE", "Pick a time in the future");
+        }
+        if (enabled && clock.kind() == ScheduleKind.ONCE && current.lastOutcome() != null
+                && "ADMITTED".equals(current.lastOutcome()) && !current.enabled()
+                && (write.runAt() == null || write.runAt().isBlank())
+                && Objects.equals(clock.runAt(), current.runAt())) {
+            throw new NabehException("INVALID_SCHEDULE", "Pick a time in the future");
+        }
+        if (enabled && clock.kind() == ScheduleKind.ONCE && !clock.nextFireAt().isAfter(Instant.now())
+                && (current.runAt() == null || !current.runAt().equals(clock.runAt()) || !current.enabled())) {
+            throw new NabehException("INVALID_SCHEDULE", "Pick a time in the future");
+        }
+        String key = definitionKey(clock, format);
+        if (schedules.definitionTaken(current.savedQueryId(), key, current.scheduleId())) {
+            throw new NabehException("SCHEDULE_DUPLICATE", "An identical schedule already exists");
+        }
+        int failures = enabled ? 0 : current.consecutiveFailures();
+        String paused = enabled ? null : current.pausedReason();
+        if (!enabled && write.enabled() != null && !write.enabled()) {
+            paused = null;
+        }
+        Instant next = enabled ? clock.nextFireAt() : null;
+        ScheduleRows.StoredSchedule updated = copy(current, name, format, clock.kind(), clock.cron(), clock.runAt(),
+                key, clock.timezone(), enabled, next, failures, paused);
+        schedules.replace(updated);
+        return schedules.findById(scheduleId).orElse(updated);
+    }
+
+    public void delete(String scheduleId, HttpServletRequest servletRequest) {
+        CallerScope caller = requireAuthenticated(servletRequest);
+        requireOwned(caller, scheduleId);
+        schedules.delete(scheduleId);
+    }
+
+    public Page list(@Nullable String q, @Nullable String savedQueryId, int page, int size, @Nullable String cursor,
+            HttpServletRequest servletRequest) {
+        CallerScope caller = callerResolver.resolveCaller(servletRequest);
+        int effective = size <= 0 ? 20 : Math.min(Math.max(size, 1), 100);
+        int pageIndex = Math.max(page, 0);
+        Instant cursorAt = null;
+        String cursorId = null;
+        if (cursor != null && !cursor.isBlank()) {
+            int separator = cursor.lastIndexOf('|');
+            if (separator <= 0 || separator == cursor.length() - 1) {
+                throw new NabehException("INVALID_CURSOR", "The pagination cursor is invalid");
+            }
+            try {
+                cursorAt = Instant.parse(cursor.substring(0, separator));
+                cursorId = cursor.substring(separator + 1);
+            } catch (RuntimeException e) {
+                throw new NabehException("INVALID_CURSOR", "The pagination cursor is invalid");
+            }
+        }
+        String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase(Locale.ROOT);
+        List<ScheduleRows.StoredSchedule> matched = new ArrayList<>();
+        for (ScheduleRows.StoredSchedule row : schedules.list(caller.tenantId(), savedQueryId)) {
+            if (needle == null || matches(row, needle)) {
+                matched.add(row);
+            }
+        }
+        int total = matched.size();
+        List<ScheduleRows.StoredSchedule> window;
+        String next = null;
+        if (cursorAt != null && cursorId != null) {
+            window = new ArrayList<>();
+            for (ScheduleRows.StoredSchedule row : matched) {
+                int created = row.createdAt().compareTo(cursorAt);
+                if (created > 0 || (created == 0 && row.scheduleId().compareTo(cursorId) >= 0)) {
+                    continue;
+                }
+                window.add(row);
+                if (window.size() > effective) {
+                    break;
+                }
+            }
+            if (window.size() > effective) {
+                ScheduleRows.StoredSchedule last = window.get(effective - 1);
+                next = last.createdAt() + "|" + last.scheduleId();
+                window = window.subList(0, effective);
+            }
+        } else {
+            int from = Math.min(pageIndex * effective, total);
+            int to = Math.min(from + effective, total);
+            window = matched.subList(from, to);
+            if (to < total && !window.isEmpty()) {
+                ScheduleRows.StoredSchedule last = window.get(window.size() - 1);
+                next = last.createdAt() + "|" + last.scheduleId();
+            }
+        }
+        int totalPages = total == 0 ? 0 : (total + effective - 1) / effective;
+        return new Page(List.copyOf(window), next, pageIndex, effective, total, totalPages);
+    }
+
+    public RunPage history(String scheduleId, int page, int size, HttpServletRequest servletRequest) {
+        CallerScope caller = requireAuthenticated(servletRequest);
+        requireOwned(caller, scheduleId);
+        int effective = size <= 0 ? 20 : Math.min(size, 100);
+        int pageIndex = Math.max(page, 0);
+        int total = schedules.countRuns(scheduleId);
+        List<RunView> views = new ArrayList<>();
+        if (pageIndex * effective < total) {
+            for (ScheduleRows.ScheduleRunRow run : schedules.listRuns(scheduleId, pageIndex * effective, effective)) {
+                String reportId = visibleReport(caller, run.reportId());
+                String reportStatus = null;
+                if (reportId != null) {
+                    reportStatus = reports.findById(reportId).map(r -> r.status().name()).orElse(null);
+                }
+                views.add(new RunView(run.runId(), run.scheduleId(), run.scheduledFor(), run.firedAt(), run.outcome(),
+                        reportId, reportStatus, run.errorCode(), run.errorMessage()));
+            }
+        }
+        int totalPages = total == 0 ? 0 : (total + effective - 1) / effective;
+        return new RunPage(List.copyOf(views), pageIndex, effective, total, totalPages);
+    }
+
+    public ReportRecord runNow(String scheduleId, HttpServletRequest servletRequest) {
+        CallerScope caller = requireAuthenticated(servletRequest);
+        ScheduleRows.StoredSchedule schedule = requireOwned(caller, scheduleId);
+        String key = idempotencyKey(servletRequest);
+        SavedQuery query = reloadFavorite(schedule.savedQueryId());
+        Instant now = Instant.now();
+        try {
+            ReportRecord admitted = admit(query, schedule, key, callerFrom(query), false);
+            recordManual(schedule, query, now, "ADMITTED", admitted.reportId(), null, null);
+            return admitted;
+        } catch (GuardRejectedException e) {
+            recordManual(schedule, query, now, "REJECTED", null, "QUERY_REJECTED",
+                    SavedQueryService.sanitiseViolations(e.getViolations()));
+            throw e;
+        } catch (NabehException e) {
+            String outcome = switch (e.getErrorCode()) {
+                case "TOO_MANY_ACTIVE_REPORTS" -> "SKIPPED_CAP";
+                case "QUEUE_FULL", "QUEUE_UNAVAILABLE" -> "SKIPPED_QUEUE";
+                default -> "REJECTED";
+            };
+            recordManual(schedule, query, now, outcome, null, e.getErrorCode(), null);
+            throw e;
+        }
+    }
+
+    public @Nullable String savedQueryName(String savedQueryId) {
+        return schedules.savedQueryName(savedQueryId);
+    }
+
+    public int countFor(String savedQueryId) {
+        return schedules.countBySavedQuery(savedQueryId);
+    }
+
+    public @Nullable String visibleLastReport(CallerScope caller, ScheduleRows.StoredSchedule schedule) {
+        if (!caller.actorId().equals(schedule.actorId())) {
+            return null;
+        }
+        return visibleReport(caller, schedule.lastReportId());
+    }
+
+    public String summary(ScheduleRows.StoredSchedule schedule) {
+        if (schedule.kind() == ScheduleKind.ONCE && schedule.runAt() != null) {
+            return ScheduleCompiler.onceSummary(schedule.runAt(), schedule.timezone());
+        }
+        return ScheduleCompiler.summarize(schedule.cron());
+    }
+
+    public void tick(Instant now) {
+        Report report = properties.getReport();
+        if (!report.isEnabled() || !report.getSchedule().isEnabled()) {
+            return;
+        }
+        Timer.Sample sample = meterRegistry == null ? null : Timer.start(meterRegistry);
+        Observation tickObservation = Observation.createNotStarted(NabehObservationKeys.SCHEDULE, observationRegistry)
+                .lowCardinalityKeyValue("outcome", "success").start();
+        try (Observation.Scope ignored = tickObservation.openScope()) {
+            try {
+                ScheduleRows.ScheduleClaim claim = schedules.claimDue(now, report.getSchedule().getMaxDuePerTick());
+                count("claimed", claim.claimed().size());
+                count("lost_claim", claim.lostClaims());
+                count("INVALID_CRON", claim.invalidCronPauses());
+                if (claim.invalidCronPauses() > 0) {
+                    paused(claim.invalidCronPauses());
+                }
+                for (ScheduleRows.DueSchedule due : claim.claimed()) {
+                    try {
+                        fire(due, now);
+                    } catch (RuntimeException e) {
+                        log.warn("Schedule fire failed for {} ({}): {}", due.scheduleId(), e.getClass().getSimpleName(),
+                                e.getMessage());
+                    }
+                }
+            } catch (RuntimeException ex) {
+                tickObservation.lowCardinalityKeyValue("outcome", "error");
+                tickObservation.lowCardinalityKeyValue("error", ex.getClass().getSimpleName());
+                tickObservation.error(ex);
+                throw ex;
+            } finally {
+                if (sample != null && meterRegistry != null) {
+                    sample.stop(meterRegistry.timer("nabeh.schedule.tick"));
+                }
+            }
+        } finally {
+            tickObservation.stop();
+        }
+    }
+
+    public void fire(ScheduleRows.DueSchedule due, Instant now) {
+        Optional<SavedQueryRecord> reloaded = favorites.findInTenant(due.tenantId().isEmpty() ? null : due.tenantId(),
+                due.savedQueryId());
+        if (reloaded.isEmpty()) {
+            schedules.delete(due.scheduleId());
+            return;
+        }
+        SavedQuery favorite = reloaded.get().query();
+        Optional<ScheduleRows.StoredSchedule> live = schedules.findById(due.scheduleId());
+        if (live.isEmpty()) {
+            return;
+        }
+        String tenant = favorite.tenantId() == null ? "" : favorite.tenantId();
+        CallerScope caller = callerFrom(favorite);
+        String key = ScheduleCompiler.slotKey(due.scheduleId(), due.claimedSlot());
+
+        if (reports.countActiveScheduled(tenant, favorite.actorId(), due.scheduleId()) > 0) {
+            insert(due, favorite, now, "SKIPPED_OVERLAP", null, null, null);
+            if (due.kind() == ScheduleKind.ONCE) {
+                schedules.restoreOnce(due.scheduleId(), due.claimedSlot());
+            }
+            return;
+        }
+
+        String sql = Objects.requireNonNull(favorite.sql(), "stored SQL must not be null");
+        try {
+            planner.validate(sql, QueryMode.REPORT, QueryCancellation.noop());
+        } catch (GuardRejectedException e) {
+            insert(due, favorite, now, "REJECTED", null, "QUERY_REJECTED",
+                    SavedQueryService.sanitiseViolations(e.getViolations()));
+            bumpFailure(due, "QUERY_REJECTED");
+            return;
+        }
+
+        try {
+            ReportRecord admitted = reportService.admitSavedQuery(
+                    new ReportGenerationService.SavedQuerySnapshot(favorite.savedQueryId(), favorite.name(), sql),
+                    due.format(), due.timezone(), key, caller, ReportOrigin.SCHEDULE);
+            insert(due, favorite, now, "ADMITTED", admitted.reportId(), null, null);
+        } catch (NabehException e) {
+            switch (e.getErrorCode()) {
+                case "TOO_MANY_ACTIVE_REPORTS" -> {
+                    insert(due, favorite, now, "SKIPPED_CAP", null, e.getErrorCode(), null);
+                    if (due.kind() == ScheduleKind.ONCE) {
+                        schedules.restoreOnce(due.scheduleId(), due.claimedSlot());
+                    }
+                }
+                case "QUEUE_FULL", "QUEUE_UNAVAILABLE" -> {
+                    insert(due, favorite, now, "SKIPPED_QUEUE", null, e.getErrorCode(), null);
+                    if (due.kind() == ScheduleKind.ONCE) {
+                        schedules.restoreOnce(due.scheduleId(), due.claimedSlot());
+                    }
+                }
+                case "UNSUPPORTED_FORMAT" -> {
+                    insert(due, favorite, now, "REJECTED", null, "UNSUPPORTED_FORMAT",
+                            "Report format not available: " + due.format().id());
+                    bumpFailure(due, "UNSUPPORTED_FORMAT");
+                }
+                default -> insert(due, favorite, now, "REJECTED", null, e.getErrorCode(), null);
+            }
+        }
+    }
+
+    @Override
+    public void onTerminal(String savedQueryId, String reportId, @Nullable ReportOrigin origin, ReportStatus status,
+            @Nullable String errorCode) {
+        if (origin != ReportOrigin.SCHEDULE) {
+            return;
+        }
+        Optional<ScheduleRows.ScheduleRunRow> run = schedules.findRunByReportId(reportId);
+        if (run.isEmpty()) {
+            return;
+        }
+        Optional<ScheduleRows.StoredSchedule> row = schedules.findById(run.get().scheduleId());
+        if (row.isEmpty()) {
+            return;
+        }
+        ScheduleRows.StoredSchedule schedule = row.get();
+        if (status == ReportStatus.READY && schedule.kind() == ScheduleKind.RECURRING) {
+            schedules.clearFailures(schedule.scheduleId());
+            return;
+        }
+        if (status == ReportStatus.FAILED
+                && ("QUERY_REJECTED".equals(errorCode) || "SQL_SCHEMA_MISMATCH".equals(errorCode))
+                && schedule.kind() == ScheduleKind.RECURRING && schedule.enabled()) {
+            applyFailure(schedule, errorCode);
+        }
+    }
+
+    private ReportRecord admit(SavedQuery query, ScheduleRows.StoredSchedule schedule, @Nullable String key,
+            CallerScope caller, boolean scheduled) {
+        String sql = Objects.requireNonNull(query.sql(), "stored SQL must not be null");
+        planner.validate(sql, QueryMode.REPORT, QueryCancellation.noop());
+        return reportService.admitSavedQuery(
+                new ReportGenerationService.SavedQuerySnapshot(query.savedQueryId(), query.name(), sql),
+                schedule.format(), schedule.timezone(), key, caller,
+                scheduled ? ReportOrigin.SCHEDULE : ReportOrigin.SAVED);
+    }
+
+    private void bumpFailure(ScheduleRows.DueSchedule due, String errorCode) {
+        schedules.findById(due.scheduleId()).ifPresent(row -> applyFailure(row, errorCode));
+    }
+
+    private void applyFailure(ScheduleRows.StoredSchedule schedule, String errorCode) {
+        boolean once = schedule.kind() == ScheduleKind.ONCE;
+        int next = schedule.consecutiveFailures() + 1;
+        boolean pause = once || next >= properties.getReport().getSchedule().getFailurePauseThreshold();
+        boolean alreadyPaused = schedule.paused();
+        schedules.recordFailure(schedule.scheduleId(), next, pause);
+        if (pause && !alreadyPaused) {
+            paused(1);
+        }
+        log.info("Scheduled slot scheduleId={} outcome=REJECTED errorCode={}", schedule.scheduleId(), errorCode);
+    }
+
+    private void recordManual(ScheduleRows.StoredSchedule schedule, SavedQuery query, Instant now, String outcome,
+            @Nullable String reportId, @Nullable String errorCode, @Nullable String errorMessage) {
+        String tenant = query.tenantId() == null ? "" : query.tenantId();
+        schedules.insertRun(new ScheduleRows.ScheduleRunRow("sr-" + UUID.randomUUID(), schedule.scheduleId(),
+                query.savedQueryId(), tenant, query.actorId(), now, now, outcome, reportId, errorCode, errorMessage));
+        schedules.trimRuns(schedule.scheduleId(), properties.getReport().getSchedule().getHistorySize());
+        schedules.noteRun(schedule.scheduleId(), now, outcome, reportId);
+        count(outcome, 1);
+    }
+
+    private void insert(ScheduleRows.DueSchedule due, SavedQuery favorite, Instant firedAt, String outcome,
+            @Nullable String reportId, @Nullable String errorCode, @Nullable String errorMessage) {
+        String tenant = favorite.tenantId() == null ? "" : favorite.tenantId();
+        schedules.insertRun(new ScheduleRows.ScheduleRunRow("sr-" + UUID.randomUUID(), due.scheduleId(),
+                favorite.savedQueryId(), tenant, favorite.actorId(), due.claimedSlot(), firedAt, outcome, reportId,
+                errorCode, errorMessage));
+        schedules.trimRuns(due.scheduleId(), properties.getReport().getSchedule().getHistorySize());
+        schedules.noteRun(due.scheduleId(), firedAt, outcome, reportId);
+        count(outcome, 1);
+    }
+
+    private Preview previewClock(Write write, Instant now) {
+        Clock clock = compile(write, now);
+        return new Preview(clock.kind().name(), clock.cron(), clock.runAt(), clock.timezone(), clock.summary(),
+                clock.nextFireAt());
+    }
+
+    private Clock compile(Write write, Instant now) {
+        ScheduleKind kind = kindOf(write.kind());
+        if (kind == ScheduleKind.ONCE) {
+            if (notBlank(write.cron()) || notBlank(write.preset()) || notBlank(write.time())
+                    || write.dayOfMonth() != null || (write.daysOfWeek() != null && !write.daysOfWeek().isEmpty())) {
+                throw new NabehException("INVALID_SCHEDULE", "A one-time schedule does not take a cron");
+            }
+            ScheduleCompiler.Once once = compiler.compileOnce(write.timezone(), write.runAt(), now);
+            return new Clock(ScheduleKind.ONCE, null, once.runAt(), once.timezone(), once.summary(), once.runAt());
+        }
+        if (notBlank(write.runAt())) {
+            throw new NabehException("INVALID_SCHEDULE", "A recurring schedule does not take a single time");
+        }
+        ScheduleCompiler.Compiled compiled = compiler
+                .compile(
+                        new ScheduleCompiler.Input(write.timezone(), write.preset(), write.time(), write.daysOfWeek(),
+                                write.dayOfMonth(), write.cron()),
+                        properties.getReport().getSchedule().getMinInterval(), now);
+        return new Clock(ScheduleKind.RECURRING, compiled.cron(), null, compiled.timezone(), compiled.summary(),
+                compiled.nextFireAt());
+    }
+
+    private Clock storedClock(ScheduleRows.StoredSchedule current) {
+        if (current.kind() == ScheduleKind.ONCE) {
+            Instant runAt = Objects.requireNonNull(current.runAt());
+            return new Clock(ScheduleKind.ONCE, null, runAt, current.timezone(), summary(current), runAt);
+        }
+        ScheduleCompiler.Compiled compiled = compiler.compile(
+                new ScheduleCompiler.Input(current.timezone(), null, null, null, null, current.cron()),
+                properties.getReport().getSchedule().getMinInterval(), Instant.now());
+        return new Clock(ScheduleKind.RECURRING, compiled.cron(), null, compiled.timezone(), compiled.summary(),
+                current.enabled() && current.nextFireAt() != null ? current.nextFireAt() : compiled.nextFireAt());
+    }
+
+    private static Write merged(ScheduleRows.StoredSchedule current, Write write) {
+        ScheduleKind kind = write.kind() == null || write.kind().isBlank() ? current.kind() : kindOf(write.kind());
+        if (kind == ScheduleKind.ONCE && (write.runAt() == null || write.runAt().isBlank())
+                && current.runAt() != null) {
+            return new Write(write.name(), write.enabled(), write.format(), kind.name(),
+                    write.timezone() == null ? current.timezone() : write.timezone(), null, null, null, null, null,
+                    current.runAt().atZone(ScheduleCompiler.zone(current.timezone())).toLocalDateTime().toString());
+        }
+        if (kind == ScheduleKind.RECURRING && !hasClock(write) && current.cron() != null) {
+            return new Write(write.name(), write.enabled(), write.format(), kind.name(), current.timezone(), null, null,
+                    null, null, current.cron(), null);
+        }
+        return new Write(write.name(), write.enabled(), write.format(), kind.name(),
+                write.timezone() == null ? current.timezone() : write.timezone(), write.preset(), write.time(),
+                write.daysOfWeek(), write.dayOfMonth(), write.cron(), write.runAt());
+    }
+
+    private boolean matches(ScheduleRows.StoredSchedule row, String needle) {
+        if (row.name().toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        String queryName = schedules.savedQueryName(row.savedQueryId());
+        if (queryName != null && queryName.toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        return summary(row).toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    private static String definitionKey(Clock clock, ReportFormat format) {
+        if (clock.kind() == ScheduleKind.ONCE) {
+            return "O|" + clock.runAt().toEpochMilli() + "|" + format.id();
+        }
+        return "R|" + clock.cron() + "|" + clock.timezone() + "|" + format.id();
+    }
+
+    private ReportFormat requireFormat(String format) {
+        ReportFormat parsed;
+        try {
+            parsed = ReportFormat.fromId(format);
+        } catch (IllegalArgumentException e) {
+            throw new NabehException("UNSUPPORTED_FORMAT", e.getMessage());
+        }
+        if (!reportService.capabilities().formats.contains(parsed.id())) {
+            throw new NabehException("UNSUPPORTED_FORMAT", "Report format not available: " + parsed.id());
+        }
+        return parsed;
+    }
+
+    private static String normalizeName(String name) {
+        String trimmed = name.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_NAME) {
+            throw new NabehException("INVALID_NAME", "Name must be 1-" + MAX_NAME + " characters");
+        }
+        return trimmed;
+    }
+
+    private static ScheduleKind kindOf(@Nullable String kind) {
+        try {
+            return ScheduleKind.fromId(kind);
+        } catch (IllegalArgumentException e) {
+            throw new NabehException("INVALID_SCHEDULE", e.getMessage());
+        }
+    }
+
+    private static boolean hasClock(Write write) {
+        return notBlank(write.cron()) || notBlank(write.preset()) || notBlank(write.time()) || notBlank(write.runAt())
+                || write.dayOfMonth() != null || (write.daysOfWeek() != null && !write.daysOfWeek().isEmpty());
+    }
+
+    private @Nullable String visibleReport(CallerScope caller, @Nullable String reportId) {
+        if (reportId == null) {
+            return null;
+        }
+        Optional<ReportRecord> report = reports.findById(reportId);
+        if (report.isEmpty()) {
+            return null;
+        }
+        ReportRecord row = report.get();
+        if (!caller.actorId().equals(row.actorId()) || !tenantEquals(caller, row)
+                || row.status() == ReportStatus.DELETED || !row.expiresAt().isAfter(Instant.now())) {
+            return null;
+        }
+        return reportId;
+    }
+
+    private @Nullable String idempotencyKey(HttpServletRequest servletRequest) {
+        String key = servletRequest.getHeader("Idempotency-Key");
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        if (key.regionMatches(true, 0, "sched:", 0, 6)) {
+            throw new NabehException("RESERVED_IDEMPOTENCY_KEY", "Idempotency-Key prefix sched: is reserved");
+        }
+        return key.trim();
+    }
+
+    private SavedQuery reloadFavorite(String savedQueryId) {
+        return favorites.findById(savedQueryId).map(SavedQueryRecord::query)
+                .orElseThrow(() -> new NabehException("SAVED_QUERY_NOT_FOUND", "Saved query not found"));
+    }
+
+    private ScheduleRows.StoredSchedule requireOwned(CallerScope caller, String scheduleId) {
+        if (scheduleId == null || !scheduleId.matches("^[A-Za-z0-9_-]{1,64}$")) {
+            throw new NabehException("SCHEDULE_NOT_FOUND", "Schedule not found");
+        }
+        ScheduleRows.StoredSchedule row = schedules.findById(scheduleId)
+                .orElseThrow(() -> new NabehException("SCHEDULE_NOT_FOUND", "Schedule not found"));
+        String tenant = caller.tenantId() == null ? "" : caller.tenantId();
+        if (!tenant.equals(row.tenantId() == null ? "" : row.tenantId())) {
+            throw new NabehException("SCHEDULE_NOT_FOUND", "Schedule not found");
+        }
+        if (!caller.actorId().equals(row.actorId())) {
+            throw new NabehException("SAVED_QUERY_FORBIDDEN", "Only the creator can change this schedule");
+        }
+        return row;
+    }
+
+    private SavedQueryRecord findFavorite(CallerScope caller, String id) {
+        if (id == null || !id.matches("^[A-Za-z0-9_-]{1,64}$")) {
+            throw new NabehException("SAVED_QUERY_NOT_FOUND", "Saved query not found");
+        }
+        return favorites.findInTenant(caller.tenantId(), id)
+                .orElseThrow(() -> new NabehException("SAVED_QUERY_NOT_FOUND", "Saved query not found"));
+    }
+
+    private CallerScope requireAuthenticated(HttpServletRequest servletRequest) {
+        CallerScope caller = callerResolver.resolveCaller(servletRequest);
+        if (CallerScope.ANONYMOUS.equals(caller)) {
+            throw new NabehException("SCHEDULE_REQUIRES_AUTH", "Scheduling a query requires an authenticated caller");
+        }
+        return caller;
+    }
+
+    private static void requireCreator(SavedQueryRecord row, CallerScope caller) {
+        if (!row.query().actorId().equals(caller.actorId())) {
+            throw new NabehException("SAVED_QUERY_FORBIDDEN", "Only the creator can change this saved query");
+        }
+    }
+
+    private static CallerScope callerFrom(SavedQuery query) {
+        return new CallerScope(query.actorId(), query.tenantId());
+    }
+
+    private static boolean tenantEquals(CallerScope caller, ReportRecord report) {
+        String left = caller.tenantId() == null ? "" : caller.tenantId();
+        String right = report.tenantId() == null ? "" : report.tenantId();
+        return left.equals(right);
+    }
+
+    private static boolean notBlank(@Nullable String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private int maxPerQuery() {
+        return properties.getReport().getSchedule().getMaxPerQuery();
+    }
+
+    private void count(String outcome, int times) {
+        if (meterRegistry == null || times <= 0) {
+            return;
+        }
+        meterRegistry.counter("nabeh.schedule.slots", "outcome", outcome).increment(times);
+    }
+
+    private void paused(int times) {
+        if (meterRegistry == null || times <= 0) {
+            return;
+        }
+        meterRegistry.counter("nabeh.schedule.paused").increment(times);
+    }
+
+    private static ScheduleRows.StoredSchedule copy(ScheduleRows.StoredSchedule current, String name,
+            ReportFormat format, ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt,
+            String definitionKey, String timezone, boolean enabled, @Nullable Instant nextFireAt, int failures,
+            @Nullable String pausedReason) {
+        return new ScheduleRows.StoredSchedule(current.scheduleId(), current.savedQueryId(), current.tenantId(),
+                current.actorId(), name, format, kind, cron, runAt, definitionKey, timezone, enabled, nextFireAt,
+                failures, pausedReason, current.lastRunAt(), current.lastReportId(), current.lastOutcome(),
+                current.createdAt(), Instant.now());
+    }
+
+    private record Clock(ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt, String timezone,
+            String summary, Instant nextFireAt) {
+    }
+}

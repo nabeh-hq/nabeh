@@ -1,0 +1,309 @@
+<article class="msg-ai">
+  <div class="avatar" aria-hidden="true"><nabeh-icon name="logo"></nabeh-icon></div>
+
+  <div class="ai-body">
+    @if (message.error; as err) {
+      <div class="notice" role="alert">
+        <span class="ni"><i class="pi pi-exclamation-triangle"></i></span>
+        <div>
+          <strong>{{ err.message }}</strong>
+          <span class="code">{{ err.code }}</span>
+          <div class="notice-actions">
+            @if (errorKind === 'rows') {
+              <p-button (onClick)="exportReport(preferredFormat())"><i class="pi pi-file"></i> Run as report</p-button>
+            }
+            @if (errorKind === 'retry' && message.questionForFeedback) {
+              <p-button styleClass="primary" (onClick)="regenerate()"><i class="pi pi-refresh"></i> Retry</p-button>
+            }
+            @if (errorKind === 'empty') {
+              <p-button styleClass="ghost" (onClick)="tab.set('sql')">Show SQL</p-button>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (message.result; as res) {
+      @if (res.answer) {
+        <p class="answer" [attr.dir]="isAnswerArabic ? 'rtl' : 'ltr'">{{ res.answer }}</p>
+      } @else if (message.questionForFeedback && res.rowCount > 0) {
+        <div class="answer-action">
+          <span class="answer-skipped-hint">Answer skipped — turn on “Explain in words” for a prose summary.</span>
+          <p-button [disabled]="chatService.isStreaming()" (onClick)="generateExplanation()">Generate explanation</p-button>
+        </div>
+      }
+
+      @if (!isBoundaryNotice) {
+        <div class="query-meta">
+          <span class="verified-pill">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-3zm-2 15l-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9l-8 8z"/></svg>
+            <span>Verified · read-only</span>
+          </span>
+          @if (totalMs > 0) {
+            <span class="meta-dot">·</span>
+            <span class="meta-item"><i class="pi pi-clock"></i> <span class="num-tabular">{{ totalMs }} ms</span></span>
+          }
+          @if (res.cached) {
+            <span class="meta-dot">·</span>
+            <span class="meta-item"><i class="pi pi-bolt"></i> <span>Served from cache</span></span>
+          }
+          <span class="meta-dot">·</span>
+          <span class="meta-item"><span>{{ rowRangeLabel }}</span></span>
+        </div>
+
+        <section class="result" [class.expanded]="expanded()" aria-label="Result">
+        <div class="result-head">
+          <div class="segmented-tabs" role="tablist" aria-label="Result view">
+            <button
+              type="button"
+              role="tab"
+              class="seg-tab"
+              [class.active]="tab() === 'table'"
+              [attr.aria-selected]="tab() === 'table'"
+              (click)="tab.set('table')">
+              <i class="pi pi-table"></i>
+              <span>Table</span>
+              <span class="seg-badge">{{ isStoredPreviewTruncated ? shownRows : res.rowCount }}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="seg-tab"
+              [class.active]="tab() === 'sql'"
+              [attr.aria-selected]="tab() === 'sql'"
+              (click)="tab.set('sql')">
+              <i class="pi pi-code"></i>
+              <span>SQL</span>
+              @if (schemaService.dialect()) {
+                <span class="seg-badge">{{ schemaService.dialect() }}</span>
+              }
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="seg-tab"
+              [class.active]="tab() === 'trace'"
+              [attr.aria-selected]="tab() === 'trace'"
+              (click)="tab.set('trace')">
+              <i class="pi pi-chart-line"></i>
+              <span>Trace</span>
+              @if (totalMs > 0) {
+                <span class="seg-badge">{{ totalMs }}ms</span>
+              }
+            </button>
+          </div>
+          <span class="spacer"></span>
+          <div class="header-actions">
+            @if (tab() === 'table') {
+              <div class="search-wrap" [class.expanded]="searchOpen()">
+                <button
+                  type="button"
+                  class="action-btn icon-only ghost search-toggle-btn"
+                  [class.active]="searchOpen()"
+                  [attr.aria-label]="searchOpen() ? 'Close filter' : 'Filter table'"
+                  (click)="toggleSearch()">
+                  <i class="pi pi-search"></i>
+                </button>
+                @if (searchOpen()) {
+                  <input
+                    type="text"
+                    class="filter-input"
+                    placeholder="Filter rows..."
+                    [ngModel]="tableFilter()"
+                    (ngModelChange)="tableFilter.set($event)"
+                    (keydown.escape)="closeSearch()">
+                  @if (tableFilter()) {
+                    <button type="button" class="btn-clear" (click)="tableFilter.set('')" aria-label="Clear filter">
+                      <i class="pi pi-times"></i>
+                    </button>
+                  }
+                }
+              </div>
+            }
+            @if (canExport) {
+              <p-button styleClass="btn export-btn" (onClick)="exportMenu.toggle($event)">
+                <i class="pi pi-download"></i>
+                <span>Export</span>
+                <i class="pi pi-chevron-down sm-icon"></i>
+              </p-button>
+              <p-menu #exportMenu [model]="exportItems()" [popup]="true" appendTo="body"></p-menu>
+            }
+            <button
+              type="button"
+              class="action-btn icon-only ghost"
+              [attr.aria-label]="expanded() ? 'Collapse result' : 'Expand result'"
+              (click)="expanded.set(!expanded())">
+              <i class="pi" [class.pi-expand]="!expanded()" [class.pi-compress]="expanded()"></i>
+            </button>
+          </div>
+        </div>
+
+        <div role="tabpanel" [hidden]="tab() !== 'table'">
+          @if (res.columns && res.columns.length > 0 && res.rows) {
+            <nabeh-data-table
+              #dataTable
+              [columns]="res.columns"
+              [rows]="res.rows"
+              [rowCount]="res.rowCount"
+              [startOffset]="res.pagination?.offset ?? 0"
+              [scrollHeight]="expanded() ? '70vh' : '480px'"
+              [filterQuery]="tableFilter()">
+            </nabeh-data-table>
+          }
+        </div>
+
+        <div role="tabpanel" [hidden]="tab() !== 'sql'">
+          @if (effectiveSql) {
+            <nabeh-sql-card
+              [sql]="effectiveSql"
+              [explanation]="res.explanation"
+              [question]="effectiveQuestion"
+              [explicitRowLimit]="res.pagination?.explicitRowLimit ?? false"
+              [bare]="true"
+              (saved)="onSaved($event)">
+            </nabeh-sql-card>
+            <div class="result-foot sql-foot">
+              <span class="guard"><i class="pi pi-check"></i> Guard passed</span>
+              <span>{{ schemaService.dialect() }}</span>
+              <span class="spacer"></span>
+              <p-button styleClass="btn ghost" (onClick)="sqlCard?.copySql()"><i class="pi pi-copy"></i> Copy</p-button>
+            </div>
+          }
+        </div>
+
+        <div class="trace" role="tabpanel" [hidden]="tab() !== 'trace'">
+          <div>
+            <h3 class="eyebrow">Stage timings</h3>
+            <ol class="steps">
+              @for (stage of traceStages; track stage.key) {
+                <li class="step done" [class.skip]="stage.cached">
+                  <span class="ind"><i class="pi pi-check"></i></span>
+                  <span>{{ stage.label }}@if (stage.cached) { <span class="muted"> · cached</span> }</span>
+                  <span class="t">{{ stage.time }}</span>
+                </li>
+              } @empty {
+                <li class="muted">No stage timings on this result.</li>
+              }
+            </ol>
+            @if (totalMs > 0) {
+              <p class="muted total">Total {{ totalMs }} ms</p>
+            }
+          </div>
+          <div>
+            <h3 class="eyebrow">Warnings</h3>
+            @if (res.warnings && res.warnings.length > 0) {
+              @for (warning of res.warnings; track warning) {
+                <p>{{ warning }}</p>
+              }
+            } @else {
+              <p class="muted">None.</p>
+            }
+          </div>
+          <div class="trace-feedback">
+            <strong>Was the SQL correct?</strong>
+            <span class="spacer"></span>
+            <p-button styleClass="btn" (onClick)="sqlCard?.submitFeedback('POSITIVE')"><i class="pi pi-thumbs-up"></i> Yes</p-button>
+            <p-button styleClass="btn" (onClick)="fixOpen.set(!fixOpen())"><i class="pi pi-thumbs-down"></i> No, fix it</p-button>
+          </div>
+          @if (fixOpen()) {
+            <label class="fix">
+              <span class="sr-only">What was wrong?</span>
+              <textarea pTextarea [(ngModel)]="fixNote" rows="3" placeholder="What was wrong, or the correct SQL"></textarea>
+              <p-button styleClass="btn" (onClick)="sqlCard?.submitFeedback('NEGATIVE', fixNote)">Send feedback</p-button>
+            </label>
+          }
+        </div>
+
+        <div class="result-foot">
+          <span class="num">
+            <strong>{{ resultFootLeadCount }}</strong> {{ resultFootRangeLabel }}
+            @if (tableFilter()) {
+              <span class="filtered-badge">filtered</span>
+            }
+            @if (isStoredPreviewTruncated) {
+              <span class="preview-badge">Stored preview</span>
+            }
+          </span>
+          @if (canPaginate && res.pagination; as pag) {
+            <div class="pagination-controls">
+              @if (pag.prevCursor) {
+                <p-button styleClass="btn ghost" [loading]="!!message.loadingPage" (onClick)="loadPreviousPage()">
+                  <i class="pi pi-chevron-left"></i> Previous
+                </p-button>
+              }
+              @if (pag.hasMore && pag.nextCursor && !pag.capReached) {
+                <p-button styleClass="btn" [loading]="!!message.loadingPage" (onClick)="loadNextPage()">
+                  @if (pag.continuationAction === 'NEXT_N' || pag.continuationAction === 'SHOW_ALL') {
+                    Load next
+                  } @else {
+                    Load next {{ pag.limit }}
+                  }
+                  <i class="pi pi-chevron-right"></i>
+                </p-button>
+              }
+            </div>
+          }
+          @if (res.pagination?.capReached) {
+            <span class="cap-notice">Interactive view capped</span>
+          }
+          @if (message.cursorExpired) {
+            <div class="pagination-expired">
+              <span>Results expired</span>
+              @if (effectiveQuestion) {
+                <p-button styleClass="btn ghost" (onClick)="rerunRootQuery()">
+                  <i class="pi pi-refresh"></i> Re-run query
+                </p-button>
+              }
+            </div>
+          }
+          @if (message.pageError; as pageErr) {
+            <div class="pagination-error" role="alert">
+              <span>{{ pageErr }}</span>
+            </div>
+          }
+          <span class="spacer"></span>
+          @if (canExport) {
+            <p-button [styleClass]="res.pagination?.capReached || res.pagination?.reportRecommended ? 'btn primary' : 'btn'" (onClick)="exportReport(preferredFormat())"><i class="pi pi-file"></i> Run full report</p-button>
+          }
+        </div>
+      </section>
+      } @else if ((res.pagination?.capReached || res.pagination?.reportRecommended) && canExport && !followUpChips.length) {
+        <div class="boundary-actions">
+          <p-button styleClass="btn primary" (onClick)="exportReport(preferredFormat())"><i class="pi pi-file"></i> Run full report</p-button>
+        </div>
+      }
+
+      @if (followUpChips.length) {
+        <div class="followup-chips" [attr.dir]="followUpArabic ? 'rtl' : 'ltr'">
+          @for (chip of followUpChips; track chip) {
+            <button type="button" class="followup-chip" (click)="sendFollowUpChip(chip)">{{ chip }}</button>
+          }
+        </div>
+      }
+
+      @if (!isBoundaryNotice) {
+        <div class="actions" role="group" aria-label="Message actions">
+          <p-button styleClass="ghost icon" ariaLabel="Helpful" (onClick)="sqlCard?.submitFeedback('POSITIVE')"><i class="pi pi-thumbs-up"></i></p-button>
+          <p-button styleClass="ghost icon" ariaLabel="Not helpful" (onClick)="tab.set('trace'); fixOpen.set(true)"><i class="pi pi-thumbs-down"></i></p-button>
+          <p-button styleClass="ghost" (onClick)="copyAnswer()"><i class="pi pi-copy"></i> Copy</p-button>
+          @if (savedQueryService.canSave()) {
+            <p-button styleClass="ghost" (onClick)="save()"><i class="pi pi-star"></i> Save</p-button>
+            <p-button styleClass="ghost" (onClick)="schedule()"><i class="pi pi-calendar"></i> Schedule</p-button>
+          }
+          <p-button styleClass="ghost" (onClick)="regenerate()"><i class="pi pi-refresh"></i> Regenerate</p-button>
+        </div>
+      }
+    }
+
+    @if (!message.result && !message.error && message.text) {
+      <div class="simple-text" [nabehArabic]="message.text">{{ message.text }}</div>
+    }
+  </div>
+</article>
+
+<nabeh-schedule-dialog
+  [query]="scheduleTarget"
+  [defaultName]="scheduleDefaultName"
+  [visible]="scheduleVisible()"
+  (visibleChange)="scheduleVisible.set($event)">
+</nabeh-schedule-dialog>

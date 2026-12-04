@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - include:
+      file: changes_yaml/001-freight-schema.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes_yaml/002-freight-seed.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes_yaml/003-freight-reader.yaml
+      relativeToChangelogFile: true

@@ -1,0 +1,40 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-schema-generation
+      author: nabeh
+      context: schema-jdbc
+      changes:
+        - createTable:
+            tableName: nabeh_schema_generation
+            columns:
+              - column:
+                  name: catalog_name
+                  type: VARCHAR(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: fingerprint
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: model_id
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dimensions
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_count
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false

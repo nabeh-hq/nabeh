@@ -1,0 +1,417 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-chat-history-pg
+      author: nabeh
+      context: chat-jdbc
+      dbms: postgresql, h2
+      changes:
+        - createTable:
+            tableName: nabeh_chat
+            columns:
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pinned
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title_user_set
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: context_cleared_at
+                  type: TIMESTAMP
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: nabeh_chat
+            columnNames: tenant_id, conversation_id, actor_id
+            constraintName: pk_nabeh_chat
+        - createIndex:
+            tableName: nabeh_chat
+            indexName: nabeh_chat_recent
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: pinned}
+              - column: {name: updated_at}
+
+        - createTable:
+            tableName: nabeh_chat_message
+            columns:
+              - column:
+                  name: message_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: question
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: outcome
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_text
+                  type: ${text.type}
+              - column:
+                  name: explanation
+                  type: ${text.type}
+              - column:
+                  name: answer
+                  type: ${text.type}
+              - column:
+                  name: error_code
+                  type: VARCHAR(64)
+              - column:
+                  name: error_message
+                  type: VARCHAR(2000)
+              - column:
+                  name: row_count
+                  type: BIGINT
+              - column:
+                  name: preview_truncated
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: preview_json
+                  type: ${text.type}
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_continuation
+                  type: ${boolean.type}
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pagination_json
+                  type: ${text.medium.type}
+              - column:
+                  name: cursor_id
+                  type: VARCHAR(64)
+              - column:
+                  name: pagination_version
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: nabeh_chat_message
+            baseColumnNames: tenant_id, conversation_id, actor_id
+            referencedTableName: nabeh_chat
+            referencedColumnNames: tenant_id, conversation_id, actor_id
+            constraintName: nabeh_chat_message_chat
+            onDelete: CASCADE
+        - createIndex:
+            tableName: nabeh_chat_message
+            indexName: nabeh_chat_message_thread
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: conversation_id}
+              - column: {name: created_at}
+              - column: {name: message_id}
+        - createIndex:
+            tableName: nabeh_chat_message
+            indexName: nabeh_chat_message_cursor
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: conversation_id}
+              - column: {name: cursor_id}
+
+        - createTable:
+            tableName: nabeh_chat_tombstone
+            columns:
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: nabeh_chat_tombstone
+            columnNames: tenant_id, conversation_id, actor_id
+            constraintName: pk_nabeh_chat_tombstone
+
+  - changeSet:
+      id: 008-chat-history-mysql
+      author: nabeh
+      context: chat-jdbc
+      dbms: mysql, mariadb
+      changes:
+        - createTable:
+            tableName: nabeh_chat
+            columns:
+              - column:
+                  name: scope_key
+                  type: CHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pinned
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title_user_set
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: context_cleared_at
+                  type: TIMESTAMP
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: nabeh_chat
+            indexName: nabeh_chat_recent
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: pinned}
+              - column: {name: updated_at}
+
+        - createTable:
+            tableName: nabeh_chat_message
+            columns:
+              - column:
+                  name: message_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: scope_key
+                  type: CHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: question
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: outcome
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sql_text
+                  type: ${text.type}
+              - column:
+                  name: explanation
+                  type: ${text.type}
+              - column:
+                  name: answer
+                  type: ${text.type}
+              - column:
+                  name: error_code
+                  type: VARCHAR(64)
+              - column:
+                  name: error_message
+                  type: VARCHAR(2000)
+              - column:
+                  name: row_count
+                  type: BIGINT
+              - column:
+                  name: preview_truncated
+                  type: ${boolean.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: preview_json
+                  type: ${text.type}
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_continuation
+                  type: ${boolean.type}
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pagination_json
+                  type: ${text.medium.type}
+              - column:
+                  name: cursor_id
+                  type: VARCHAR(64)
+              - column:
+                  name: pagination_version
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: nabeh_chat_message
+            baseColumnNames: scope_key
+            referencedTableName: nabeh_chat
+            referencedColumnNames: scope_key
+            constraintName: nabeh_chat_message_chat
+            onDelete: CASCADE
+        - createIndex:
+            tableName: nabeh_chat_message
+            indexName: nabeh_chat_message_thread
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: conversation_id}
+              - column: {name: created_at}
+              - column: {name: message_id}
+        - createIndex:
+            tableName: nabeh_chat_message
+            indexName: nabeh_chat_message_cursor
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: conversation_id}
+              - column: {name: cursor_id}
+
+        - createTable:
+            tableName: nabeh_chat_tombstone
+            columns:
+              - column:
+                  name: scope_key
+                  type: CHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: conversation_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false

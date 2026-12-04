@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.0.8</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>io.github.nabeh-hq</groupId>
+  <artifactId>nabeh</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <name>Nabeh</name>
+  <description>
+    Nabeh — a self-hosted, production-grade AI data insights and reporting platform
+    (standalone server and Spring Boot 4 starter) with guarded Text-to-SQL, a YAML
+    semantic layer, saved queries, async and scheduled CSV/XLSX reports, MCP tools,
+    and multilingual RTL-ready support, powered by Spring AI.
+  </description>
+  <url>https://github.com/nabeh-hq/nabeh</url>
+
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>mohamedibrahim54</id>
+      <name>Mohamed Ibrahim Elsawy</name>
+      <email>mohamed.ibrahim.elsawy@outlook.com</email>
+      <url>https://github.com/mohamedibrahim54</url>
+    </developer>
+  </developers>
+
+  <modules>
+    <module>nabeh-api</module>
+    <module>nabeh-core</module>
+    <module>nabeh-spring-boot-starter</module>
+    <module>nabeh-server</module>
+    <module>nabeh-mcp</module>
+    <module>nabeh-demo</module>
+  </modules>
+
+  <properties>
+    <java.version>25</java.version>
+    <!-- Spring AI GA line (targets Spring Boot 4.0) -->
+    <spring-ai.version>2.0.1</spring-ai.version>
+    <jsqlparser.version>5.4</jsqlparser.version>
+    <poi.version>5.2.5</poi.version>
+    <awssdk.version>2.29.14</awssdk.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- Spring AI ecosystem (ChatClient, model starters, etc.) -->
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-bom</artifactId>
+        <version>${spring-ai.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <!-- Internal modules -->
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>nabeh-api</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>nabeh-core</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>nabeh-spring-boot-starter</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>nabeh-mcp</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+
+      <!-- Third-party -->
+      <dependency>
+        <groupId>com.github.jsqlparser</groupId>
+        <artifactId>jsqlparser</artifactId>
+        <version>${jsqlparser.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.poi</groupId>
+        <artifactId>poi-ooxml</artifactId>
+        <version>${poi.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>s3</artifactId>
+        <version>${awssdk.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>url-connection-client</artifactId>
+        <version>${awssdk.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>enforce-environment</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <requireJavaVersion>
+                  <version>[25,)</version>
+                  <message>Nabeh requires Java 25 (LTS).</message>
+                </requireJavaVersion>
+                <requireMavenVersion>
+                  <version>[3.6.3,)</version>
+                </requireMavenVersion>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <release>25</release>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>1.30.2</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>1.2.3</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <targetClasses>
+            <param>io.github.nabehhq.nabeh.*</param>
+          </targetClasses>
+          <targetTests>
+            <param>io.github.nabehhq.nabeh.*Test</param>
+            <param>io.github.nabehhq.nabeh.*Tests</param>
+          </targetTests>
+          <excludedTestClasses>
+            <param>io.github.nabehhq.nabeh.acceptance.*</param>
+            <param>io.github.nabehhq.nabeh.demo.DemoApplicationTest</param>
+            <param>io.github.nabehhq.nabeh.server.NabehSharedSessionTests</param>
+            <param>io.github.nabehhq.nabeh.server.NabehJdbcSharedSessionTests</param>
+            <param>io.github.nabehhq.nabeh.server.NabehSessionStoreWiringTests*</param>
+            <param>io.github.nabehhq.nabeh.server.NabehSecurityConfigTests</param>
+            <param>io.github.nabehhq.nabeh.server.NabehCsrfCookieTests</param>
+            <param>io.github.nabehhq.nabeh.server.NabehMcpEndpointTests</param>
+            <param>io.github.nabehhq.nabeh.server.NabehServerApplicationTests</param>
+            <param>io.github.nabehhq.nabeh.server.otel.NabehOtelExportTests</param>
+          </excludedTestClasses>
+          <outputFormats>
+            <outputFormat>XML</outputFormat>
+            <outputFormat>HTML</outputFormat>
+          </outputFormats>
+          <timestampedReports>false</timestampedReports>
+          <threads>4</threads>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>net.revelc.code.formatter</groupId>
+        <artifactId>formatter-maven-plugin</artifactId>
+        <version>2.29.0</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>format</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <lineEnding>KEEP</lineEnding>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>net.revelc.code</groupId>
+        <artifactId>impsort-maven-plugin</artifactId>
+        <version>1.13.0</version>
+        <configuration>
+          <groups>java.,javax.,org.,com.</groups>
+          <removeUnused>true</removeUnused>
+          <staticAfter>true</staticAfter>
+          <lineEnding>KEEP</lineEnding>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>sort</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

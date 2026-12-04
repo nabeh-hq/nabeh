@@ -1,0 +1,62 @@
+<a class="skip" href="#main">Skip to conversation</a>
+<div
+  class="app-shell"
+  [class.panel-closed]="layout.panelCollapsed()"
+  [class.narrow]="layout.narrow()"
+  [class.mobile-open]="layout.mobileOpen()"
+  [class.view-catalog]="layout.view() === 'catalog'"
+  [class.view-saved]="layout.view() === 'saved'"
+  [class.view-scheduled]="layout.view() === 'scheduled'"
+  [class.view-reports]="layout.view() === 'reports'"
+  [class.view-setup]="layout.view() === 'setup'">
+  <nabeh-rail></nabeh-rail>
+
+  @if (layout.narrow() && layout.mobileOpen() && layout.view() === 'chat') {
+    <p-button styleClass="panel-scrim" [text]="true" ariaLabel="Close sidebar" (onClick)="layout.closePanel()" />
+  }
+
+  <aside class="context-panel" aria-label="Context">
+    <div class="panel-bar">
+      <span class="eyebrow">{{ layout.panel() }}</span>
+      <p-button styleClass="icon-btn" [text]="true" [rounded]="true" ariaLabel="Close sidebar" icon="pi pi-times" (onClick)="layout.closePanel()" />
+    </div>
+    <div class="panel-slot">
+      <nabeh-sidebar
+        (questionSelected)="onQuestionSelected($event)"
+        (verifiedQuestionSelected)="onVerifiedQuestionSelected($event)">
+      </nabeh-sidebar>
+    </div>
+  </aside>
+
+  <main class="chat-main-area" id="main">
+    <nabeh-navbar></nabeh-navbar>
+
+    @if (layout.view() === 'chat') {
+      <nabeh-chat-messages
+        (fill)="fillQuestion($event)"
+        (verifiedSelected)="onVerifiedQuestionSelected($event)">
+      </nabeh-chat-messages>
+      <nabeh-chat-input></nabeh-chat-input>
+    } @else if (layout.view() === 'catalog') {
+      <app-catalog (askAbout)="onAskAboutTable($event)"></app-catalog>
+    } @else if (layout.view() === 'saved') {
+      <nabeh-saved-queries-page></nabeh-saved-queries-page>
+    } @else if (layout.view() === 'scheduled') {
+      <nabeh-schedules-page></nabeh-schedules-page>
+    } @else if (layout.view() === 'reports') {
+      <nabeh-reports-page></nabeh-reports-page>
+    } @else {
+      <div class="setup-slot">
+        <app-setup></app-setup>
+      </div>
+    }
+  </main>
+</div>
+
+<nabeh-command-palette
+  (fillQuestion)="fillQuestion($event)"
+  (verifiedSelected)="onVerifiedQuestionSelected($event)"
+  (openCatalog)="layout.showCatalog()">
+</nabeh-command-palette>
+<p-confirm-dialog appendTo="body" [dismissableMask]="true"></p-confirm-dialog>
+<p-toast position="top-center"></p-toast>

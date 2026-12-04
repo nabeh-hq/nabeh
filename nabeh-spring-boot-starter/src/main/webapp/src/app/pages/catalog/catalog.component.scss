@@ -1,0 +1,136 @@
+.catalog { padding: 24px; display: grid; gap: 16px; max-width: 1240px; margin-inline: auto; }
+.catalog-head, .aliases { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.detail-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  width: 100%;
+}
+.catalog-head h1, .detail-title h2 { margin: 0; min-width: 0; }
+.detail-head { display: grid; gap: 6px; }
+.detail-description { margin: 0; color: var(--p-text-muted-color, #64748b); }
+:host ::ng-deep .detail-title > p-button { margin-inline-start: auto; flex: 0 0 auto; }
+:host ::ng-deep .filter { margin-inline-start: auto; min-width: min(280px, 100%); }
+:host ::ng-deep .filter input { width: 100%; }
+.split { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+.table-list, .detail {
+  border: 1px solid color-mix(in srgb, var(--p-content-border-color, #e2e8f0) 80%, transparent);
+  border-radius: 16px;
+  background: var(--p-content-background, #fff);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 12px 32px -20px rgb(15 23 42 / 28%);
+}
+.table-list { display: grid; align-content: start; gap: 2px; padding: 6px; max-height: 70vh; overflow: auto; }
+:host ::ng-deep .table-list p-button { display: block; }
+:host ::ng-deep .table-list button.p-button {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  align-items: center;
+  text-align: start;
+  border: 0;
+  background: transparent;
+  color: var(--p-text-color, #0f172a);
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  box-shadow: none;
+  cursor: pointer;
+  small { display: block; color: var(--p-text-muted-color, #64748b); font-size: 11px; }
+  &:hover { background: var(--p-content-hover-background, #f1f5f9); color: var(--p-text-color, #0f172a); }
+  &.current { background: var(--p-primary-50, #eef2ff); color: var(--p-primary-color, #4f46e5); }
+}
+.detail { padding: 16px; display: grid; gap: 14px; min-width: 0; }
+:host ::ng-deep .detail-title button.p-button {
+  border: 0;
+  border-radius: 8px;
+  background: var(--p-primary-color, #4f46e5);
+  color: #fff;
+  font: inherit;
+  padding: 6px 10px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.aliases em, :host ::ng-deep .cols em {
+  background: var(--p-content-hover-background, #f1f5f9);
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-style: normal;
+}
+.aliases em {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  font-family: "Noto Sans", "Noto Sans Arabic", var(--nabeh-font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  font-style: normal;
+  padding: 2px 8px;
+}
+.cols { overflow: auto; min-width: 0; }
+:host ::ng-deep .cols-table {
+  border: 0;
+  background: transparent;
+}
+:host ::ng-deep .cols-table .p-datatable-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+:host ::ng-deep .cols-table th,
+:host ::ng-deep .cols-table td {
+  text-align: start;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--p-content-border-color, #e2e8f0);
+  background: transparent;
+  color: inherit;
+}
+:host ::ng-deep .cols-table th {
+  color: var(--p-text-muted-color, #64748b);
+  font-size: 12px;
+  font-weight: 600;
+}
+:host ::ng-deep .cols td em { margin-inline-end: 4px; }
+.relationships .eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--p-text-muted-color, #64748b);
+}
+.relationships svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  direction: ltr;
+  font-family: var(--nabeh-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.relationships path {
+  fill: none;
+  stroke: var(--p-text-muted-color, #64748b);
+  stroke-width: 1.5;
+}
+.relationships rect {
+  fill: var(--p-surface-100, #f1f5f9);
+  stroke: var(--p-surface-400, #94a3b8);
+}
+.relationships text { fill: var(--p-text-color, #334155); }
+.relationships rect.current {
+  fill: var(--p-primary-50, #eef2ff);
+  stroke: var(--p-primary-color, #4f46e5);
+}
+.relationships text.current {
+  fill: var(--p-primary-color, #4f46e5);
+  font-weight: 600;
+}
+@media (max-width: 800px) {
+  .catalog { padding: 16px; }
+  .split { grid-template-columns: 1fr; }
+  .table-list { max-height: none; }
+}

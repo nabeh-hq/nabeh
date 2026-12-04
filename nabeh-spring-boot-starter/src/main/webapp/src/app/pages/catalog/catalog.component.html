@@ -1,0 +1,106 @@
+<div class="catalog">
+  <header class="catalog-head">
+    <h1>Catalog</h1>
+    <p-iconfield class="filter">
+      <p-inputicon class="pi pi-search" />
+      <input
+        pInputText
+        type="search"
+        placeholder="Filter tables or columns"
+        aria-label="Filter tables"
+        [ngModel]="schemaService.searchQuery()"
+        (ngModelChange)="schemaService.setSearchQuery($event)" />
+    </p-iconfield>
+  </header>
+
+  @if (schemaService.isLoading()) {
+    <p>Loading the connected schema…</p>
+  } @else if (schemaService.error()) {
+    <p>{{ schemaService.error() }}</p>
+  } @else {
+    <div class="split">
+      <nav class="table-list" aria-label="Tables">
+        @for (table of schemaService.filteredTables(); track table.name) {
+          <p-button [styleClass]="selected() && selected()!.name === table.name ? 'current' : ''" [text]="true" (onClick)="choose(table)">
+            <i class="pi pi-table"></i>
+            <span>{{ table.name }}<small>from schema</small></span>
+          </p-button>
+        } @empty {
+          <p>No tables match.</p>
+        }
+      </nav>
+
+      @if (selected(); as table) {
+        <section class="detail">
+          <div class="detail-head">
+            <div class="detail-title">
+              <h2>{{ table.name }}</h2>
+              <p-button (onClick)="ask(table)" icon="pi pi-comments" label="Ask about this table" />
+            </div>
+            <p class="detail-description">{{ table.description || 'Description, synonyms, and columns come from the connected schema.' }}</p>
+          </div>
+          @if (table.synonyms?.length) {
+            <div class="aliases">
+              <span>Also called</span>
+              @for (alias of table.synonyms; track alias) {
+                <em>{{ alias }}</em>
+              }
+            </div>
+          }
+          <div class="cols">
+            <p-table styleClass="cols-table" [value]="table.columns" dataKey="name">
+              <ng-template #header>
+                <tr><th>Column</th><th>Type</th><th>Meaning</th><th>Sample / values</th></tr>
+              </ng-template>
+              <ng-template #body let-col>
+                <tr>
+                  <td>{{ col.pk ? '🔑 ' : '' }}{{ col.name }}</td>
+                  <td>{{ col.type || 'from schema' }}</td>
+                  <td>{{ col.description || '—' }}</td>
+                  <td>
+                    @if (col.enum?.length) {
+                      @for (value of col.enum; track value) { <em>{{ value }}</em> }
+                    } @else if (col.samples?.length) {
+                      {{ col.samples.slice(0, 3).join(', ') }}
+                    } @else { — }
+                  </td>
+                </tr>
+              </ng-template>
+            </p-table>
+          </div>
+          @if (relationshipDiagram(table); as diagram) {
+            <div class="relationships">
+              <h3 class="eyebrow">Relationships</h3>
+              <svg
+                [attr.viewBox]="'0 0 ' + diagram.width + ' 90'"
+                [style.max-width.px]="diagram.width"
+                role="img"
+                [attr.aria-label]="diagram.label">
+                <g>
+                  @for (link of diagram.links; track $index) {
+                    <path [attr.d]="'M' + link.x1 + ' 46H' + link.x2" />
+                  }
+                  @for (node of diagram.nodes; track $index) {
+                    <rect
+                      [attr.x]="node.x"
+                      y="30"
+                      [attr.width]="node.width"
+                      height="32"
+                      rx="8"
+                      [class.current]="node.current" />
+                    <text
+                      [attr.x]="node.x + node.width / 2"
+                      y="46"
+                      text-anchor="middle"
+                      dominant-baseline="middle"
+                      [class.current]="node.current">{{ node.name }}</text>
+                  }
+                </g>
+              </svg>
+            </div>
+          }
+        </section>
+      }
+    </div>
+  }
+</div>

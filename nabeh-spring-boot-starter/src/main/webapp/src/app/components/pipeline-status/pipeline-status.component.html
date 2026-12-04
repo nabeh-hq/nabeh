@@ -1,0 +1,15 @@
+@if (currentStage(); as stageInfo) {
+  <div class="pipeline-status-container">
+    <div class="spinner-wrapper">
+      <p-progressSpinner 
+        ariaLabel="loading" 
+        styleClass="custom-spinner" 
+        strokeWidth="6" 
+        animationDuration=".8s">
+      </p-progressSpinner>
+    </div>
+    <span class="stage-badge font-monospace">{{ stageInfo.stage }}</span>
+    <span class="stage-detail">{{ stageInfo.detail }}</span>
+  </div>
+}
+
