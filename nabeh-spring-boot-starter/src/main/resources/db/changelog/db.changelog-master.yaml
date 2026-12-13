@@ -73,3 +73,6 @@ databaseChangeLog:
   - include:
       file: 010-sessions.yaml
       relativeToChangelogFile: true
+  - include:
+      file: 011-notifications.yaml
+      relativeToChangelogFile: true

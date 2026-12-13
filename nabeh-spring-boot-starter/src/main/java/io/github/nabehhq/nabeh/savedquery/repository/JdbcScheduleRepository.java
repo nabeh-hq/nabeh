@@ -14,6 +14,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,6 +22,8 @@ import org.springframework.scheduling.support.CronExpression;
 
 import io.github.nabehhq.nabeh.api.ReportFormat;
 import io.github.nabehhq.nabeh.api.ScheduleKind;
+import io.github.nabehhq.nabeh.notification.repository.JdbcNotificationDeliveryRepository;
+import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRepository;
 import io.github.nabehhq.nabeh.savedquery.schedule.ScheduleCompiler;
 
 /** JDBC schedules. Old {@code nabeh_schedule_runs} rows are dropped, not imported. */
@@ -30,9 +33,18 @@ public class JdbcScheduleRepository implements ScheduleRepository {
     static final String RUNS = "nabeh_schedule_runs";
 
     private final JdbcTemplate jdbc;
+    private final @Nullable ObjectProvider<NotificationDeliveryRepository> deliveries;
+    private final NotificationDeliveryRepository fallbackDeliveries;
 
     public JdbcScheduleRepository(DataSource dataSource) {
+        this(dataSource, null);
+    }
+
+    public JdbcScheduleRepository(DataSource dataSource,
+            @Nullable ObjectProvider<NotificationDeliveryRepository> deliveries) {
         this.jdbc = new JdbcTemplate(dataSource);
+        this.deliveries = deliveries;
+        this.fallbackDeliveries = new JdbcNotificationDeliveryRepository(dataSource);
     }
 
     @Override
@@ -40,13 +52,15 @@ public class JdbcScheduleRepository implements ScheduleRepository {
         jdbc.update("""
                 INSERT INTO nabeh_schedules (schedule_id, saved_query_id, tenant_id, actor_id, name, format,
                     kind, cron, run_at, definition_key, timezone, enabled, next_fire_at, consecutive_failures,
-                    paused_reason, last_run_at, last_report_id, last_outcome, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", schedule.scheduleId(),
+                    paused_reason, last_run_at, last_report_id, last_outcome, created_at, updated_at,
+                    notify_email_enabled, notify_events, notify_email_address)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", schedule.scheduleId(),
                 schedule.savedQueryId(), tenant(schedule.tenantId()), schedule.actorId(), schedule.name(),
                 schedule.format().id(), schedule.kind().name(), schedule.cron(), ts(schedule.runAt()),
                 schedule.definitionKey(), schedule.timezone(), schedule.enabled(), ts(schedule.nextFireAt()),
                 schedule.consecutiveFailures(), schedule.pausedReason(), ts(schedule.lastRunAt()),
-                schedule.lastReportId(), schedule.lastOutcome(), ts(schedule.createdAt()), ts(schedule.updatedAt()));
+                schedule.lastReportId(), schedule.lastOutcome(), ts(schedule.createdAt()), ts(schedule.updatedAt()),
+                schedule.notifyEmailEnabled(), schedule.notifyEvents(), schedule.notifyEmailAddress());
     }
 
     @Override
@@ -101,23 +115,34 @@ public class JdbcScheduleRepository implements ScheduleRepository {
         jdbc.update("""
                 UPDATE nabeh_schedules SET name = ?, format = ?, kind = ?, cron = ?, run_at = ?,
                     definition_key = ?, timezone = ?, enabled = ?, next_fire_at = ?,
-                    consecutive_failures = ?, paused_reason = ?, updated_at = ?
+                    consecutive_failures = ?, paused_reason = ?, updated_at = ?,
+                    notify_email_enabled = ?, notify_events = ?, notify_email_address = ?
                  WHERE schedule_id = ?""", schedule.name(), schedule.format().id(), schedule.kind().name(),
                 schedule.cron(), ts(schedule.runAt()), schedule.definitionKey(), schedule.timezone(),
                 schedule.enabled(), ts(schedule.nextFireAt()), schedule.consecutiveFailures(), schedule.pausedReason(),
-                ts(schedule.updatedAt()), schedule.scheduleId());
+                ts(schedule.updatedAt()), schedule.notifyEmailEnabled(), schedule.notifyEvents(),
+                schedule.notifyEmailAddress(), schedule.scheduleId());
     }
 
     @Override
     public void delete(String scheduleId) {
+        deliveryRepository().cancelPendingBySchedule(scheduleId);
         jdbc.update("DELETE FROM nabeh_schedule_runs WHERE schedule_id = ?", scheduleId);
         jdbc.update("DELETE FROM nabeh_schedules WHERE schedule_id = ?", scheduleId);
     }
 
     @Override
     public void deleteBySavedQuery(String savedQueryId) {
+        List<String> scheduleIds = jdbc.query("SELECT schedule_id FROM nabeh_schedules WHERE saved_query_id = ?",
+                (rs, n) -> rs.getString(1), savedQueryId);
+        deliveryRepository().cancelPendingBySchedules(scheduleIds);
         jdbc.update("DELETE FROM nabeh_schedule_runs WHERE saved_query_id = ?", savedQueryId);
         jdbc.update("DELETE FROM nabeh_schedules WHERE saved_query_id = ?", savedQueryId);
+    }
+
+    private NotificationDeliveryRepository deliveryRepository() {
+        NotificationDeliveryRepository provided = deliveries == null ? null : deliveries.getIfAvailable();
+        return provided != null ? provided : fallbackDeliveries;
     }
 
     @Override
@@ -130,7 +155,7 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                  LIMIT ?""", (rs, n) -> map(rs), ts(now), effective);
         List<ScheduleRows.DueSchedule> claimed = new ArrayList<>();
         int lost = 0;
-        int paused = 0;
+        List<ScheduleRows.PausedSchedule> pausedSchedules = new ArrayList<>();
         for (ScheduleRows.StoredSchedule row : due) {
             Instant expected = row.nextFireAt();
             if (expected == null) {
@@ -159,10 +184,13 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                          WHERE schedule_id = ? AND enabled = TRUE AND next_fire_at = ?""", row.scheduleId(),
                         ts(expected));
                 if (updated == 1) {
-                    paused++;
-                    insertRun(new ScheduleRows.ScheduleRunRow("sr-" + UUID.randomUUID(), row.scheduleId(),
-                            row.savedQueryId(), row.tenantId(), row.actorId(), expected, now, "INVALID_CRON", null,
-                            "INVALID_CRON", "The stored cron expression is no longer valid"));
+                    String runId = "sr-" + UUID.randomUUID();
+                    insertRun(new ScheduleRows.ScheduleRunRow(runId, row.scheduleId(), row.savedQueryId(),
+                            row.tenantId(), row.actorId(), expected, now, "INVALID_CRON", null, "INVALID_CRON",
+                            "The stored cron expression is no longer valid"));
+                    pausedSchedules.add(new ScheduleRows.PausedSchedule(row.scheduleId(), runId, row.savedQueryId(),
+                            row.tenantId(), row.actorId(), row.name(), row.timezone(), "INVALID_CRON",
+                            row.notifyEmailEnabled(), row.notifyEvents(), row.notifyEmailAddress()));
                 } else {
                     lost++;
                 }
@@ -178,7 +206,7 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                 lost++;
             }
         }
-        return new ScheduleRows.ScheduleClaim(List.copyOf(claimed), lost, paused);
+        return new ScheduleRows.ScheduleClaim(List.copyOf(claimed), lost, List.copyOf(pausedSchedules));
     }
 
     @Override
@@ -291,7 +319,9 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                 nullable(rs, "cron"), instant(rs, "run_at"), rs.getString("definition_key"), rs.getString("timezone"),
                 rs.getBoolean("enabled"), instant(rs, "next_fire_at"), rs.getInt("consecutive_failures"),
                 nullable(rs, "paused_reason"), instant(rs, "last_run_at"), nullable(rs, "last_report_id"),
-                nullable(rs, "last_outcome"), instantRequired(rs, "created_at"), instantRequired(rs, "updated_at"));
+                nullable(rs, "last_outcome"), instantRequired(rs, "created_at"), instantRequired(rs, "updated_at"),
+                rs.getBoolean("notify_email_enabled"), rs.getString("notify_events"),
+                nullable(rs, "notify_email_address"));
     }
 
     private static ScheduleRows.ScheduleRunRow mapRun(ResultSet rs) throws SQLException {

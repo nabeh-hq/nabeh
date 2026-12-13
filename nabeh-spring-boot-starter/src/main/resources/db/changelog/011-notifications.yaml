@@ -1,0 +1,241 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-notifications
+      author: nabeh
+      context: report-jdbc
+      changes:
+        - addColumn:
+            tableName: nabeh_schedules
+            columns:
+              - column:
+                  name: notify_email_enabled
+                  type: ${boolean.type}
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notify_events
+                  type: VARCHAR(128)
+                  defaultValue: "READY,FAILED,PAUSED"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notify_email_address
+                  type: VARCHAR(320)
+
+        - createTable:
+            tableName: nabeh_notifications
+            columns:
+              - column:
+                  name: notification_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: event_key
+                  type: VARCHAR(160)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: schedule_id
+                  type: VARCHAR(64)
+              - column:
+                  name: saved_query_id
+                  type: VARCHAR(64)
+              - column:
+                  name: report_id
+                  type: VARCHAR(64)
+              - column:
+                  name: title
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: message
+                  type: VARCHAR(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: read_at
+                  type: TIMESTAMP
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: nabeh_notifications
+            indexName: uq_nabeh_notifications_event
+            unique: true
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: event_key}
+        - createIndex:
+            tableName: nabeh_notifications
+            indexName: idx_nabeh_notifications_inbox
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: created_at}
+              - column: {name: notification_id}
+        - createIndex:
+            tableName: nabeh_notifications
+            indexName: idx_nabeh_notifications_unread
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: read_at}
+        - createIndex:
+            tableName: nabeh_notifications
+            indexName: idx_nabeh_notifications_expiry
+            columns:
+              - column: {name: expires_at}
+
+        - createTable:
+            tableName: nabeh_notification_deliveries
+            columns:
+              - column:
+                  name: delivery_id
+                  type: VARCHAR(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: event_key
+                  type: VARCHAR(160)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: channel_id
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: VARCHAR(64)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: recipient
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: schedule_id
+                  type: VARCHAR(64)
+              - column:
+                  name: report_id
+                  type: VARCHAR(64)
+              - column:
+                  name: payload_json
+                  type: ${text.medium.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attempts
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: max_attempts
+                  type: INTEGER
+                  defaultValueNumeric: 5
+                  constraints:
+                    nullable: false
+              - column:
+                  name: next_attempt_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: locked_until
+                  type: TIMESTAMP
+              - column:
+                  name: sent_at
+                  type: TIMESTAMP
+              - column:
+                  name: last_error_code
+                  type: VARCHAR(64)
+              - column:
+                  name: last_error_message
+                  type: VARCHAR(1000)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: nabeh_notification_deliveries
+            indexName: uq_nabeh_notif_deliv_idemp
+            unique: true
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: actor_id}
+              - column: {name: event_key}
+              - column: {name: channel_id}
+        - createIndex:
+            tableName: nabeh_notification_deliveries
+            indexName: idx_nabeh_notif_deliv_due
+            columns:
+              - column: {name: status}
+              - column: {name: next_attempt_at}
+              - column: {name: locked_until}
+        - createIndex:
+            tableName: nabeh_notification_deliveries
+            indexName: idx_nabeh_notif_deliv_schedule_cap
+            columns:
+              - column: {name: tenant_id}
+              - column: {name: schedule_id}
+              - column: {name: event_type}
+              - column: {name: created_at}
+        - createIndex:
+            tableName: nabeh_notification_deliveries
+            indexName: idx_nabeh_notif_deliv_cleanup
+            columns:
+              - column: {name: status}
+              - column: {name: updated_at}

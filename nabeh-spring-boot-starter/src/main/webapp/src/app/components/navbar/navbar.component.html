@@ -38,6 +38,10 @@
     <kbd>⌘K</kbd>
   </p-button>
 
+  @if (notificationService.inAppEnabled()) {
+    <nabeh-notification-popover />
+  }
+
   <p-button styleClass="icon-btn account-btn" [text]="true" [rounded]="true" icon="pi pi-user" (onClick)="account.toggle($event)" ariaLabel="Account and preferences" />
   <p-menu #account [popup]="true" [model]="accountItems()" appendTo="body" />
 </header>

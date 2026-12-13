@@ -220,6 +220,7 @@ GET /nabeh/api/reports/{reportId}/download
 - `200` with `Content-Type: text/csv; charset=utf-8` or the XLSX media type and
   `Content-Disposition: attachment; filename="report-{id}.csv|xlsx"`.
 - `302` to a presigned S3 URL when S3 presigning is enabled.
+- **JSON download target negotiation (`Accept: application/json`)**: used by the Angular shell dialog and `?download=` deep links (see [`notifications.md`](notifications.md)) to start downloads without navigating away from the active page — returns `200 { "type": "STREAM" | "PRE_SIGNED", "url": "..." }`.
 - `409 REPORT_NOT_READY` for `QUEUED`/`GENERATING`; `404 REPORT_NOT_FOUND` for failed,
   cancelled, deleted, or another owner's report.
 
@@ -267,8 +268,9 @@ panel supports download, cancel, delete, and cursor-based “load older reports�
 
 A report produced from a saved-query favorite carries `savedQueryId` in its status and
 shows *from «name»* under the question; the link opens the **Saved** panel in the context
-sidebar pinned to that favorite. Saved queries reuse this queue, report, and storage path
-unchanged — see [`saved-queries.md`](saved-queries.md).
+sidebar pinned to that favorite. Saved queries and scheduled report notifications
+reuse this queue, report, and storage path unchanged — see [`saved-queries.md`](saved-queries.md)
+and [`notifications.md`](notifications.md).
 
 The in-memory preview still offers **Download CSV** (`CsvExportService`). It uses the
 same string-cell sanitizer as the server renderer, but it is not a report and is not

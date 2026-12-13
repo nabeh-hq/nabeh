@@ -126,6 +126,36 @@ class NabehReportControllerTest {
     }
 
     @Test
+    void downloadNegotiatesJsonForPresignedAndStreamWhileDefaultRemainsRedirectOrStream() throws Exception {
+        when(service.download(eq("rep-1"), any())).thenReturn(new DownloadResult(DownloadResult.Type.PRE_SIGNED,
+                "https://bucket.s3.example/reports/rep-1.csv?X-Amz-Signature=x", null));
+
+        mockMvc.perform(get("/nabeh/api/reports/rep-1/download").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("PRE_SIGNED"))
+                .andExpect(jsonPath("$.url").value("https://bucket.s3.example/reports/rep-1.csv?X-Amz-Signature=x"));
+
+        DownloadResult.InputStreamResult stream = new DownloadResult.InputStreamResult();
+        java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        stream.inputStream = new ByteArrayInputStream("a,b\n".getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public void close() throws java.io.IOException {
+                closed.set(true);
+                super.close();
+            }
+        };
+        stream.contentType = "text/csv; charset=utf-8";
+        stream.contentLength = 4;
+        stream.filename = "report-rep-2.csv";
+        when(service.download(eq("rep-2"), any()))
+                .thenReturn(new DownloadResult(DownloadResult.Type.STREAM, null, stream));
+
+        mockMvc.perform(get("/nabeh/api/reports/rep-2/download").accept(MediaType.APPLICATION_JSON, MediaType.ALL))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("STREAM"))
+                .andExpect(jsonPath("$.url").value("/nabeh/api/reports/rep-2/download"));
+        org.assertj.core.api.Assertions.assertThat(closed.get()).isTrue();
+    }
+
+    @Test
     void listReturnsItemsCursorAndSummary() throws Exception {
         ReportMetadataRepository.Summary summary = new ReportMetadataRepository.Summary(4, 1, 2, 2048L, 1, 1);
         ReportGenerationService.ReportListQuery expected = new ReportGenerationService.ReportListQuery(0, 2, null, null,

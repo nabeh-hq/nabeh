@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 
 import io.github.nabehhq.nabeh.api.CallerScope;
 import io.github.nabehhq.nabeh.api.GuardRejectedException;
@@ -22,6 +23,8 @@ import io.github.nabehhq.nabeh.api.ReportStatus;
 import io.github.nabehhq.nabeh.api.SavedQuery;
 import io.github.nabehhq.nabeh.api.ScheduleKind;
 import io.github.nabehhq.nabeh.core.QueryMode;
+import io.github.nabehhq.nabeh.notification.NotificationService;
+import io.github.nabehhq.nabeh.notification.ScheduleNotificationEvent;
 import io.github.nabehhq.nabeh.observe.NabehObservationKeys;
 import io.github.nabehhq.nabeh.observe.NabehObservations;
 import io.github.nabehhq.nabeh.pipeline.SqlPlanner;
@@ -61,19 +64,29 @@ public class ScheduleService implements ScheduleRunListener {
     private final NabehCallerResolver callerResolver;
     private final @Nullable MeterRegistry meterRegistry;
     private final ObservationRegistry observationRegistry;
+    private final @Nullable ObjectProvider<NotificationService> notifications;
 
     public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
             ReportMetadataRepository reports, ReportGenerationService reportService, SqlPlanner planner,
             ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
             @Nullable MeterRegistry meterRegistry) {
         this(schedules, favorites, reports, reportService, planner, compiler, properties, callerResolver, meterRegistry,
-                ObservationRegistry.NOOP);
+                ObservationRegistry.NOOP, null);
     }
 
     public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
             ReportMetadataRepository reports, ReportGenerationService reportService, SqlPlanner planner,
             ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
             @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry) {
+        this(schedules, favorites, reports, reportService, planner, compiler, properties, callerResolver, meterRegistry,
+                observationRegistry, null);
+    }
+
+    public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
+            ReportMetadataRepository reports, ReportGenerationService reportService, SqlPlanner planner,
+            ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
+            @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry,
+            @Nullable ObjectProvider<NotificationService> notifications) {
         this.schedules = Objects.requireNonNull(schedules);
         this.favorites = Objects.requireNonNull(favorites);
         this.reports = Objects.requireNonNull(reports);
@@ -84,6 +97,7 @@ public class ScheduleService implements ScheduleRunListener {
         this.callerResolver = Objects.requireNonNull(callerResolver);
         this.meterRegistry = meterRegistry;
         this.observationRegistry = NabehObservations.registry(observationRegistry);
+        this.notifications = notifications;
     }
 
     public record Preview(String kind, @Nullable String cron, @Nullable Instant runAt, String timezone, String summary,
@@ -102,6 +116,10 @@ public class ScheduleService implements ScheduleRunListener {
             int total, int totalPages) {
     }
 
+    public record NotificationsWrite(@Nullable Boolean emailEnabled, @Nullable List<String> events,
+            @Nullable String emailAddress) {
+    }
+
     /**
      * Create and patch body. A null field on patch keeps the stored value. A non-blank {@code cron} on a recurring body
      * is advanced mode. {@code runAt} is a local date-time with no offset.
@@ -109,7 +127,14 @@ public class ScheduleService implements ScheduleRunListener {
     public record Write(@Nullable String name, @Nullable Boolean enabled, @Nullable String format,
             @Nullable String kind, @Nullable String timezone, @Nullable String preset, @Nullable String time,
             @Nullable List<String> daysOfWeek, @Nullable Integer dayOfMonth, @Nullable String cron,
-            @Nullable String runAt) {
+            @Nullable String runAt, @Nullable NotificationsWrite notifications) {
+
+        public Write(@Nullable String name, @Nullable Boolean enabled, @Nullable String format, @Nullable String kind,
+                @Nullable String timezone, @Nullable String preset, @Nullable String time,
+                @Nullable List<String> daysOfWeek, @Nullable Integer dayOfMonth, @Nullable String cron,
+                @Nullable String runAt) {
+            this(name, enabled, format, kind, timezone, preset, time, daysOfWeek, dayOfMonth, cron, runAt, null);
+        }
     }
 
     public Preview preview(Write write, HttpServletRequest servletRequest) {
@@ -134,6 +159,8 @@ public class ScheduleService implements ScheduleRunListener {
         ReportFormat format = requireFormat(write.format());
         boolean enabled = write.enabled() == null || write.enabled();
         Clock clock = compile(write, Instant.now());
+        NotificationService.ScheduleNotificationSettings notif = resolveNotificationsForCreate(servletRequest, caller,
+                write.notifications());
         if (schedules.countBySavedQuery(savedQueryId) >= maxPerQuery()) {
             throw new NabehException("SCHEDULE_LIMIT", "This saved query already has the maximum number of schedules");
         }
@@ -149,7 +176,7 @@ public class ScheduleService implements ScheduleRunListener {
         ScheduleRows.StoredSchedule row = new ScheduleRows.StoredSchedule("sch-" + UUID.randomUUID(), savedQueryId,
                 query.tenantId() == null ? "" : query.tenantId(), query.actorId(), name, format, clock.kind(),
                 clock.cron(), clock.runAt(), key, clock.timezone(), enabled, enabled ? clock.nextFireAt() : null, 0,
-                null, null, null, null, now, now);
+                null, null, null, null, now, now, notif.emailEnabled(), notif.notifyEvents(), notif.emailAddress());
         schedules.insert(row);
         return row;
     }
@@ -157,22 +184,27 @@ public class ScheduleService implements ScheduleRunListener {
     public ScheduleRows.StoredSchedule patch(String scheduleId, Write write, HttpServletRequest servletRequest) {
         CallerScope caller = requireAuthenticated(servletRequest);
         ScheduleRows.StoredSchedule current = requireOwned(caller, scheduleId);
+        NotificationService.ScheduleNotificationSettings currentNotif = new NotificationService.ScheduleNotificationSettings(
+                current.notifyEmailEnabled(), current.notifyEvents(), current.notifyEmailAddress());
+        NotificationService.ScheduleNotificationSettings resolvedNotif = resolveNotificationsForPatch(servletRequest,
+                caller, currentNotif, write.notifications());
         boolean nameOnly = !hasClock(write) && write.format() == null && write.enabled() == null
                 && write.kind() == null;
         if (nameOnly) {
-            if (write.name() == null) {
-                return current;
+            String name = current.name();
+            if (write.name() != null) {
+                name = normalizeName(write.name());
+                if (!name.equals(current.name())
+                        && schedules.nameTaken(current.savedQueryId(), name, current.scheduleId())) {
+                    throw new NabehException("SCHEDULE_NAME_TAKEN", "A schedule with this name already exists");
+                }
             }
-            String name = normalizeName(write.name());
-            if (name.equals(current.name())) {
+            if (name.equals(current.name()) && resolvedNotif.equals(currentNotif)) {
                 return current;
-            }
-            if (schedules.nameTaken(current.savedQueryId(), name, current.scheduleId())) {
-                throw new NabehException("SCHEDULE_NAME_TAKEN", "A schedule with this name already exists");
             }
             ScheduleRows.StoredSchedule renamed = copy(current, name, current.format(), current.kind(), current.cron(),
                     current.runAt(), current.definitionKey(), current.timezone(), current.enabled(),
-                    current.nextFireAt(), current.consecutiveFailures(), current.pausedReason());
+                    current.nextFireAt(), current.consecutiveFailures(), current.pausedReason(), resolvedNotif);
             schedules.replace(renamed);
             return schedules.findById(scheduleId).orElse(renamed);
         }
@@ -212,7 +244,7 @@ public class ScheduleService implements ScheduleRunListener {
         }
         Instant next = enabled ? clock.nextFireAt() : null;
         ScheduleRows.StoredSchedule updated = copy(current, name, format, clock.kind(), clock.cron(), clock.runAt(),
-                key, clock.timezone(), enabled, next, failures, paused);
+                key, clock.timezone(), enabled, next, failures, paused, resolvedNotif);
         schedules.replace(updated);
         return schedules.findById(scheduleId).orElse(updated);
     }
@@ -367,6 +399,11 @@ public class ScheduleService implements ScheduleRunListener {
                 count("INVALID_CRON", claim.invalidCronPauses());
                 if (claim.invalidCronPauses() > 0) {
                     paused(claim.invalidCronPauses());
+                    for (ScheduleRows.PausedSchedule pausedSchedule : claim.pausedSchedules()) {
+                        if (pausedSchedule != null) {
+                            notifyInvalidCronPaused(pausedSchedule, now);
+                        }
+                    }
                 }
                 for (ScheduleRows.DueSchedule due : claim.claimed()) {
                     try {
@@ -416,12 +453,15 @@ public class ScheduleService implements ScheduleRunListener {
         }
 
         String sql = Objects.requireNonNull(favorite.sql(), "stored SQL must not be null");
+        ScheduleRows.StoredSchedule scheduleSnapshot = live.get();
         try {
             planner.validate(sql, QueryMode.REPORT, QueryCancellation.noop());
         } catch (GuardRejectedException e) {
-            insert(due, favorite, now, "REJECTED", null, "QUERY_REJECTED",
-                    SavedQueryService.sanitiseViolations(e.getViolations()));
-            bumpFailure(due, "QUERY_REJECTED");
+            String safeMessage = SavedQueryService.sanitiseViolations(e.getViolations());
+            String runId = insert(due, favorite, now, "REJECTED", null, "QUERY_REJECTED", safeMessage);
+            boolean pausedNow = bumpFailure(due, "QUERY_REJECTED");
+            notifyAdmissionFailureOrPause(scheduleSnapshot, favorite.name(), runId, now, "QUERY_REJECTED", safeMessage,
+                    pausedNow);
             return;
         }
 
@@ -445,11 +485,17 @@ public class ScheduleService implements ScheduleRunListener {
                     }
                 }
                 case "UNSUPPORTED_FORMAT" -> {
-                    insert(due, favorite, now, "REJECTED", null, "UNSUPPORTED_FORMAT",
-                            "Report format not available: " + due.format().id());
-                    bumpFailure(due, "UNSUPPORTED_FORMAT");
+                    String safeMessage = "Report format not available: " + due.format().id();
+                    String runId = insert(due, favorite, now, "REJECTED", null, "UNSUPPORTED_FORMAT", safeMessage);
+                    boolean pausedNow = bumpFailure(due, "UNSUPPORTED_FORMAT");
+                    notifyAdmissionFailureOrPause(scheduleSnapshot, favorite.name(), runId, now, "UNSUPPORTED_FORMAT",
+                            safeMessage, pausedNow);
                 }
-                default -> insert(due, favorite, now, "REJECTED", null, e.getErrorCode(), null);
+                default -> {
+                    String runId = insert(due, favorite, now, "REJECTED", null, e.getErrorCode(), null);
+                    notifyAdmissionFailureOrPause(scheduleSnapshot, favorite.name(), runId, now, e.getErrorCode(), null,
+                            false);
+                }
             }
         }
     }
@@ -469,14 +515,27 @@ public class ScheduleService implements ScheduleRunListener {
             return;
         }
         ScheduleRows.StoredSchedule schedule = row.get();
-        if (status == ReportStatus.READY && schedule.kind() == ScheduleKind.RECURRING) {
-            schedules.clearFailures(schedule.scheduleId());
+        @Nullable
+        ReportRecord reportRecord = reports.findById(reportId).orElse(null);
+        @Nullable
+        String savedQueryName = schedules.savedQueryName(schedule.savedQueryId());
+
+        if (status == ReportStatus.READY) {
+            if (schedule.kind() == ScheduleKind.RECURRING) {
+                schedules.clearFailures(schedule.scheduleId());
+            }
+            notifyReady(schedule, savedQueryName, reportId, reportRecord);
             return;
         }
-        if (status == ReportStatus.FAILED
-                && ("QUERY_REJECTED".equals(errorCode) || "SQL_SCHEMA_MISMATCH".equals(errorCode))
-                && schedule.kind() == ScheduleKind.RECURRING && schedule.enabled()) {
-            applyFailure(schedule, errorCode);
+        if (status == ReportStatus.FAILED) {
+            boolean pausedNow = false;
+            if (("QUERY_REJECTED".equals(errorCode) || "SQL_SCHEMA_MISMATCH".equals(errorCode))
+                    && schedule.kind() == ScheduleKind.RECURRING && schedule.enabled()) {
+                pausedNow = applyFailure(schedule, errorCode);
+            }
+            String safeMessage = reportRecord != null ? reportRecord.errorMessage() : null;
+            notifyTerminalFailureOrPause(schedule, savedQueryName, run.get().runId(), reportId, reportRecord, errorCode,
+                    safeMessage, pausedNow);
         }
     }
 
@@ -490,20 +549,22 @@ public class ScheduleService implements ScheduleRunListener {
                 scheduled ? ReportOrigin.SCHEDULE : ReportOrigin.SAVED);
     }
 
-    private void bumpFailure(ScheduleRows.DueSchedule due, String errorCode) {
-        schedules.findById(due.scheduleId()).ifPresent(row -> applyFailure(row, errorCode));
+    private boolean bumpFailure(ScheduleRows.DueSchedule due, String errorCode) {
+        return schedules.findById(due.scheduleId()).map(row -> applyFailure(row, errorCode)).orElse(false);
     }
 
-    private void applyFailure(ScheduleRows.StoredSchedule schedule, String errorCode) {
+    private boolean applyFailure(ScheduleRows.StoredSchedule schedule, String errorCode) {
         boolean once = schedule.kind() == ScheduleKind.ONCE;
         int next = schedule.consecutiveFailures() + 1;
         boolean pause = once || next >= properties.getReport().getSchedule().getFailurePauseThreshold();
         boolean alreadyPaused = schedule.paused();
         schedules.recordFailure(schedule.scheduleId(), next, pause);
-        if (pause && !alreadyPaused) {
+        boolean flippedToPaused = pause && !alreadyPaused;
+        if (flippedToPaused) {
             paused(1);
         }
         log.info("Scheduled slot scheduleId={} outcome=REJECTED errorCode={}", schedule.scheduleId(), errorCode);
+        return flippedToPaused;
     }
 
     private void recordManual(ScheduleRows.StoredSchedule schedule, SavedQuery query, Instant now, String outcome,
@@ -516,15 +577,16 @@ public class ScheduleService implements ScheduleRunListener {
         count(outcome, 1);
     }
 
-    private void insert(ScheduleRows.DueSchedule due, SavedQuery favorite, Instant firedAt, String outcome,
+    private String insert(ScheduleRows.DueSchedule due, SavedQuery favorite, Instant firedAt, String outcome,
             @Nullable String reportId, @Nullable String errorCode, @Nullable String errorMessage) {
+        String runId = "sr-" + UUID.randomUUID();
         String tenant = favorite.tenantId() == null ? "" : favorite.tenantId();
-        schedules.insertRun(new ScheduleRows.ScheduleRunRow("sr-" + UUID.randomUUID(), due.scheduleId(),
-                favorite.savedQueryId(), tenant, favorite.actorId(), due.claimedSlot(), firedAt, outcome, reportId,
-                errorCode, errorMessage));
+        schedules.insertRun(new ScheduleRows.ScheduleRunRow(runId, due.scheduleId(), favorite.savedQueryId(), tenant,
+                favorite.actorId(), due.claimedSlot(), firedAt, outcome, reportId, errorCode, errorMessage));
         schedules.trimRuns(due.scheduleId(), properties.getReport().getSchedule().getHistorySize());
         schedules.noteRun(due.scheduleId(), firedAt, outcome, reportId);
         count(outcome, 1);
+        return runId;
     }
 
     private Preview previewClock(Write write, Instant now) {
@@ -741,11 +803,131 @@ public class ScheduleService implements ScheduleRunListener {
     private static ScheduleRows.StoredSchedule copy(ScheduleRows.StoredSchedule current, String name,
             ReportFormat format, ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt,
             String definitionKey, String timezone, boolean enabled, @Nullable Instant nextFireAt, int failures,
-            @Nullable String pausedReason) {
+            @Nullable String pausedReason, NotificationService.ScheduleNotificationSettings notif) {
         return new ScheduleRows.StoredSchedule(current.scheduleId(), current.savedQueryId(), current.tenantId(),
                 current.actorId(), name, format, kind, cron, runAt, definitionKey, timezone, enabled, nextFireAt,
                 failures, pausedReason, current.lastRunAt(), current.lastReportId(), current.lastOutcome(),
-                current.createdAt(), Instant.now());
+                current.createdAt(), Instant.now(), notif.emailEnabled(), notif.notifyEvents(), notif.emailAddress());
+    }
+
+    private NotificationService.ScheduleNotificationSettings resolveNotificationsForCreate(HttpServletRequest request,
+            CallerScope caller, @Nullable NotificationsWrite write) {
+        return resolveNotifications(request, caller, true, null, write);
+    }
+
+    private NotificationService.ScheduleNotificationSettings resolveNotificationsForPatch(HttpServletRequest request,
+            CallerScope caller, NotificationService.ScheduleNotificationSettings current,
+            @Nullable NotificationsWrite write) {
+        return resolveNotifications(request, caller, false, current, write);
+    }
+
+    private NotificationService.ScheduleNotificationSettings resolveNotifications(HttpServletRequest request,
+            CallerScope caller, boolean isCreate, NotificationService.@Nullable ScheduleNotificationSettings current,
+            @Nullable NotificationsWrite write) {
+        Boolean emailEnabled = write == null ? null : write.emailEnabled();
+        List<String> events = write == null ? null : write.events();
+        String emailAddress = write == null ? null : write.emailAddress();
+        NotificationService service = notifications == null ? null : notifications.getIfAvailable();
+        if (service != null) {
+            return service.resolveScheduleNotifications(request, caller, isCreate, current, emailEnabled, events,
+                    emailAddress);
+        }
+        return NotificationService.resolveScheduleNotifications(properties.getNotification().getEmail(), null, isCreate,
+                current, emailEnabled, events, emailAddress);
+    }
+
+    private void notifyReady(ScheduleRows.StoredSchedule schedule, @Nullable String savedQueryName, String reportId,
+            @Nullable ReportRecord reportRecord) {
+        NotificationService.ScheduleNotificationSettings settings = settingsOf(schedule);
+        Instant occurredAt = reportRecord != null ? reportRecord.updatedAt() : Instant.now();
+        ScheduleNotificationEvent event = ScheduleNotificationEvent.reportReady("sched-ready:" + reportId,
+                schedule.tenantId(), schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(),
+                schedule.name(), savedQueryName, reportId,
+                reportRecord != null ? reportRecord.format() : schedule.format(),
+                reportRecord != null ? reportRecord.rowCount() : null,
+                reportRecord != null ? reportRecord.byteSize() : null, schedule.timezone(), occurredAt,
+                reportRecord != null ? reportRecord.expiresAt() : null);
+        notifyBestEffort(settings, event);
+    }
+
+    private void notifyTerminalFailureOrPause(ScheduleRows.StoredSchedule schedule, @Nullable String savedQueryName,
+            String runId, String reportId, @Nullable ReportRecord reportRecord, @Nullable String errorCode,
+            @Nullable String safeErrorMessage, boolean pausedNow) {
+        NotificationService.ScheduleNotificationSettings settings = settingsOf(schedule);
+        Instant occurredAt = reportRecord != null ? reportRecord.updatedAt() : Instant.now();
+        ReportFormat format = reportRecord != null ? reportRecord.format() : schedule.format();
+        ScheduleNotificationEvent failedEvent = ScheduleNotificationEvent.reportFailed("sched-failed:" + reportId,
+                schedule.tenantId(), schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(),
+                schedule.name(), savedQueryName, reportId, format, schedule.timezone(), occurredAt, errorCode,
+                safeErrorMessage);
+        if (pausedNow) {
+            ScheduleNotificationEvent pausedEvent = ScheduleNotificationEvent.schedulePaused(
+                    "sched-paused:" + schedule.scheduleId() + ":CONSECUTIVE_FAILURES:" + runId, schedule.tenantId(),
+                    schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(), schedule.name(), savedQueryName,
+                    reportId, format, schedule.timezone(), occurredAt, errorCode, safeErrorMessage,
+                    "CONSECUTIVE_FAILURES");
+            notifyBestEffort(settings, pausedEvent, failedEvent);
+            return;
+        }
+        notifyBestEffort(settings, failedEvent);
+    }
+
+    private void notifyAdmissionFailureOrPause(ScheduleRows.StoredSchedule schedule, @Nullable String savedQueryName,
+            String runId, Instant occurredAt, @Nullable String errorCode, @Nullable String safeErrorMessage,
+            boolean pausedNow) {
+        NotificationService.ScheduleNotificationSettings settings = settingsOf(schedule);
+        ScheduleNotificationEvent failedEvent = ScheduleNotificationEvent.reportFailed("sched-rejected:" + runId,
+                schedule.tenantId(), schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(),
+                schedule.name(), savedQueryName, null, schedule.format(), schedule.timezone(), occurredAt, errorCode,
+                safeErrorMessage);
+        if (pausedNow) {
+            ScheduleNotificationEvent pausedEvent = ScheduleNotificationEvent.schedulePaused(
+                    "sched-paused:" + schedule.scheduleId() + ":CONSECUTIVE_FAILURES:" + runId, schedule.tenantId(),
+                    schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(), schedule.name(), savedQueryName,
+                    null, schedule.format(), schedule.timezone(), occurredAt, errorCode, safeErrorMessage,
+                    "CONSECUTIVE_FAILURES");
+            notifyBestEffort(settings, pausedEvent, failedEvent);
+            return;
+        }
+        notifyBestEffort(settings, failedEvent);
+    }
+
+    private void notifyInvalidCronPaused(ScheduleRows.PausedSchedule pausedSchedule, Instant occurredAt) {
+        NotificationService.ScheduleNotificationSettings settings = new NotificationService.ScheduleNotificationSettings(
+                pausedSchedule.notifyEmailEnabled(), pausedSchedule.notifyEvents(),
+                pausedSchedule.notifyEmailAddress());
+        String savedQueryName = schedules.savedQueryName(pausedSchedule.savedQueryId());
+        ScheduleNotificationEvent event = ScheduleNotificationEvent.schedulePaused(
+                "sched-paused:" + pausedSchedule.scheduleId() + ":" + pausedSchedule.pausedReason() + ":"
+                        + pausedSchedule.runId(),
+                pausedSchedule.tenantId(), pausedSchedule.actorId(), pausedSchedule.scheduleId(),
+                pausedSchedule.savedQueryId(), pausedSchedule.name(), savedQueryName, null, null,
+                pausedSchedule.timezone(), occurredAt, pausedSchedule.pausedReason(),
+                "The stored cron expression or timezone is no longer valid", pausedSchedule.pausedReason());
+        notifyBestEffort(settings, event);
+    }
+
+    private void notifyBestEffort(NotificationService.ScheduleNotificationSettings settings,
+            ScheduleNotificationEvent event) {
+        notifyBestEffort(settings, event, null);
+    }
+
+    private void notifyBestEffort(NotificationService.ScheduleNotificationSettings settings,
+            ScheduleNotificationEvent event, @Nullable ScheduleNotificationEvent emailFallbackEvent) {
+        NotificationService service = notifications == null ? null : notifications.getIfAvailable();
+        if (service == null) {
+            return;
+        }
+        try {
+            service.onScheduleEvent(settings, event, emailFallbackEvent);
+        } catch (RuntimeException e) {
+            service.recordEnqueueFailure(event.eventType(), e);
+        }
+    }
+
+    private static NotificationService.ScheduleNotificationSettings settingsOf(ScheduleRows.StoredSchedule schedule) {
+        return new NotificationService.ScheduleNotificationSettings(schedule.notifyEmailEnabled(),
+                schedule.notifyEvents(), schedule.notifyEmailAddress());
     }
 
     private record Clock(ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt, String timezone,

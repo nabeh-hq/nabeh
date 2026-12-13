@@ -1,6 +1,7 @@
 package io.github.nabehhq.nabeh.savedquery.repository;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -18,7 +19,19 @@ public final class ScheduleRows {
             ReportFormat format, ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt,
             String definitionKey, String timezone, boolean enabled, @Nullable Instant nextFireAt,
             int consecutiveFailures, @Nullable String pausedReason, @Nullable Instant lastRunAt,
-            @Nullable String lastReportId, @Nullable String lastOutcome, Instant createdAt, Instant updatedAt) {
+            @Nullable String lastReportId, @Nullable String lastOutcome, Instant createdAt, Instant updatedAt,
+            boolean notifyEmailEnabled, String notifyEvents, @Nullable String notifyEmailAddress) {
+
+        public StoredSchedule(String scheduleId, String savedQueryId, String tenantId, String actorId, String name,
+                ReportFormat format, ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt,
+                String definitionKey, String timezone, boolean enabled, @Nullable Instant nextFireAt,
+                int consecutiveFailures, @Nullable String pausedReason, @Nullable Instant lastRunAt,
+                @Nullable String lastReportId, @Nullable String lastOutcome, Instant createdAt, Instant updatedAt) {
+            this(scheduleId, savedQueryId, tenantId, actorId, name, format, kind, cron, runAt, definitionKey, timezone,
+                    enabled, nextFireAt, consecutiveFailures, pausedReason, lastRunAt, lastReportId, lastOutcome,
+                    createdAt, updatedAt, false, "READY,FAILED,PAUSED", null);
+        }
+
         public boolean paused() {
             return pausedReason != null;
         }
@@ -37,6 +50,19 @@ public final class ScheduleRows {
             @Nullable String errorCode, @Nullable String errorMessage) {
     }
 
-    public record ScheduleClaim(List<DueSchedule> claimed, int lostClaims, int invalidCronPauses) {
+    public record PausedSchedule(String scheduleId, String runId, String savedQueryId, String tenantId, String actorId,
+            String name, String timezone, String pausedReason, boolean notifyEmailEnabled, String notifyEvents,
+            @Nullable String notifyEmailAddress) {
+    }
+
+    public record ScheduleClaim(List<DueSchedule> claimed, int lostClaims, List<PausedSchedule> pausedSchedules) {
+
+        public ScheduleClaim(List<DueSchedule> claimed, int lostClaims, int invalidCronPauses) {
+            this(claimed, lostClaims, Collections.nCopies(invalidCronPauses, null));
+        }
+
+        public int invalidCronPauses() {
+            return pausedSchedules.size();
+        }
     }
 }

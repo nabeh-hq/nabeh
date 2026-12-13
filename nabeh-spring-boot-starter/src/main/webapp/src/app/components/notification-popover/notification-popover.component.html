@@ -1,0 +1,58 @@
+<p-overlaybadge
+  [value]="badgeText()"
+  [badgeDisabled]="notifications.unreadCount() === 0"
+  severity="danger"
+  badgeSize="small">
+  <p-button
+    styleClass="icon-btn notif-bell-btn"
+    [text]="true"
+    [rounded]="true"
+    icon="pi pi-bell"
+    ariaLabel="Notifications"
+    (onClick)="toggle($event, popover)" />
+</p-overlaybadge>
+
+<p-popover #popover appendTo="body" styleClass="nabeh-notification-popover">
+  <div class="notif-panel">
+    <header class="notif-head">
+      <strong>Notifications</strong>
+      <p-button
+        label="Mark all read"
+        [text]="true"
+        size="small"
+        [disabled]="notifications.unreadCount() === 0"
+        (onClick)="markAllRead()" />
+    </header>
+
+    @if (notifications.loading() && notifications.items().length === 0) {
+      <p class="notif-empty">Loading…</p>
+    } @else if (notifications.items().length === 0) {
+      <p class="notif-empty">No notifications yet.</p>
+    } @else {
+      <ul class="notif-list">
+        @for (item of notifications.items(); track item.notificationId) {
+          <li class="notif-item" [class.unread]="!item.read" (click)="openItem(item, popover)">
+            <i [class]="severityIcon(item.eventType)" aria-hidden="true"></i>
+            <div class="notif-body">
+              <div class="notif-title" dir="auto">{{ item.title }}</div>
+              <div class="notif-msg" dir="auto">{{ item.message }}</div>
+              <div class="notif-meta">
+                <span>{{ relativeTime(item.createdAt) }}</span>
+              </div>
+            </div>
+            @if (!item.read) {
+              <span class="unread-dot" aria-label="Unread"></span>
+            }
+            <p-button
+              styleClass="notif-dismiss"
+              [text]="true"
+              [rounded]="true"
+              icon="pi pi-times"
+              ariaLabel="Dismiss notification"
+              (onClick)="dismiss(item, $event)" />
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</p-popover>

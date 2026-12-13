@@ -7,6 +7,7 @@ import { LayoutService } from './layout.service';
 import {
   CreateReportRequest,
   ReportCapabilities,
+  ReportDownloadTarget,
   ReportFormat,
   ReportListResponse,
   ReportSort,
@@ -56,6 +57,12 @@ export class ReportService {
   /** Report to inspect/highlight when jumping from another view or clicking Inspect. */
   readonly highlightedId = signal<string | null>(null);
   readonly inspectorReportId = signal<string | null>(null);
+
+  /** Shell-mounted scheduled report dialog state (single global instance in app.html). */
+  readonly dialogReportId = signal<string | null>(null);
+  readonly dialogScheduleName = signal('');
+  readonly dialogAutoDownload = signal(false);
+  readonly dialogOpen = signal(false);
 
   readonly sort = signal<ReportSort>('createdAt:desc');
   readonly filter = signal('');
@@ -111,6 +118,7 @@ export class ReportService {
   private listSub: Subscription | null = null;
   private readonly watchedSubs = new Map<string, Subscription>();
   private readonly notifiedTerminalIds = new Set<string>();
+  private readonly iframeCleanupTimers = new Set<ReturnType<typeof setTimeout>>();
   private destroyed = false;
 
   constructor() {
@@ -122,6 +130,10 @@ export class ReportService {
         sub.unsubscribe();
       }
       this.watchedSubs.clear();
+      for (const timer of this.iframeCleanupTimers) {
+        clearTimeout(timer);
+      }
+      this.iframeCleanupTimers.clear();
       if (this.filterTimer) clearTimeout(this.filterTimer);
     });
   }
@@ -471,9 +483,72 @@ export class ReportService {
     });
   }
 
+  openReportDialog(reportId: string, scheduleName = '', autoDownload = false): void {
+    this.dialogReportId.set(reportId);
+    this.dialogScheduleName.set(scheduleName);
+    this.dialogAutoDownload.set(autoDownload);
+    this.dialogOpen.set(true);
+  }
+
+  onDialogVisibleChange(visible: boolean): void {
+    this.dialogOpen.set(visible);
+    if (!visible) {
+      this.dialogAutoDownload.set(false);
+    }
+  }
+
   download(report: ReportStatusResponse): void {
+    this.downloadInPlace(report, true);
+  }
+
+  downloadInPlace(report: ReportStatusResponse, fromUserClick: boolean): void {
     this.dismissReportAttention(report.reportId);
-    window.location.href = this.api.reportDownloadUrl(report.reportId);
+    this.http
+      .get<ReportDownloadTarget>(this.api.reportDownloadUrl(report.reportId), {
+        headers: { Accept: 'application/json' }
+      })
+      .subscribe({
+        next: target => {
+          if (!target?.url) return;
+          if (target.type === 'STREAM') {
+            this.triggerAnchorDownload(target.url);
+          } else if (fromUserClick) {
+            window.open(target.url, '_blank', 'noopener');
+          } else {
+            this.triggerHiddenIframeDownload(target.url);
+          }
+        },
+        error: (error: HttpErrorResponse) => {
+          if (error.status !== 401 && error.status !== 403) {
+            this.toastError('Download failed', error);
+          }
+        }
+      });
+  }
+
+  private triggerAnchorDownload(url: string): void {
+    if (typeof document === 'undefined') return;
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.setAttribute('download', '');
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }
+
+  private triggerHiddenIframeDownload(url: string): void {
+    if (typeof document === 'undefined') return;
+    const iframe = document.createElement('iframe');
+    iframe.src = url;
+    iframe.style.display = 'none';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+    const timer = setTimeout(() => {
+      this.iframeCleanupTimers.delete(timer);
+      iframe.remove();
+    }, 60_000);
+    this.iframeCleanupTimers.add(timer);
   }
 
   toggleDrawer(): void {

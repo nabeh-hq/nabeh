@@ -3,6 +3,7 @@ package io.github.nabehhq.nabeh.server.config;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -46,6 +47,8 @@ public class NabehAuthProperties {
 
         private String username;
 
+        private @Nullable String email;
+
         /** {@code DelegatingPasswordEncoder} format, e.g. {@code {bcrypt}$2a$12$...}. */
         private String password;
 
@@ -57,6 +60,14 @@ public class NabehAuthProperties {
 
         public void setUsername(String username) {
             this.username = username;
+        }
+
+        public @Nullable String getEmail() {
+            return email;
+        }
+
+        public void setEmail(@Nullable String email) {
+            this.email = email;
         }
 
         public String getPassword() {

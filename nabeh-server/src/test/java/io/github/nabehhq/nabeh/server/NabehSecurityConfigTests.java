@@ -1,15 +1,30 @@
 package io.github.nabehhq.nabeh.server;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import io.github.nabehhq.nabeh.api.CallerScope;
+import io.github.nabehhq.nabeh.server.security.ServerCallerEmailResolver;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -32,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @TestPropertySource(properties = { "nabeh.enabled=false", "nabeh.report.enabled=false",
         "nabeh.security.auth.local.users[0].username=alice", "nabeh.security.auth.local.users[0].password={noop}secret",
+        "nabeh.security.auth.local.users[0].email=alice@example.com",
         "nabeh.security.auth.local.users[0].roles=NABEH_USER",
         "spring.autoconfigure.exclude=io.github.nabehhq.nabeh.autoconfigure.NabehAutoConfiguration,"
                 + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
@@ -47,6 +63,9 @@ class NabehSecurityConfigTests {
 
     @Autowired
     private WebApplicationContext context;
+
+    @Autowired
+    private ServerCallerEmailResolver emailResolver;
 
     private MockMvc mockMvc;
 
@@ -158,5 +177,74 @@ class NabehSecurityConfigTests {
                           "protocolVersion":"2025-03-26","capabilities":{},
                           "clientInfo":{"name":"test","version":"1"}}}
                         """)).andExpect(status().isOk()).andExpect(header().exists("Mcp-Session-Id"));
+    }
+
+    @Test
+    void anonymousDownloadDeepLinkSavesRequestAndResumesAfterFormLogin() throws Exception {
+        MvcResult first = mockMvc.perform(get("/nabeh/").queryParam("download", "rep-123"))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/nabeh/login")).andReturn();
+        MockHttpSession session = (MockHttpSession) first.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        assertThat(session.getAttribute("SPRING_SECURITY_SAVED_REQUEST")).isNotNull();
+
+        mockMvc.perform(post("/nabeh/login").session(session).with(csrf()).param("username", "alice").param("password",
+                "secret")).andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/nabeh/?download=rep-123&continue"))
+                .andExpect(authenticated().withUsername("alice"));
+    }
+
+    @Test
+    void nonDownloadAndMalformedOrHppDownloadPathsDoNotSaveRequest() throws Exception {
+        for (String[] pair : new String[][] { { "/nabeh/api/me" }, { "/nabeh/" }, { "/nabeh" },
+                { "/nabeh/", "rep-1", "rep-2" }, { "/nabeh/", "../bad" } }) {
+            var req = get(pair[0]);
+            for (int i = 1; i < pair.length; i++) {
+                req = req.queryParam("download", pair[i]);
+            }
+            MvcResult res = mockMvc.perform(req).andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/nabeh/login")).andReturn();
+            MockHttpSession session = (MockHttpSession) res.getRequest().getSession(false);
+            if (session != null) {
+                assertThat(session.getAttribute("SPRING_SECURITY_SAVED_REQUEST")).as("saved request for %s", pair[0])
+                        .isNull();
+            }
+        }
+    }
+
+    @Test
+    void serverCallerEmailResolverResolvesLocalUserAndVerifiedOidcEmail() {
+        CallerScope caller = new CallerScope("alice", "tenant-1");
+        try {
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("alice", "N/A",
+                    List.of(new SimpleGrantedAuthority("ROLE_NABEH_USER"))));
+            assertThat(emailResolver.resolveEmail(null, caller)).contains("alice@example.com");
+
+            Instant now = Instant.now();
+            OidcIdToken verifiedToken = new OidcIdToken("tok", now, now.plusSeconds(60),
+                    Map.of("sub", "sub-1", "email", "oidc@corp.com", "email_verified", true));
+            DefaultOidcUser verifiedUser = new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_NABEH_USER")),
+                    verifiedToken);
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(verifiedUser, "N/A", verifiedUser.getAuthorities()));
+            assertThat(emailResolver.resolveEmail(null, caller)).contains("oidc@corp.com");
+
+            OidcIdToken nullVerifiedToken = new OidcIdToken("tok", now, now.plusSeconds(60),
+                    Map.of("sub", "sub-2", "email", "implicit@corp.com"));
+            DefaultOidcUser nullVerifiedUser = new DefaultOidcUser(
+                    List.of(new SimpleGrantedAuthority("ROLE_NABEH_USER")), nullVerifiedToken);
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                    nullVerifiedUser, "N/A", nullVerifiedUser.getAuthorities()));
+            assertThat(emailResolver.resolveEmail(null, caller)).contains("implicit@corp.com");
+
+            OidcIdToken unverifiedToken = new OidcIdToken("tok", now, now.plusSeconds(60),
+                    Map.of("sub", "sub-3", "email", "unverified@corp.com", "email_verified", false));
+            DefaultOidcUser unverifiedUser = new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_NABEH_USER")),
+                    unverifiedToken);
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(unverifiedUser, "N/A", unverifiedUser.getAuthorities()));
+            assertThat(emailResolver.resolveEmail(null, caller)).isEmpty();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }

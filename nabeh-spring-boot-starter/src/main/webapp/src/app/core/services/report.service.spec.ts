@@ -293,4 +293,49 @@ describe('ReportService', () => {
     expect(toasts.filter(t => t.summary === 'Export ready').length).toBe(1);
     expect(service.readyAttentionCount()).toBe(0);
   }));
+
+  it('downloadInPlace negotiates Accept: application/json and handles STREAM without navigation', () => {
+    const realCreate = document.createElement.bind(document);
+    const anchor = realCreate('a');
+    const clickSpy = spyOn(anchor, 'click');
+    spyOn(document, 'createElement').and.callFake(((tag: string) =>
+      tag.toLowerCase() === 'a' ? anchor : realCreate(tag)
+    ) as typeof document.createElement);
+
+    service.downloadInPlace(readyReport, true);
+
+    const req = httpMock.expectOne(
+      r => r.method === 'GET' && r.url.endsWith(`/api/reports/${readyReport.reportId}/download`)
+    );
+    expect(req.request.headers.get('Accept')).toBe('application/json');
+    req.flush({ type: 'STREAM', url: `/nabeh/api/reports/${readyReport.reportId}/download` });
+
+    expect(anchor.getAttribute('href')).toBe(`/nabeh/api/reports/${readyReport.reportId}/download`);
+    expect(anchor.hasAttribute('download')).toBeTrue();
+    expect(clickSpy).toHaveBeenCalled();
+  });
+
+  it('downloadInPlace opens PRE_SIGNED target in new tab on user click and hidden iframe on autoDownload', fakeAsync(() => {
+    const openSpy = spyOn(window, 'open');
+
+    service.downloadInPlace(readyReport, true);
+    const userReq = httpMock.expectOne(
+      r => r.method === 'GET' && r.url.endsWith(`/api/reports/${readyReport.reportId}/download`)
+    );
+    userReq.flush({ type: 'PRE_SIGNED', url: 'https://s3.example/presigned-click' });
+    expect(openSpy).toHaveBeenCalledWith('https://s3.example/presigned-click', '_blank', 'noopener');
+
+    service.downloadInPlace(readyReport, false);
+    const autoReq = httpMock.expectOne(
+      r => r.method === 'GET' && r.url.endsWith(`/api/reports/${readyReport.reportId}/download`)
+    );
+    autoReq.flush({ type: 'PRE_SIGNED', url: 'https://s3.example/presigned-auto' });
+
+    const iframe = document.body.querySelector('iframe[src="https://s3.example/presigned-auto"]');
+    expect(iframe).not.toBeNull();
+    expect(openSpy).toHaveBeenCalledTimes(1);
+
+    tick(60_000);
+    expect(document.body.querySelector('iframe[src="https://s3.example/presigned-auto"]')).toBeNull();
+  }));
 });

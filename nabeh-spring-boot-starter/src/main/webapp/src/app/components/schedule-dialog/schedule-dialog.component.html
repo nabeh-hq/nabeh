@@ -103,6 +103,75 @@
       <p class="preview-line">{{ previewError() }}</p>
     }
     <p class="dialog-note">Files are kept for {{ ttlDays() }} days.</p>
+
+    @if (notificationService.enabled()) {
+      <fieldset class="schedule-notifications">
+        <legend>Email notifications</legend>
+
+        <div class="schedule-toggle">
+          <p-toggleswitch
+            [(ngModel)]="notifyEmailEnabled"
+            [disabled]="!canUseEmail()"
+            inputId="schedule-notify-email"
+            ariaLabel="Email Notification" />
+          <label for="schedule-notify-email">Email Notification</label>
+        </div>
+
+        @if (!notificationService.emailEnabled()) {
+          <p class="dialog-note email-disabled-hint">Email notifications are not enabled on this server.</p>
+        } @else if (allowCustomRecipient()) {
+          <label class="dialog-field">
+            Recipient email
+            <input
+              pInputText
+              type="email"
+              [(ngModel)]="notifyEmailAddress"
+              [placeholder]="resolvedEmail() || 'name@company.com'" />
+          </label>
+        } @else if (resolvedEmail()) {
+          <div class="recipient-chip">
+            <i class="pi pi-envelope" aria-hidden="true"></i>
+            <span>{{ resolvedEmail() }}</span>
+          </div>
+        } @else {
+          <p class="dialog-note missing-email-hint">
+            No email address on file for your account. Sign in with OIDC email scope or configure a local user email.
+          </p>
+        }
+
+        @if (notifyEmailEnabled) {
+          <div class="notify-events">
+            <span class="notify-events-label">Email me when</span>
+            <div class="notify-event-list">
+              <label class="notify-event-item" for="notify-evt-ready">
+                <p-checkbox
+                  [ngModel]="hasEvent('READY')"
+                  (ngModelChange)="toggleEvent('READY', $event)"
+                  [binary]="true"
+                  inputId="notify-evt-ready" />
+                <span>Ready to download</span>
+              </label>
+              <label class="notify-event-item" for="notify-evt-failed">
+                <p-checkbox
+                  [ngModel]="hasEvent('FAILED')"
+                  (ngModelChange)="toggleEvent('FAILED', $event)"
+                  [binary]="true"
+                  inputId="notify-evt-failed" />
+                <span>Run fails</span>
+              </label>
+              <label class="notify-event-item" for="notify-evt-paused">
+                <p-checkbox
+                  [ngModel]="hasEvent('PAUSED')"
+                  (ngModelChange)="toggleEvent('PAUSED', $event)"
+                  [binary]="true"
+                  inputId="notify-evt-paused" />
+                <span>Schedule auto-pauses</span>
+              </label>
+            </div>
+          </div>
+        }
+      </fieldset>
+    }
   }
   <ng-template pTemplate="footer">
     <p-button label="Cancel" [text]="true" [disabled]="saving()" (onClick)="visible.set(false)" />

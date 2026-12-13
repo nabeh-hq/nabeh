@@ -1,0 +1,117 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+}
+
+.notif-panel {
+  width: min(360px, 90vw);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--p-content-border-color, #e2e8f0);
+
+  strong {
+    font-size: 0.92rem;
+  }
+}
+
+.notif-empty {
+  margin: 1rem 0;
+  text-align: center;
+  color: var(--p-text-muted-color, #64748b);
+  font-size: 0.85rem;
+}
+
+.notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.55rem 0.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: var(--p-content-hover-background, #f1f5f9);
+  }
+
+  &.unread {
+    background: color-mix(in srgb, var(--p-primary-color, #3b82f6) 7%, transparent);
+
+    .notif-title {
+      font-weight: 650;
+    }
+  }
+}
+
+.notif-icon-ready {
+  color: var(--p-green-600, #16a34a);
+  margin-top: 0.15rem;
+}
+
+.notif-icon-failed {
+  color: var(--p-red-600, #dc2626);
+  margin-top: 0.15rem;
+}
+
+.notif-icon-paused {
+  color: var(--p-amber-600, #d97706);
+  margin-top: 0.15rem;
+}
+
+.notif-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notif-title {
+  font-size: 0.85rem;
+  line-height: 1.3;
+  color: var(--p-text-color, #0f172a);
+}
+
+.notif-msg {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--p-text-muted-color, #64748b);
+  margin-top: 0.15rem;
+}
+
+.notif-meta {
+  font-size: 0.72rem;
+  color: var(--p-text-muted-color, #64748b);
+  margin-top: 0.2rem;
+}
+
+.unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--p-primary-color, #3b82f6);
+  margin-top: 0.35rem;
+  flex-shrink: 0;
+}
+
+:host ::ng-deep .notif-dismiss {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}

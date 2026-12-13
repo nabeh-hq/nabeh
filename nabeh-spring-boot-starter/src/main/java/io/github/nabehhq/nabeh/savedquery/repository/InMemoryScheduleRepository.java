@@ -11,9 +11,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.support.CronExpression;
 
 import io.github.nabehhq.nabeh.api.ScheduleKind;
+import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRepository;
 import io.github.nabehhq.nabeh.savedquery.schedule.ScheduleCompiler;
 
 /** Process-local schedules. Lost on restart, same as the in-memory favorite store. */
@@ -22,10 +24,17 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
     private final ConcurrentHashMap<String, ScheduleRows.StoredSchedule> schedules = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ScheduleRows.ScheduleRunRow> runs = new ConcurrentHashMap<>();
     private final SavedQueryRepository favorites;
+    private final @Nullable ObjectProvider<NotificationDeliveryRepository> deliveries;
     private final Object claimLock = new Object();
 
     public InMemoryScheduleRepository(SavedQueryRepository favorites) {
+        this(favorites, null);
+    }
+
+    public InMemoryScheduleRepository(SavedQueryRepository favorites,
+            @Nullable ObjectProvider<NotificationDeliveryRepository> deliveries) {
         this.favorites = favorites;
+        this.deliveries = deliveries;
     }
 
     @Override
@@ -96,6 +105,12 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
 
     @Override
     public void delete(String scheduleId) {
+        if (deliveries != null) {
+            NotificationDeliveryRepository deliveryRepo = deliveries.getIfAvailable();
+            if (deliveryRepo != null) {
+                deliveryRepo.cancelPendingBySchedule(scheduleId);
+            }
+        }
         schedules.remove(scheduleId);
         runs.values().removeIf(run -> scheduleId.equals(run.scheduleId()));
     }
@@ -131,7 +146,7 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
             }
             List<ScheduleRows.DueSchedule> claimed = new ArrayList<>();
             int lost = 0;
-            int paused = 0;
+            List<ScheduleRows.PausedSchedule> pausedSchedules = new ArrayList<>();
             for (ScheduleRows.StoredSchedule row : due) {
                 if (row.kind() == ScheduleKind.ONCE) {
                     if (claimOnce(row.scheduleId(), row.nextFireAt())) {
@@ -145,8 +160,9 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
                 ZoneId zone = zoneOrNull(row.timezone());
                 ZonedDateTime next = expression == null || zone == null ? null : expression.next(now.atZone(zone));
                 if (expression == null || zone == null || next == null) {
-                    if (pauseInvalid(row.scheduleId(), row.nextFireAt(), now)) {
-                        paused++;
+                    ScheduleRows.PausedSchedule paused = pauseInvalid(row.scheduleId(), row.nextFireAt(), now);
+                    if (paused != null) {
+                        pausedSchedules.add(paused);
                     } else {
                         lost++;
                     }
@@ -158,7 +174,7 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
                     lost++;
                 }
             }
-            return new ScheduleRows.ScheduleClaim(claimed, lost, paused);
+            return new ScheduleRows.ScheduleClaim(List.copyOf(claimed), lost, List.copyOf(pausedSchedules));
         }
     }
 
@@ -273,17 +289,21 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
         return true;
     }
 
-    private boolean pauseInvalid(String scheduleId, @Nullable Instant expected, Instant now) {
+    private ScheduleRows.@Nullable PausedSchedule pauseInvalid(String scheduleId, @Nullable Instant expected,
+            Instant now) {
         ScheduleRows.StoredSchedule current = schedules.get(scheduleId);
         if (current == null || !current.enabled() || expected == null || !expected.equals(current.nextFireAt())) {
-            return false;
+            return null;
         }
         schedules.put(scheduleId, copy(current, false, null, current.consecutiveFailures(), "INVALID_CRON",
                 current.lastRunAt(), current.lastReportId(), current.lastOutcome(), now));
-        insertRun(new ScheduleRows.ScheduleRunRow("sr-" + UUID.randomUUID(), scheduleId, current.savedQueryId(),
-                current.tenantId(), current.actorId(), expected, now, "INVALID_CRON", null, "INVALID_CRON",
+        String runId = "sr-" + UUID.randomUUID();
+        insertRun(new ScheduleRows.ScheduleRunRow(runId, scheduleId, current.savedQueryId(), current.tenantId(),
+                current.actorId(), expected, now, "INVALID_CRON", null, "INVALID_CRON",
                 "The stored cron expression is no longer valid"));
-        return true;
+        return new ScheduleRows.PausedSchedule(scheduleId, runId, current.savedQueryId(), current.tenantId(),
+                current.actorId(), current.name(), current.timezone(), "INVALID_CRON", current.notifyEmailEnabled(),
+                current.notifyEvents(), current.notifyEmailAddress());
     }
 
     private static ScheduleRows.DueSchedule dueOf(ScheduleRows.StoredSchedule row) {
@@ -297,7 +317,7 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
         return new ScheduleRows.StoredSchedule(row.scheduleId(), row.savedQueryId(), row.tenantId(), row.actorId(),
                 row.name(), row.format(), row.kind(), row.cron(), row.runAt(), row.definitionKey(), row.timezone(),
                 enabled, nextFireAt, failures, pausedReason, lastRunAt, lastReportId, lastOutcome, row.createdAt(),
-                updatedAt);
+                updatedAt, row.notifyEmailEnabled(), row.notifyEvents(), row.notifyEmailAddress());
     }
 
     private static @Nullable ZoneId zoneOrNull(@Nullable String timezone) {

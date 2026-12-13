@@ -98,5 +98,29 @@ export class ApiService {
   reportDownloadUrl(reportId: string): string {
     return `${this.reportUrl(reportId)}/download`;
   }
+
+  get notificationsUrl(): string {
+    return `${this.basePath}/api/notifications`;
+  }
+
+  get notificationCapabilitiesUrl(): string {
+    return `${this.notificationsUrl}/capabilities`;
+  }
+
+  get notificationUnreadCountUrl(): string {
+    return `${this.notificationsUrl}/unread-count`;
+  }
+
+  get notificationReadAllUrl(): string {
+    return `${this.notificationsUrl}/read-all`;
+  }
+
+  notificationUrl(notificationId: string): string {
+    return `${this.notificationsUrl}/${encodeURIComponent(notificationId)}`;
+  }
+
+  notificationReadUrl(notificationId: string): string {
+    return `${this.notificationUrl(notificationId)}/read`;
+  }
 }
 

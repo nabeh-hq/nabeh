@@ -74,6 +74,9 @@ public final class ReportDtos {
         }
     }
 
+    public record DownloadTarget(String type, String url) {
+    }
+
     /**
      * Formats an invalid format id defensively; the API never resolves formats by enum {@code name()}.
      */

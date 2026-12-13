@@ -76,6 +76,11 @@ export interface ReportListResponse {
   summary?: ReportSummary | null;
 }
 
+export interface ReportDownloadTarget {
+  type: 'PRE_SIGNED' | 'STREAM';
+  url: string;
+}
+
 export function isActiveReport(report: ReportStatusResponse): boolean {
   return report.status === 'QUEUED' || report.status === 'GENERATING';
 }

@@ -7,13 +7,15 @@ import { ThemeService } from '../../core/services/theme.service';
 import { ChatService } from '../../core/services/chat.service';
 import { AuthService } from '../../core/services/auth.service';
 import { LayoutService } from '../../core/services/layout.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { SchemaService } from '../../core/services/schema.service';
 import { IconComponent } from '../icon/icon.component';
+import { NotificationPopoverComponent } from '../notification-popover/notification-popover.component';
 
 @Component({
   selector: 'nabeh-navbar',
   standalone: true,
-  imports: [CommonModule, ButtonModule, MenuModule, IconComponent],
+  imports: [CommonModule, ButtonModule, MenuModule, IconComponent, NotificationPopoverComponent],
   templateUrl: './navbar.component.html',
   styleUrls: ['./navbar.component.scss']
 })
@@ -22,6 +24,7 @@ export class NavbarComponent {
   readonly chatService = inject(ChatService);
   readonly authService = inject(AuthService);
   readonly layout = inject(LayoutService);
+  readonly notificationService = inject(NotificationService);
   readonly schemaService = inject(SchemaService);
 
   accountItems(): MenuItem[] {

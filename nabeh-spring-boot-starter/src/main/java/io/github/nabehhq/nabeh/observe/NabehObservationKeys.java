@@ -13,6 +13,7 @@ public final class NabehObservationKeys {
     public static final String MCP = "nabeh.mcp";
     public static final String REPORT = "nabeh.report";
     public static final String SCHEDULE = "nabeh.schedule";
+    public static final String NOTIFICATION = "nabeh.notification";
     public static final String JDBC = "jdbc.query";
     public static final String CHAT_TITLE = "nabeh.chat.title";
 
@@ -21,11 +22,11 @@ public final class NabehObservationKeys {
     public static final String ACTOR = "nabeh.actor";
     public static final String TENANT = "nabeh.tenant";
 
-    public static final Set<String> OBSERVATION_METERS = Set.of(ASK, STAGE, MCP, REPORT, SCHEDULE);
+    public static final Set<String> OBSERVATION_METERS = Set.of(ASK, STAGE, MCP, REPORT, SCHEDULE, NOTIFICATION);
 
     private static final Set<String> NABEH = Set.of("stage", "attempt", "outcome", "cache", "fastMode", "dialect",
-            "error", "rowCount", "model", "tool", "format", "origin", "continuation", "continuation.action",
-            "continuation.outcome", ACTOR, TENANT);
+            "error", "rowCount", "model", "tool", "format", "origin", "channel", "eventType", "continuation",
+            "continuation.action", "continuation.outcome", ACTOR, TENANT);
 
     /**
      * Spring MVC {@code http.server.requests} keys confirmed against Spring Framework 7.0.9. {@code http.url} is kept

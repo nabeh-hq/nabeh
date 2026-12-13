@@ -10,12 +10,15 @@ By the end of this guide, you will have a self-hosted Nabeh instance running at 
 - **`garage` + `garage-webui`** — S3-compatible object store for async CSV/XLSX report exports.
 - **`traefik`** — Single HTTP reverse proxy on port `80`.
 - **`openobserve`** — Local OpenTelemetry receiver for traces, logs, and metrics.
+- **`mailpit`** — Local SMTP capture server and web inbox (`http://localhost/mailpit`) wired to `nabeh-server` for testing scheduled report emails without external SMTP credentials.
 - **`ollama-forwarder`** — Bridges your host Ollama daemon (`127.0.0.1:11434`) into the Docker network so containers can reach host-accelerated local models.
 
 ```mermaid
 flowchart LR
     Browser["Browser / MCP Client"] -->|":80"| Traefik["Traefik Ingress"]
     Traefik -->|"/nabeh & /mcp"| Server["nabeh-server (:8080)"]
+    Traefik -->|"/mailpit"| Mailpit["Mailpit Inbox (:8025)"]
+    Server -->|"SMTP :1025"| Mailpit
     Server -->|"host.docker.internal:11434"| Fwd["ollama-forwarder (Linux)"]
     Fwd -->|"127.0.0.1:11434"| Ollama["Host Ollama<br/>bge-m3 + lfm3:1.7b"]
     Server -->|"SELECT only"| FreightDB[("freight-db<br/>MySQL 8.4")]
@@ -43,7 +46,7 @@ Ensure the following ports are free on your local machine before starting Docker
 
 | Port | Service | Purpose |
 | :--- | :--- | :--- |
-| **`80`** | `traefik` | Single browser entrypoint (`http://localhost/nabeh`, `/mcp`, `/garage`, `/redis`, `/openobserve`, `/traefik`) |
+| **`80`** | `traefik` | Single browser entrypoint (`http://localhost/nabeh`, `/mcp`, `/garage`, `/redis`, `/mailpit`, `/openobserve`, `/traefik`) |
 | **`3306`** | `freight-db` | Target analytics MySQL 8.4 database |
 | **`3307`** | `nabeh-db` | Nabeh internal persistence MySQL 8.4 database |
 | **`6379`** | `redis` | Redis Stack (vector index, cache, memory, sessions) |
@@ -348,7 +351,7 @@ docker compose -f docker/compose/compose.yaml up -d --build --scale ollama-forwa
 
 What happens during startup:
 
-1. `nabeh-db`, `freight-db`, `redis`, `garage`, `garage-webui`, `traefik`, `openobserve`, and `ollama-forwarder` (Linux) start.
+1. `nabeh-db`, `freight-db`, `redis`, `garage`, `garage-webui`, `traefik`, `openobserve`, `mailpit`, and `ollama-forwarder` (Linux) start.
 2. `liquibase` builds (`nabeh-liquibase:5.0.3`), waits for `freight-db` to become healthy, creates and seeds the 28-table `freight_ops` schema, and exits with code `0`.
 3. `nabeh-server` pulls or builds (`ghcr.io/nabeh-hq/nabeh-server:0.1.0`), starts once all dependencies are healthy and `liquibase` exits cleanly, runs its own Liquibase migrations against `nabeh-db`, and embeds the 28-table semantic model into Redis Stack using `bge-m3`.
 
@@ -400,6 +403,7 @@ Open **[http://localhost/nabeh](http://localhost/nabeh)** in your browser and si
 | **Nabeh Web UI & REST API** | [`http://localhost/nabeh`](http://localhost/nabeh) | `admin` / `nabeh-admin` — Interactive English/Arabic workspace, Saved Queries, Schedules, Reports |
 | **MCP Streamable HTTP** | `http://localhost/mcp` | HTTP Basic: `admin` / `nabeh-admin` — `ask`, schema discovery, guarded `run-sql` |
 | **Garage Admin UI (S3)** | [`http://localhost/garage`](http://localhost/garage) | Inspect exported CSV/XLSX files in the `nabeh-reports` bucket |
+| **Mailpit (SMTP Inbox)** | [`http://localhost/mailpit`](http://localhost/mailpit) | Capture and inspect scheduled report emails sent to `admin@nabeh.local` |
 | **Redis Insight** | [`http://localhost/redis`](http://localhost/redis) | Browse the RediSearch schema vector index, SQL cache, memory, and HTTP sessions |
 | **OpenObserve (OTel)** | [`http://localhost/openobserve`](http://localhost/openobserve) | `root@example.com` / `Nabeh-0bserve!` — Distributed traces, logs, and metrics |
 | **Traefik Dashboard** | [`http://localhost/traefik`](http://localhost/traefik) | Active HTTP routes and service health |
@@ -466,6 +470,6 @@ docker compose -f docker/compose/compose.yaml up -d --force-recreate nabeh-serve
 - **[Semantic Layer Reference](semantic-layer-reference.md)** — Point Nabeh at your own database by defining tables, joins, business glossary terms, `denyColumns`, and verified queries in `semantic.yaml`.
 - **[Configuration Reference](configuration.md)** — Full list of `nabeh.*` properties, caching, memory, schema linking, and concurrency tuning.
 - **[Security & Hardening Guide](security.md)** — Read-only database user setup (PostgreSQL, MySQL, H2), OIDC/Keycloak login, and production hardening.
-- **[Report Generation](reports.md)** & **[Saved Queries](saved-queries.md)** — Async CSV/XLSX exports, S3 storage, favorites, and cron-scheduled reports.
+- **[Report Generation](reports.md)**, **[Saved Queries](saved-queries.md)**, & **[Scheduled Report Notifications](notifications.md)** — Async CSV/XLSX exports, S3 storage, favorites, cron schedules, and In-App / SMTP notifications.
 - **[MCP Server & Agent Tools](mcp.md)** — Connect Claude Desktop, Cursor, or custom AI agents to `http://localhost/mcp`.
 - **[Observability](observability.md)** — Inspecting traces, logs, metrics, and health diagnostics.

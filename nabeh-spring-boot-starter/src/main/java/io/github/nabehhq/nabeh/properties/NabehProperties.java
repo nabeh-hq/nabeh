@@ -24,6 +24,7 @@ public class NabehProperties {
     private final Persistence persistence = new Persistence();
     private final Guard guard = new Guard();
     private final Report report = new Report();
+    private final Notification notification = new Notification();
     private final RunSql runSql = new RunSql();
     private final Audit audit = new Audit();
     private final ChatHistory chatHistory = new ChatHistory();
@@ -97,6 +98,10 @@ public class NabehProperties {
 
     public Report getReport() {
         return report;
+    }
+
+    public Notification getNotification() {
+        return notification;
     }
 
     public RunSql getRunSql() {

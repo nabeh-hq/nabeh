@@ -1,4 +1,5 @@
 import { ReportFormat, ReportStatus } from './report.models';
+import { ScheduleNotifications, ScheduleNotificationsRequest } from './notification.models';
 
 /** One saved-query favorite as the API returns it (§7 / Appendix A). */
 export interface SavedQuery {
@@ -47,6 +48,7 @@ export interface Schedule {
   lastReportId?: string | null;
   lastOutcome?: string | null;
   mine: boolean;
+  notifications?: ScheduleNotifications | null;
 }
 
 export interface ScheduleRequest {
@@ -61,6 +63,7 @@ export interface ScheduleRequest {
   dayOfMonth?: number | null;
   cron?: string | null;
   runAt?: string | null;
+  notifications?: ScheduleNotificationsRequest | null;
 }
 
 export interface SchedulePreview {

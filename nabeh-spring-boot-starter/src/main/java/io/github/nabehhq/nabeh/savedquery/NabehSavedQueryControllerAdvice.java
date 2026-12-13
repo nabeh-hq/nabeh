@@ -83,13 +83,14 @@ public class NabehSavedQueryControllerAdvice {
         return switch (code) {
             case "UNAUTHENTICATED" -> HttpStatus.UNAUTHORIZED;
             case "SAVED_QUERY_FORBIDDEN", "SAVED_QUERIES_REQUIRE_AUTH", "REPORTS_REQUIRE_AUTH",
-                    "SCHEDULE_REQUIRES_AUTH" -> HttpStatus.FORBIDDEN;
+                    "SCHEDULE_REQUIRES_AUTH", "CUSTOM_RECIPIENT_NOT_ALLOWED" -> HttpStatus.FORBIDDEN;
             case "SAVED_QUERY_NOT_FOUND", "SCHEDULE_NOT_FOUND" -> HttpStatus.NOT_FOUND;
             case "DUPLICATE_SAVED_QUERY", "SCHEDULE_DUPLICATE", "SCHEDULE_NAME_TAKEN", "SCHEDULE_LIMIT" ->
                     HttpStatus.CONFLICT;
             case "INVALID_NAME", "INVALID_REQUEST", "INVALID_QUESTION", "INVALID_CURSOR", "UNSUPPORTED_FORMAT",
                     "SQL_TOO_LARGE", "QUESTION_REJECTED", "MUTATIVE_INTENT", "INVALID_SCHEDULE", "INVALID_TIMEZONE",
-                    "RESERVED_IDEMPOTENCY_KEY" -> HttpStatus.BAD_REQUEST;
+                    "RESERVED_IDEMPOTENCY_KEY", "INVALID_NOTIFICATION_EMAIL", "INVALID_NOTIFICATION_EVENT" ->
+                    HttpStatus.BAD_REQUEST;
             case "TOO_MANY_ACTIVE_REPORTS", "QUEUE_FULL" -> HttpStatus.TOO_MANY_REQUESTS;
             case "QUEUE_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
             case "STORAGE_ERROR", "INTERNAL", "INTERNAL_ERROR" -> HttpStatus.INTERNAL_SERVER_ERROR;
@@ -126,14 +127,18 @@ public class NabehSavedQueryControllerAdvice {
             case "INVALID_SCHEDULE" -> "The schedule is invalid";
             case "INVALID_TIMEZONE" -> "The timezone is invalid";
             case "RESERVED_IDEMPOTENCY_KEY" -> "That Idempotency-Key prefix is reserved";
+            case "INVALID_NOTIFICATION_EMAIL" -> "Notification email address is invalid";
+            case "INVALID_NOTIFICATION_EVENT" -> "Invalid notification event";
+            case "CUSTOM_RECIPIENT_NOT_ALLOWED" -> "Custom notification email recipients are disabled";
             default -> "Saved query processing failed";
         };
     }
 
-    /** Dialogs show the compiler's sentence under the field for these two codes. */
+    /** Dialogs show the compiler's sentence under the field for these codes. */
     private static String specificDetail(String code, @Nullable String message) {
-        if (("INVALID_SCHEDULE".equals(code) || "INVALID_TIMEZONE".equals(code)) && message != null
-                && !message.isBlank()) {
+        if (("INVALID_SCHEDULE".equals(code) || "INVALID_TIMEZONE".equals(code)
+                || "INVALID_NOTIFICATION_EMAIL".equals(code) || "INVALID_NOTIFICATION_EVENT".equals(code))
+                && message != null && !message.isBlank()) {
             return message;
         }
         return safeMessage(code);

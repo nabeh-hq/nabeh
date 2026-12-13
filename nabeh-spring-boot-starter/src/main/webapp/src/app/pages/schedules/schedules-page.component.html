@@ -104,9 +104,19 @@
               <td pFrozenColumn [frozen]="isPinned(col.field)" alignFrozen="left">
                 @switch (col.field) {
                   @case ('name') {
-                    <p-button styleClass="name-link" [link]="true" (onClick)="openRuns(row)">
-                      <span dir="auto">{{ row.name }}</span>
-                    </p-button>
+                    <div class="name-cell">
+                      <p-button styleClass="name-link" [link]="true" (onClick)="openRuns(row)">
+                        <span dir="auto">{{ row.name }}</span>
+                      </p-button>
+                      @if (row.notifications?.emailEnabled) {
+                        <span
+                          class="notif-indicators"
+                          [pTooltip]="notificationTooltip(row)"
+                          tooltipPosition="top">
+                          <i class="pi pi-envelope" aria-label="Email notifications enabled"></i>
+                        </span>
+                      }
+                    </div>
                   }
                   @case ('state') {
                     <p-tag [value]="status(row).label" [severity]="status(row).severity" />
@@ -223,9 +233,3 @@
   [visible]="dialogOpen()"
   (visibleChange)="dialogOpen.set($event)">
 </nabeh-schedule-dialog>
-<nabeh-schedule-report-dialog
-  [reportId]="reportId()"
-  [scheduleName]="reportScheduleName()"
-  [visible]="reportOpen()"
-  (visibleChange)="reportOpen.set($event)">
-</nabeh-schedule-report-dialog>

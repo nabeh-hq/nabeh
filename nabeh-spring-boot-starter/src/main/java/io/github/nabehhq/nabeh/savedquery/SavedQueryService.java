@@ -462,9 +462,10 @@ public class SavedQueryService implements SavedQueryRunTracker {
             return; // already gone: DELETE stays idempotent
         }
         requireCreator(row, caller);
-        if (repository.delete(tenantId(caller), caller.actorId(), id)) {
-            schedules.deleteBySavedQuery(id);
-        }
+        // Cancel PENDING notification deliveries before deleting the saved query, because
+        // fk_schedules_saved_query ON DELETE CASCADE would remove nabeh_schedules first.
+        schedules.deleteBySavedQuery(id);
+        repository.delete(tenantId(caller), caller.actorId(), id);
     }
 
     // ---------- Run ----------

@@ -69,11 +69,35 @@ nabeh:
       # In-memory form-login user, used when no OIDC IdP is configured.
       localUser:
         username: admin
+        email: ""
         # DelegatingPasswordEncoder hash, e.g. "{bcrypt}$2a$12$..." — stored in a
         # Kubernetes Secret, never commit a real one. Generate with:
         #   htpasswd -bnBC 12 "" 'your-password' | tr -d ':\n'
         password: ""
         roles: NABEH_ADMIN,NABEH_USER
+  notification:
+    enabled: true
+    publicBaseUrl: ""
+    allowInsecureBaseUrl: false
+    inApp:
+      enabled: true
+    email:
+      enabled: false
+      from: ""
+      fromName: "Nabeh Reports"
+      replyTo: ""
+      subjectPrefix: "[Nabeh]"
+      allowCustomRecipient: false
+      allowedDomains: ""
+      smtp:
+        host: ""
+        port: 587
+        auth: true
+        username: ""
+        password: ""
+        starttlsEnabled: true
+        starttlsRequired: true
+        sslEnabled: false
   otel:
     enabled: false
     includeStatement: false
