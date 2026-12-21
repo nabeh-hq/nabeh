@@ -261,7 +261,7 @@ SSE `error` events carry `{code, title, message}`.
 Nabeh's web interface and REST/SSE endpoints integrate with Spring Security.
 
 ### CSRF Protection
-The bundled Angular UI reads the `XSRF-TOKEN` cookie or the `<meta name="_csrf">` / `<meta name="_csrf_header">` tags and attaches the header to mutating requests (`/nabeh/api/ask`, `/nabeh/api/ask/page`, `/nabeh/api/ask/stream`, `/nabeh/api/feedback`, `/nabeh/api/memory/**`, `/nabeh/api/reports/**`, `/nabeh/api/saved-queries/**`, `/nabeh/api/schedules/**`, and `/nabeh/api/chats/**`).
+The bundled Angular UI reads the `XSRF-TOKEN` cookie or the `<meta name="_csrf">` / `<meta name="_csrf_header">` tags and attaches the header to mutating requests (`/nabeh/api/ask`, `/nabeh/api/ask/page`, `/nabeh/api/ask/stream`, `/nabeh/api/feedback`, `/nabeh/api/memory/**`, `/nabeh/api/reports/**`, `/nabeh/api/saved-queries/**`, `/nabeh/api/schedules/**`, `/nabeh/api/notifications/**`, and `/nabeh/api/chats/**`).
 
 ### Server distribution: built-in authentication
 
@@ -274,8 +274,11 @@ session — no access token or JWT is ever handed to the browser, which only hol
 (HttpOnly) and `XSRF-TOKEN`. `/nabeh/api/me` returns just the display name and authorities for the
 Angular UI.
 
+For email download deep links (`{publicBaseUrl}{webPath}/?download={reportId}`), `NabehSecurityConfig` configures an HPP-safe `HttpSessionRequestCache` matcher that saves **only** unauthenticated `GET` requests to `${webPath}` or `${webPath}/` carrying a single valid `download` parameter matching `^[A-Za-z0-9_-]{1,64}$`, resuming back to `/?download={reportId}` after form or OIDC login while leaving API/asset paths uncached. `ServerCallerEmailResolver` resolves the creator's email from verified OIDC `email` claims (`email_verified` unset or `true`) or `nabeh.security.auth.local.users[].email`.
+
 ```properties
 nabeh.security.auth.local.users[0].username=admin
+nabeh.security.auth.local.users[0].email=admin@nabeh.local
 nabeh.security.auth.local.users[0].password={bcrypt}$2a$12$...
 nabeh.security.auth.local.users[0].roles=NABEH_ADMIN,NABEH_USER,NABEH_MCP_ASK,NABEH_MCP_SCHEMA,NABEH_MCP_SQL
 server.servlet.session.cookie.http-only=true

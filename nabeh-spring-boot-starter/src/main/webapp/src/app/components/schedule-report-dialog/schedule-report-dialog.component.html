@@ -10,7 +10,9 @@
     <p>This file is no longer available.</p>
   } @else if (report(); as file) {
     <dl>
-      <dt>Schedule</dt><dd dir="auto">{{ scheduleName() }}</dd>
+      @if (scheduleName()) {
+        <dt>Schedule</dt><dd dir="auto">{{ scheduleName() }}</dd>
+      }
       <dt>Saved query</dt><dd dir="auto">{{ file.question }}</dd>
       <dt>Status</dt><dd>{{ file.status }}</dd>
       <dt>Format</dt><dd>{{ file.format }}</dd>
@@ -24,8 +26,10 @@
     <p>Loading…</p>
   }
   <ng-template pTemplate="footer">
-    @if (report() && !missing()) {
-      <p-button label="Download" (onClick)="download()" />
+    @if (report(); as file) {
+      @if (!missing() && file.status === 'READY') {
+        <p-button label="Download" (onClick)="download()" />
+      }
     }
     <p-button label="Close" styleClass="p-button-text" (onClick)="visible.set(false)" />
   </ng-template>

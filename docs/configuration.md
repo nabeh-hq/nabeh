@@ -163,7 +163,7 @@ Controls deterministic, zero-LLM conversational continuation (`"more"`, `"contin
 |---|---|---|---|
 | `nabeh.liquibase.enabled` | `false` | Boolean | Runs Nabeh's bundled Liquibase changelog (`classpath:db/changelog/db.changelog-master.yaml`) on `nabehPersistenceDataSource` using per-feature context filtering (`feedback-jdbc`, `memory-jdbc`, `schema-jdbc`, `audit-jdbc`, `report-jdbc`, `chat-jdbc`, `continuation-jdbc`, `session-jdbc`). Requires Liquibase on the classpath and `nabeh.persistence.jdbc.url`. Default `false` in the starter to avoid conflicts with host migration tools; `nabeh-server` sets `true`. |
 
-Hosts that manage database migrations with their own tool should leave `nabeh.liquibase.enabled=false` and apply the bundled reference DDL scripts under `classpath:db/sql/001-feedback.sql` through `010-sessions.sql`.
+Hosts that manage database migrations with their own tool should leave `nabeh.liquibase.enabled=false` and apply the bundled reference DDL scripts under `classpath:db/sql/001-feedback.sql` through `011-notifications.sql`.
 
 ### Human-in-the-Loop Feedback (`Feedback`)
 
@@ -238,7 +238,7 @@ enabled with reports and share `nabeh.report.enabled` and `nabeh.report.metadata
 | `nabeh.report.s3.presigned-download` | `true` | Boolean | Redirect to a presigned URL when the backend supports it. |
 | `nabeh.report.s3.presigned-ttl` | `5m` | Duration | `1m..1h`. |
 | `nabeh.report.local.path` | `data/reports` | String | Writable report directory; resolved paths must stay under this root. |
-| `nabeh.report.metadata.store` | `auto` | String | `auto`, `memory`, or `jdbc`. `auto` uses JDBC when a writable persistence DataSource exists. Tables (`nabeh_reports`, `nabeh_saved_queries`, `nabeh_schedules`, `nabeh_schedule_runs`) are created via `nabeh.liquibase.enabled=true` (context `report-jdbc`) or `classpath:db/sql/005-saved-queries.sql`..`007-schedules.sql`. |
+| `nabeh.report.metadata.store` | `auto` | String | `auto`, `memory`, or `jdbc`. `auto` uses JDBC when a writable persistence DataSource exists. Tables (`nabeh_reports`, `nabeh_saved_queries`, `nabeh_schedules`, `nabeh_schedule_runs`, `nabeh_notifications`, `nabeh_notification_deliveries`) are created via `nabeh.liquibase.enabled=true` (context `report-jdbc`) or `classpath:db/sql/005-saved-queries.sql`..`007-schedules.sql` and `011-notifications.sql`. |
 | `nabeh.report.schedule.enabled` | `true` | Boolean | Admit due saved-query schedules. `false` stops new fires and keeps the definitions. Requires `nabeh.report.startup-fail-orphans=true`. |
 | `nabeh.report.schedule.tick` | `1m` | Duration | `15s..5m`. Delay between due sweeps. Nothing fires during startup. |
 | `nabeh.report.schedule.max-due-per-tick` | `10` | Integer | `1..100`. How many due favorites one sweep will claim. |
@@ -246,6 +246,41 @@ enabled with reports and share `nabeh.report.enabled` and `nabeh.report.metadata
 | `nabeh.report.schedule.failure-pause-threshold` | `5` | Integer | `1..100`. Guard, schema, and unsupported-format failures in a row pause the schedule. |
 | `nabeh.report.schedule.history-size` | `30` | Integer | `1..200`. Schedule-run rows kept per schedule. |
 | `nabeh.report.schedule.max-per-query` | `20` | Integer | `1..100`. How many schedules one saved query may have. Enforced on create. |
+
+### Scheduled Report Notifications (`nabeh.notification.*`)
+
+Notifications activate automatically when `nabeh.report.enabled=true`, with the In-App center on and SMTP email delivery off until configured. See [Scheduled Report Notifications](notifications.md) for architecture, FreeMarker email delivery, deep-link flow, and API details.
+
+| Property | Default | Type | Description |
+|---|---|---|---|
+| `nabeh.notification.enabled` | `true` | Boolean | Master switch for scheduled report notifications. |
+| `nabeh.notification.public-base-url` | `""` | String | Public origin + optional proxy prefix embedded in email download links (`https://` required unless `allow-insecure-base-url=true`; must not end with `nabeh.web.path`). |
+| `nabeh.notification.allow-insecure-base-url` | `false` | Boolean | Allows `http://` base URLs for local dev / Docker Compose. |
+| `nabeh.notification.dispatch-interval` | `10s` | Duration | Poll interval for `nabeh-notify-dispatch` (`2s..5m`). |
+| `nabeh.notification.outbox-retention` | `14d` | Duration | Retention window for completed (`SENT` / `DEAD`) outbox rows (`1d..90d`). |
+| `nabeh.notification.in-app.enabled` | `true` | Boolean | Enables `/api/notifications` and the navbar notification bell. |
+| `nabeh.notification.in-app.retention` | `30d` | Duration | Inbox item TTL (`1d..365d`). |
+| `nabeh.notification.in-app.max-per-actor` | `200` | Integer | Max inbox items retained per `(tenant, actor)` (`20..2000`). |
+| `nabeh.notification.email.enabled` | `false` | Boolean | Enables transactional outbox email dispatch (requires optional `spring-boot-starter-mail` and bare `freemarker` on classpath). |
+| `nabeh.notification.email.from` | `""` | String | Sender email address (required when `email.enabled=true`). |
+| `nabeh.notification.email.from-name` | `"Nabeh Reports"` | String | Sender display name (no CR/LF). |
+| `nabeh.notification.email.reply-to` | `""` | String | Optional `Reply-To` address. |
+| `nabeh.notification.email.subject-prefix` | `"[Nabeh]"` | String | Email subject prefix (no CR/LF). |
+| `nabeh.notification.email.allow-custom-recipient` | `false` | Boolean | When `false`, emails only target the creator's resolved email; custom addresses return `403`. |
+| `nabeh.notification.email.allowed-domains` | `[]` | List<String> | Optional lowercase domain allow-list for recipient addresses. |
+| `nabeh.notification.email.max-failure-emails-per-schedule-per-day` | `3` | Integer | Daily cap on `REPORT_FAILED` emails per schedule across all outbox statuses (`1..50`). |
+| `nabeh.notification.email.smtp.host` | `""` | String | Dedicated SMTP host (isolated from host `spring.mail.*`). |
+| `nabeh.notification.email.smtp.port` | `587` | Integer | SMTP port (`1..65535`). |
+| `nabeh.notification.email.smtp.auth` | `true` | Boolean | Enable SMTP authentication (requires non-blank `username`). |
+| `nabeh.notification.email.smtp.username` | `""` | String | SMTP username. |
+| `nabeh.notification.email.smtp.password` | `""` | String | SMTP password. |
+| `nabeh.notification.email.smtp.starttls-enabled` | `true` | Boolean | Enable STARTTLS. |
+| `nabeh.notification.email.smtp.starttls-required` | `true` | Boolean | Require STARTTLS. |
+| `nabeh.notification.email.smtp.ssl-enabled` | `false` | Boolean | Enable implicit SMTPS/TLS. |
+| `nabeh.notification.email.smtp.ssl-check-server-identity` | `true` | Boolean | Enforce TLS hostname verification. |
+| `nabeh.notification.email.smtp.connection-timeout` | `5s` | Duration | SMTP connect timeout (`1s..60s`). |
+| `nabeh.notification.email.smtp.timeout` | `10s` | Duration | SMTP socket read timeout (`1s..60s`). |
+| `nabeh.notification.email.smtp.write-timeout` | `10s` | Duration | SMTP socket write timeout (`1s..60s`). |
 
 ### Guard
 
@@ -271,6 +306,7 @@ authentication-agnostic. See [Security & Hardening Guide](security.md#server-dis
 |---|---|---|---|
 | `nabeh.security.auth.local.users[]` | `[]` | List | In-memory users for local form login at `/nabeh/login`. Each entry takes `username`, `password`, and `roles`. |
 | `nabeh.security.auth.local.users[].username` | — | String | Login username for the local user entry. |
+| `nabeh.security.auth.local.users[].email` | — | String | Optional email address resolved by `ServerCallerEmailResolver` for scheduled report notifications. |
 | `nabeh.security.auth.local.users[].password` | — | String | `DelegatingPasswordEncoder` format: `{bcrypt}$2a$...`, `{argon2}$...`, or `{noop}...` for tests. Never commit a production password; override with `NABEH_SECURITY_AUTH_LOCAL_USERS_0_PASSWORD`. |
 | `nabeh.security.auth.local.users[].roles` | `NABEH_USER` | List | Spring roles without the `ROLE_` prefix. `NABEH_USER` grants access to `/nabeh/**`; `NABEH_ADMIN` additionally sees actuator health details; `NABEH_MCP` opens only `/mcp` (machine account). MCP tool roles (`NABEH_MCP_ASK`, `NABEH_MCP_SCHEMA`, `NABEH_MCP_SQL`) are checked separately by the tool authorizer. |
 | `nabeh.security.auth.oidc.enabled` | `false` | Boolean | Enables Spring Security OAuth2 login. The `keycloak` profile (`application-keycloak.properties`) turns it on. |
@@ -438,6 +474,17 @@ export NABEH_REPORT_LOCAL_PATH="/var/lib/nabeh/reports"
 export NABEH_REPORT_METADATA_STORE="jdbc"
 export NABEH_REPORT_MAX_CONCURRENT_REPORTS="2"
 
+# Scheduled report notifications
+export NABEH_NOTIFICATION_ENABLED="true"
+export NABEH_NOTIFICATION_IN_APP_ENABLED="true"
+export NABEH_NOTIFICATION_PUBLIC_BASE_URL="https://nabeh.example.com"
+export NABEH_NOTIFICATION_EMAIL_ENABLED="true"
+export NABEH_NOTIFICATION_EMAIL_FROM="noreply@example.com"
+export NABEH_NOTIFICATION_EMAIL_SMTP_HOST="smtp.example.com"
+export NABEH_NOTIFICATION_EMAIL_SMTP_PORT="587"
+export NABEH_NOTIFICATION_EMAIL_SMTP_USERNAME="smtp-user"
+export NABEH_NOTIFICATION_EMAIL_SMTP_PASSWORD="secret"
+
 # MCP tools (only when nabeh-mcp is on the classpath)
 export NABEH_MCP_ENABLED="true"
 export NABEH_MCP_MAX_PREVIEW_ROWS="100"
@@ -490,6 +537,9 @@ Every core component in Nabeh is registered with `@ConditionalOnMissingBean`, al
 | `ReportMetadataRepository` | `InMemoryReportMetadataRepository` or `JdbcReportMetadataRepository` | Implement `ReportMetadataRepository` |
 | `SavedQueryRepository` | `InMemorySavedQueryRepository` or `JdbcSavedQueryRepository` | Implement `SavedQueryRepository` |
 | `ScheduleRepository` | `InMemoryScheduleRepository` or `JdbcScheduleRepository` | Implement `ScheduleRepository` |
+| `NotificationRepository` | `InMemoryNotificationRepository` or `JdbcNotificationRepository` | Implement `NotificationRepository` |
+| `NotificationDeliveryRepository` | `InMemoryNotificationDeliveryRepository` or `JdbcNotificationDeliveryRepository` | Implement `NotificationDeliveryRepository` |
+| `CallerEmailResolver` | No-op in starter; `ServerCallerEmailResolver` in `nabeh-server` | Declare a `CallerEmailResolver` bean to resolve caller emails from your host auth |
 | `nabehPersistenceDataSource` | Pool from `nabeh.persistence.jdbc.url`, else the application DataSource (not `nabehDataSource`) | Declare this bean to point writes at a chosen pool. |
 | `nabehPersistenceRedisConnectionFactory` | Host `RedisConnectionFactory` or one built from `nabeh.persistence.redis.*` | Declare this bean to select a specific Redis connection. |
 

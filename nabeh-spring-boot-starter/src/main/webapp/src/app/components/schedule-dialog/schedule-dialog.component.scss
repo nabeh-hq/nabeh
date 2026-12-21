@@ -111,3 +111,52 @@
   cursor: pointer;
   text-decoration: underline dotted;
 }
+
+.schedule-notifications {
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  border-radius: 10px;
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 0.9rem;
+
+  legend {
+    padding: 0 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+}
+
+.recipient-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  margin-bottom: 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  font-size: 0.78rem;
+  color: var(--p-text-color, #0f172a);
+}
+
+.notify-events {
+  margin-top: 0.5rem;
+}
+
+.notify-events-label {
+  display: block;
+  font-size: 0.78rem;
+  margin-bottom: 0.4rem;
+}
+
+.notify-event-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.notify-event-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+}

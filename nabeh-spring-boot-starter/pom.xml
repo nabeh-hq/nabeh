@@ -143,6 +143,18 @@
       <artifactId>spring-boot-starter-liquibase</artifactId>
       <optional>true</optional>
     </dependency>
+
+    <!-- Optional: SMTP email dispatch and FreeMarker email template rendering for scheduled report notifications -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-mail</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>org.freemarker</groupId>
+      <artifactId>freemarker</artifactId>
+      <optional>true</optional>
+    </dependency>
   </dependencies>
 
   <build>

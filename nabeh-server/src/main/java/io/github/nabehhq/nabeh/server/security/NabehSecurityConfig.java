@@ -1,8 +1,11 @@
 package io.github.nabehhq.nabeh.server.security;
 
 import java.io.IOException;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +20,9 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.session.HttpSessionEventPublisher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import io.github.nabehhq.nabeh.server.config.NabehAuthProperties;
@@ -47,6 +52,8 @@ import jakarta.servlet.http.HttpServletResponse;
 @EnableConfigurationProperties(NabehAuthProperties.class)
 public class NabehSecurityConfig {
 
+    private static final Pattern DOWNLOAD_REPORT_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+
     /**
      * MCP clients are not browsers: they cannot follow the login form or mint a CSRF token. The streamable HTTP
      * endpoint therefore has its own stateless chain with HTTP Basic and no CSRF, accepting Nabeh users and the
@@ -71,7 +78,13 @@ public class NabehSecurityConfig {
     @Bean
     @Order(50)
     public SecurityFilterChain nabehFilterChain(HttpSecurity http, NabehAuthProperties authProps,
-            ObjectProvider<SessionRegistry> sessionRegistry) throws Exception {
+            ObjectProvider<SessionRegistry> sessionRegistry, @Value("${nabeh.web.path:/nabeh}") String webPath)
+            throws Exception {
+        String normalizedWebPath = normalizeWebPath(webPath);
+        String defaultSuccessTarget = normalizedWebPath.isEmpty() ? "/" : normalizedWebPath;
+        HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
+        requestCache.setRequestMatcher(downloadDeepLinkMatcher(normalizedWebPath));
+
         // No securityMatcher: nabeh-server is a standalone distribution, Nabeh is the whole app.
         // Covering every path also covers the OAuth2 endpoints the OIDC flow redirects through
         // (/oauth2/authorization/**, /login/oauth2/code/**).
@@ -81,8 +94,9 @@ public class NabehSecurityConfig {
                 .permitAll().requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                 .requestMatchers("/nabeh/api/**").hasAnyRole("NABEH_USER", "NABEH_ADMIN").requestMatchers("/nabeh/**")
                 .hasAnyRole("NABEH_USER", "NABEH_ADMIN").anyRequest().authenticated())
+                .requestCache(cache -> cache.requestCache(requestCache))
                 .formLogin(form -> form.loginPage("/nabeh/login").loginProcessingUrl("/nabeh/login")
-                        .defaultSuccessUrl("/nabeh", true).failureUrl("/nabeh/login-error").permitAll())
+                        .defaultSuccessUrl(defaultSuccessTarget, false).failureUrl("/nabeh/login-error").permitAll())
                 .logout(logout -> logout.logoutUrl("/nabeh/logout") // POST only: CSRF guarded
                         .logoutSuccessUrl("/nabeh/login").invalidateHttpSession(true).deleteCookies("JSESSIONID")
                         .clearAuthentication(true))
@@ -107,7 +121,7 @@ public class NabehSecurityConfig {
                         }));
 
         if (authProps.getOidc().isEnabled()) {
-            http.oauth2Login(oauth2 -> oauth2.loginPage("/nabeh/login").defaultSuccessUrl("/nabeh", true));
+            http.oauth2Login(oauth2 -> oauth2.loginPage("/nabeh/login").defaultSuccessUrl(defaultSuccessTarget, false));
         }
 
         // Spring Security removes the XSRF-TOKEN cookie when a login succeeds (token rotation)
@@ -137,6 +151,44 @@ public class NabehSecurityConfig {
             }
             filterChain.doFilter(request, response);
         }
+    }
+
+    private static RequestMatcher downloadDeepLinkMatcher(String normalizedWebPath) {
+        String pathWithSlash = normalizedWebPath.isEmpty() ? "/" : normalizedWebPath + "/";
+        return request -> {
+            if (!"GET".equalsIgnoreCase(request.getMethod())) {
+                return false;
+            }
+            String contextPath = request.getContextPath() == null ? "" : request.getContextPath();
+            String uri = request.getRequestURI();
+            String path = uri != null && uri.startsWith(contextPath) ? uri.substring(contextPath.length()) : uri;
+            boolean pathMatches = (!normalizedWebPath.isEmpty() && normalizedWebPath.equals(path))
+                    || pathWithSlash.equals(path) || (normalizedWebPath.isEmpty() && "".equals(path));
+            if (!pathMatches) {
+                return false;
+            }
+            Map<String, String[]> params = request.getParameterMap();
+            if (params.size() != 1) {
+                return false;
+            }
+            String[] values = request.getParameterValues("download");
+            return values != null && values.length == 1 && values[0] != null
+                    && DOWNLOAD_REPORT_ID_PATTERN.matcher(values[0]).matches();
+        };
+    }
+
+    private static String normalizeWebPath(String webPath) {
+        if (webPath == null || webPath.isBlank() || "/".equals(webPath.trim())) {
+            return "";
+        }
+        String normalized = webPath.trim();
+        if (!normalized.startsWith("/")) {
+            normalized = "/" + normalized;
+        }
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
     }
 
     /**

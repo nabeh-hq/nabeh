@@ -1,5 +1,6 @@
 package io.github.nabehhq.nabeh.report.web;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
@@ -62,6 +63,21 @@ public class NabehReportController {
     @GetMapping(path = "/{reportId}/download")
     public ResponseEntity<?> download(@PathVariable("reportId") String reportId, HttpServletRequest servletRequest) {
         ReportGenerationService.DownloadResult result = service.download(reportId, servletRequest);
+        if (acceptsJson(servletRequest)) {
+            if (result.type == ReportGenerationService.DownloadResult.Type.PRE_SIGNED) {
+                return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                        .body(new ReportDtos.DownloadTarget("PRE_SIGNED", result.url));
+            }
+            if (result.stream != null && result.stream.inputStream != null) {
+                try {
+                    result.stream.inputStream.close();
+                } catch (IOException ignored) {
+                }
+            }
+            String streamUrl = basePath + "/api/reports/" + reportId + "/download";
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                    .body(new ReportDtos.DownloadTarget("STREAM", streamUrl));
+        }
         if (result.type == ReportGenerationService.DownloadResult.Type.PRE_SIGNED) {
             return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(result.url)).build();
         }
@@ -70,6 +86,24 @@ public class NabehReportController {
                 .contentType(MediaType.parseMediaType(stream.contentType)).contentLength(stream.contentLength)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + stream.filename + "\"");
         return builder.body(new InputStreamResource(stream.inputStream));
+    }
+
+    private static boolean acceptsJson(HttpServletRequest request) {
+        String accept = request.getHeader(HttpHeaders.ACCEPT);
+        if (accept == null || accept.isBlank()) {
+            return false;
+        }
+        try {
+            for (MediaType mediaType : MediaType.parseMediaTypes(accept)) {
+                if (!mediaType.isWildcardType() && !mediaType.isWildcardSubtype()
+                        && MediaType.APPLICATION_JSON.isCompatibleWith(mediaType)) {
+                    return true;
+                }
+            }
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+        return false;
     }
 
     @PostMapping(path = "/{id}/cancel")

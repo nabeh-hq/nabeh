@@ -14,10 +14,10 @@ import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 import { ScheduleService } from '../../core/services/schedule.service';
 import { SavedQueryService } from '../../core/services/saved-query.service';
+import { ReportService } from '../../core/services/report.service';
 import { LayoutService } from '../../core/services/layout.service';
 import { Schedule } from '../../core/models/saved-query.models';
 import { ScheduleDialogComponent } from '../../components/schedule-dialog/schedule-dialog.component';
-import { ScheduleReportDialogComponent } from '../../components/schedule-report-dialog/schedule-report-dialog.component';
 import { ScheduleRunsDialogComponent } from '../../components/schedule-runs-dialog/schedule-runs-dialog.component';
 
 type TagSeverity = 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast';
@@ -46,7 +46,6 @@ interface ScheduleColumn {
     TagModule,
     TooltipModule,
     ScheduleDialogComponent,
-    ScheduleReportDialogComponent,
     ScheduleRunsDialogComponent
   ],
   templateUrl: './schedules-page.component.html',
@@ -55,14 +54,12 @@ interface ScheduleColumn {
 export class SchedulesPageComponent implements OnInit {
   readonly schedules = inject(ScheduleService);
   private readonly savedQueries = inject(SavedQueryService);
+  private readonly reportService = inject(ReportService);
   private readonly layout = inject(LayoutService);
   private readonly confirmation = inject(ConfirmationService);
 
   readonly editing = signal<Schedule | null>(null);
   readonly dialogOpen = signal(false);
-  readonly reportId = signal<string | null>(null);
-  readonly reportScheduleName = signal('');
-  readonly reportOpen = signal(false);
   readonly runningId = signal<string | null>(null);
   readonly runsSchedule = signal<Schedule | null>(null);
   readonly runsOpen = signal(false);
@@ -168,9 +165,15 @@ export class SchedulesPageComponent implements OnInit {
   }
 
   openReport(row: Schedule, reportId: string): void {
-    this.reportScheduleName.set(row.name);
-    this.reportId.set(reportId);
-    this.reportOpen.set(true);
+    this.reportService.openReportDialog(reportId, row.name, false);
+  }
+
+  notificationTooltip(row: Schedule): string {
+    const notif = row.notifications;
+    if (!notif?.emailEnabled) return '';
+    const target = notif.emailAddress ? `Email (${notif.emailAddress})` : 'Email';
+    const events = notif.events?.length ? notif.events.join(', ') : 'none';
+    return `${target} · Events: ${events}`;
   }
 
   edit(row: Schedule): void {

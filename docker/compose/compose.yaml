@@ -8,6 +8,7 @@ services:
   #   http://localhost/redis            Redis Insight (redis-stack)
   #   http://localhost/traefik          Traefik dashboard
   #   http://localhost/openobserve    OpenObserve (logs, metrics, traces)
+  #   http://localhost/mailpit        Mailpit SMTP capture UI
   # / redirects to /nabeh.
   traefik:
     image: traefik:v3.7.17
@@ -238,6 +239,28 @@ services:
     # No healthcheck: the runtime image ships no shell or HTTP client, and the server
     # does not wait for this container — export errors are dropped.
 
+  # Local SMTP capture + web inbox (http://localhost/mailpit).
+  # SMTP (:1025) stays internal on the nabeh network; only the UI (:8025) is routed via Traefik.
+  mailpit:
+    image: axllent/mailpit:v1.24
+    container_name: nabeh-mailpit
+    environment:
+      MP_WEBROOT: /mailpit
+      MP_DATABASE: /data/mailpit.db
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.mailpit.rule=Path(`/mailpit`) || PathPrefix(`/mailpit/`)
+      - traefik.http.routers.mailpit.entrypoints=web
+      - traefik.http.services.mailpit.loadbalancer.server.port=8025
+    volumes:
+      - nabeh-mailpit-data:/data
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   nabeh-server:
     image: ${NABEH_IMAGE:-ghcr.io/nabeh-hq/nabeh-server:0.1.0}
     # Pulls the published GHCR image by default (`docker compose up -d`).
@@ -258,6 +281,8 @@ services:
         condition: service_healthy
       garage:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
     env_file:
       - .env
     environment:
@@ -265,6 +290,17 @@ services:
       SPRING_AI_OLLAMA_BASE_URL: http://host.docker.internal:11434
       NABEH_SEMANTIC_FILES: file:/config/semantic.yaml
       NABEH_AI_REQUEST_TIMEOUT: "120s"
+      NABEH_NOTIFICATION_ENABLED: ${NABEH_NOTIFICATION_ENABLED:-true}
+      NABEH_NOTIFICATION_PUBLIC_BASE_URL: ${NABEH_NOTIFICATION_PUBLIC_BASE_URL:-http://localhost}
+      NABEH_NOTIFICATION_ALLOW_INSECURE_BASE_URL: ${NABEH_NOTIFICATION_ALLOW_INSECURE_BASE_URL:-true}
+      NABEH_NOTIFICATION_EMAIL_ENABLED: ${NABEH_NOTIFICATION_EMAIL_ENABLED:-true}
+      NABEH_NOTIFICATION_EMAIL_FROM: ${NABEH_NOTIFICATION_EMAIL_FROM:-noreply@nabeh.local}
+      NABEH_NOTIFICATION_EMAIL_FROM_NAME: ${NABEH_NOTIFICATION_EMAIL_FROM_NAME:-Nabeh Reports}
+      NABEH_NOTIFICATION_EMAIL_SMTP_HOST: ${NABEH_NOTIFICATION_EMAIL_SMTP_HOST:-mailpit}
+      NABEH_NOTIFICATION_EMAIL_SMTP_PORT: ${NABEH_NOTIFICATION_EMAIL_SMTP_PORT:-1025}
+      NABEH_NOTIFICATION_EMAIL_SMTP_AUTH: ${NABEH_NOTIFICATION_EMAIL_SMTP_AUTH:-false}
+      NABEH_NOTIFICATION_EMAIL_SMTP_STARTTLS_ENABLED: ${NABEH_NOTIFICATION_EMAIL_SMTP_STARTTLS_ENABLED:-false}
+      NABEH_NOTIFICATION_EMAIL_SMTP_STARTTLS_REQUIRED: ${NABEH_NOTIFICATION_EMAIL_SMTP_STARTTLS_REQUIRED:-false}
       # Redis backs schema linking, the SQL cache, conversation memory, and
       # feedback (NABEH_SCHEMA_LINKING_STORE / NABEH_CACHE_STORE /
       # NABEH_MEMORY_STORE / NABEH_FEEDBACK_STORE in .env). All of it lives in nabeh-redis-data.
@@ -306,3 +342,4 @@ volumes:
   nabeh-ollama-data:
   nabeh-report-data:
   nabeh-openobserve-data:
+  nabeh-mailpit-data:

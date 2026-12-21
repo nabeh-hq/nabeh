@@ -18,6 +18,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
+import io.github.nabehhq.nabeh.notification.NotificationService;
+import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRepository;
 import io.github.nabehhq.nabeh.persistence.NabehPersistenceDataSources;
 import io.github.nabehhq.nabeh.pipeline.SqlPlanner;
 import io.github.nabehhq.nabeh.properties.NabehProperties;
@@ -83,11 +85,12 @@ public class NabehSavedQueryAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(ScheduleRepository.class)
     public ScheduleRepository nabehScheduleRepository(SavedQueryRepository favorites, NabehProperties properties,
-            NabehPersistenceDataSources persistenceDataSources) {
+            NabehPersistenceDataSources persistenceDataSources,
+            ObjectProvider<NotificationDeliveryRepository> deliveryRepository) {
         if (favorites instanceof JdbcSavedQueryRepository) {
-            return new JdbcScheduleRepository(persistenceDataSources.shared());
+            return new JdbcScheduleRepository(persistenceDataSources.shared(), deliveryRepository);
         }
-        return new InMemoryScheduleRepository(favorites);
+        return new InMemoryScheduleRepository(favorites, deliveryRepository);
     }
 
     @Bean
@@ -154,10 +157,11 @@ public class NabehSavedQueryAutoConfiguration {
     public ScheduleService nabehScheduleService(ScheduleRepository schedules, SavedQueryRepository repository,
             ReportMetadataRepository reportRepository, ReportGenerationService reportService, SqlPlanner planner,
             ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
-            ObjectProvider<MeterRegistry> meterRegistry, ObjectProvider<ObservationRegistry> observationRegistry) {
+            ObjectProvider<MeterRegistry> meterRegistry, ObjectProvider<ObservationRegistry> observationRegistry,
+            ObjectProvider<NotificationService> notifications) {
         return new ScheduleService(schedules, repository, reportRepository, reportService, planner, compiler,
                 properties, callerResolver, meterRegistry.getIfAvailable(),
-                observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP));
+                observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP), notifications);
     }
 
     @Bean

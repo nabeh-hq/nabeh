@@ -58,5 +58,12 @@
   (verifiedSelected)="onVerifiedQuestionSelected($event)"
   (openCatalog)="layout.showCatalog()">
 </nabeh-command-palette>
+<nabeh-schedule-report-dialog
+  [reportId]="reportService.dialogReportId()"
+  [scheduleName]="reportService.dialogScheduleName()"
+  [autoDownload]="reportService.dialogAutoDownload()"
+  [visible]="reportService.dialogOpen()"
+  (visibleChange)="reportService.onDialogVisibleChange($event)">
+</nabeh-schedule-report-dialog>
 <p-confirm-dialog appendTo="body" [dismissableMask]="true"></p-confirm-dialog>
 <p-toast position="top-center"></p-toast>

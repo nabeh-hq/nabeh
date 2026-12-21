@@ -67,6 +67,10 @@ spec:
             {{- if and (not .Values.nabeh.security.allowAnonymous) .Values.nabeh.security.auth.localUser.username }}
             - name: NABEH_SECURITY_AUTH_LOCAL_USERS_0_USERNAME
               value: {{ .Values.nabeh.security.auth.localUser.username | quote }}
+            {{- if .Values.nabeh.security.auth.localUser.email }}
+            - name: NABEH_SECURITY_AUTH_LOCAL_USERS_0_EMAIL
+              value: {{ .Values.nabeh.security.auth.localUser.email | quote }}
+            {{- end }}
             {{- if .Values.nabeh.security.auth.localUser.password }}
             - name: NABEH_SECURITY_AUTH_LOCAL_USERS_0_PASSWORD
               valueFrom:
@@ -77,6 +81,67 @@ spec:
             - name: NABEH_SECURITY_AUTH_LOCAL_USERS_0_ROLES
               value: {{ .Values.nabeh.security.auth.localUser.roles | quote }}
             {{- end }}
+            - name: NABEH_NOTIFICATION_ENABLED
+              value: {{ .Values.nabeh.notification.enabled | quote }}
+            - name: NABEH_NOTIFICATION_IN_APP_ENABLED
+              value: {{ .Values.nabeh.notification.inApp.enabled | quote }}
+            - name: NABEH_NOTIFICATION_EMAIL_ENABLED
+              value: {{ .Values.nabeh.notification.email.enabled | quote }}
+            {{- if .Values.nabeh.notification.publicBaseUrl }}
+            - name: NABEH_NOTIFICATION_PUBLIC_BASE_URL
+              value: {{ .Values.nabeh.notification.publicBaseUrl | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.notification.allowInsecureBaseUrl }}
+            - name: NABEH_NOTIFICATION_ALLOW_INSECURE_BASE_URL
+              value: {{ .Values.nabeh.notification.allowInsecureBaseUrl | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.notification.email.from }}
+            - name: NABEH_NOTIFICATION_EMAIL_FROM
+              value: {{ .Values.nabeh.notification.email.from | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.notification.email.fromName }}
+            - name: NABEH_NOTIFICATION_EMAIL_FROM_NAME
+              value: {{ .Values.nabeh.notification.email.fromName | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.notification.email.replyTo }}
+            - name: NABEH_NOTIFICATION_EMAIL_REPLY_TO
+              value: {{ .Values.nabeh.notification.email.replyTo | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.notification.email.subjectPrefix }}
+            - name: NABEH_NOTIFICATION_EMAIL_SUBJECT_PREFIX
+              value: {{ .Values.nabeh.notification.email.subjectPrefix | quote }}
+            {{- end }}
+            - name: NABEH_NOTIFICATION_EMAIL_ALLOW_CUSTOM_RECIPIENT
+              value: {{ .Values.nabeh.notification.email.allowCustomRecipient | quote }}
+            {{- if .Values.nabeh.notification.email.allowedDomains }}
+            - name: NABEH_NOTIFICATION_EMAIL_ALLOWED_DOMAINS
+              value: {{ .Values.nabeh.notification.email.allowedDomains | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.notification.email.smtp.host }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_HOST
+              value: {{ .Values.nabeh.notification.email.smtp.host | quote }}
+            {{- end }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_PORT
+              value: {{ .Values.nabeh.notification.email.smtp.port | quote }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_AUTH
+              value: {{ .Values.nabeh.notification.email.smtp.auth | quote }}
+            {{- if .Values.nabeh.notification.email.smtp.username }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_USERNAME
+              value: {{ .Values.nabeh.notification.email.smtp.username | quote }}
+            {{- end }}
+            {{- if .Values.nabeh.notification.email.smtp.password }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nabeh.fullname" . }}
+                  key: notification-smtp-password
+            {{- end }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_STARTTLS_ENABLED
+              value: {{ .Values.nabeh.notification.email.smtp.starttlsEnabled | quote }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_STARTTLS_REQUIRED
+              value: {{ .Values.nabeh.notification.email.smtp.starttlsRequired | quote }}
+            - name: NABEH_NOTIFICATION_EMAIL_SMTP_SSL_ENABLED
+              value: {{ .Values.nabeh.notification.email.smtp.sslEnabled | quote }}
             - name: NABEH_OTEL_ENABLED
               value: {{ .Values.nabeh.otel.enabled | quote }}
             - name: NABEH_OTEL_INCLUDE_STATEMENT

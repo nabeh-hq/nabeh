@@ -6,6 +6,7 @@ import { provideAnimationsAsync } from '@angular/platform-browser/animations/asy
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { AppComponent } from './app';
 import { ThemeService } from './core/services/theme.service';
+import { ReportService } from './core/services/report.service';
 import { CsrfService } from './core/services/csrf.service';
 import { CsvExportService } from './core/services/csv-export.service';
 import { ChatService } from './core/services/chat.service';
@@ -268,5 +269,36 @@ describe('AppComponent', () => {
     expect(app.reportService.readyAttentionCount()).toBe(0);
     expect(app.reportService.status()).toBe('all');
     expect(fixture.nativeElement.querySelector('nabeh-rail .rail-count.ready')).toBeNull();
+  });
+
+  it('opens shell report dialog with autoDownload when ?download= query param is present and strips param', () => {
+    const originalUrl = window.location.pathname + window.location.search + window.location.hash;
+    window.history.replaceState({}, '', '?download=rep-123');
+    try {
+      const reportService = TestBed.inject(ReportService);
+      const openSpy = spyOn(reportService, 'openReportDialog');
+      const replaceSpy = spyOn(window.history, 'replaceState').and.callThrough();
+
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.layout.view()).toBe('chat');
+      expect(openSpy).toHaveBeenCalledWith('rep-123', '', true);
+      expect(replaceSpy).toHaveBeenCalled();
+      expect(window.location.search).toBe('');
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
+  });
+
+  it('mounts only one shell ScheduleReportDialogComponent even when viewing Schedules', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const app = fixture.componentInstance;
+    fixture.detectChanges();
+
+    app.layout.showSchedules();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('nabeh-schedule-report-dialog').length).toBe(1);
   });
 });

@@ -2,6 +2,7 @@ import { Component, effect, inject, input, model, signal, untracked } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
@@ -10,7 +11,9 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { SavedQueryService } from '../../core/services/saved-query.service';
 import { ScheduleService } from '../../core/services/schedule.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { SavedQuery, Schedule, SchedulePreview, ScheduleRequest } from '../../core/models/saved-query.models';
+import { ScheduleNotificationEvent } from '../../core/models/notification.models';
 import { ReportFormat } from '../../core/models/report.models';
 
 type Preset = 'DAILY' | 'WEEKDAYS' | 'WEEKLY' | 'MONTHLY';
@@ -26,7 +29,18 @@ const ZONE_CHOICES = [
 @Component({
   selector: 'nabeh-schedule-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, DatePickerModule, DialogModule, InputTextModule, SelectModule, SelectButtonModule, ToggleSwitchModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    ButtonModule,
+    CheckboxModule,
+    DatePickerModule,
+    DialogModule,
+    InputTextModule,
+    SelectModule,
+    SelectButtonModule,
+    ToggleSwitchModule
+  ],
   templateUrl: './schedule-dialog.component.html',
   styleUrls: ['./schedule-dialog.component.scss']
 })
@@ -37,6 +51,7 @@ export class ScheduleDialogComponent {
   readonly visible = model(false);
 
   readonly savedQueryService = inject(SavedQueryService);
+  readonly notificationService = inject(NotificationService);
   private readonly schedules = inject(ScheduleService);
 
   readonly week = WEEK;
@@ -65,7 +80,6 @@ export class ScheduleDialogComponent {
   preset: Preset = 'WEEKDAYS';
   time = '08:00';
   timezone = 'UTC';
-  days = new Set<string>(['MON', 'TUE', 'WED', 'THU', 'FRI']);
   dayOfMonth = 1;
   advanced = '';
   runAtLocal = '';
@@ -73,6 +87,9 @@ export class ScheduleDialogComponent {
   timeDate = timeToDate('08:00');
   runAtDate: Date | null = null;
   monthDays = Array.from({ length: 28 }, (_, index) => index + 1);
+  notifyEmailEnabled = false;
+  notifyEmailAddress = '';
+  notifyEvents: ScheduleNotificationEvent[] = ['READY', 'FAILED', 'PAUSED'];
 
   constructor() {
     this.savedQueryService.schedulePreviews.subscribe(result => {
@@ -122,6 +139,13 @@ export class ScheduleDialogComponent {
     const body = this.payload(this.enabled);
     body.name = this.name.trim();
     body.format = this.format;
+    if (this.notificationService.enabled()) {
+      body.notifications = {
+        emailEnabled: this.notifyEmailEnabled,
+        events: [...this.notifyEvents],
+        emailAddress: this.allowCustomRecipient() ? this.notifyEmailAddress.trim() : null
+      };
+    }
     const request = existing
       ? this.schedules.patch(existing.scheduleId, body)
       : this.schedules.create(savedQueryId, body);
@@ -139,8 +163,7 @@ export class ScheduleDialogComponent {
   }
 
   onDays(next: string[]): void {
-    this.selectedDays = next;
-    this.days = new Set(next);
+    this.selectedDays = [...next];
     this.onFormChange();
   }
 
@@ -165,6 +188,33 @@ export class ScheduleDialogComponent {
     return this.savedQueryService.capabilities()?.reportTtlDays ?? 7;
   }
 
+  allowCustomRecipient(): boolean {
+    return this.notificationService.capabilities()?.allowCustomRecipient === true;
+  }
+
+  resolvedEmail(): string | null {
+    return this.notificationService.capabilities()?.resolvedEmail || null;
+  }
+
+  canUseEmail(): boolean {
+    if (!this.notificationService.emailEnabled()) return false;
+    return this.allowCustomRecipient() || Boolean(this.resolvedEmail());
+  }
+
+  hasEvent(event: ScheduleNotificationEvent): boolean {
+    return this.notifyEvents.includes(event);
+  }
+
+  toggleEvent(event: ScheduleNotificationEvent, checked: boolean): void {
+    if (checked) {
+      if (!this.notifyEvents.includes(event)) {
+        this.notifyEvents = [...this.notifyEvents, event];
+      }
+    } else {
+      this.notifyEvents = this.notifyEvents.filter(item => item !== event);
+    }
+  }
+
   private hydrate(schedule: Schedule | null, query: SavedQuery | null): void {
     const presetName = (schedule?.name ?? untracked(() => this.defaultName())?.trim() ?? '').slice(0, 120);
     this.nameTouched = schedule != null || presetName.length > 0;
@@ -177,13 +227,16 @@ export class ScheduleDialogComponent {
     this.preset = 'WEEKDAYS';
     this.time = '08:00';
     this.timeDate = timeToDate(this.time);
-    this.days = new Set(['MON', 'TUE', 'WED', 'THU', 'FRI']);
-    this.selectedDays = [...this.days];
+    this.selectedDays = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
     this.dayOfMonth = 1;
     this.runAtLocal = '';
     this.runAtDate = null;
     this.preview.set(null);
     this.previewError.set(null);
+    const notif = schedule?.notifications;
+    this.notifyEmailEnabled = notif ? notif.emailEnabled : false;
+    this.notifyEmailAddress = notif?.emailAddress ?? (this.resolvedEmail() ?? '');
+    this.notifyEvents = notif?.events ? [...notif.events] : ['READY', 'FAILED', 'PAUSED'];
     if (schedule?.kind === 'RECURRING' && schedule.cron) this.applyCron(schedule.cron);
     if (schedule?.kind === 'ONCE' && schedule.runAt) {
       this.runAtLocal = toLocalInput(schedule.runAt, schedule.timezone);
@@ -222,8 +275,7 @@ export class ScheduleDialogComponent {
     }
     if (dayOfMonth === '*' && /^[A-Za-z]{3}(,[A-Za-z]{3})*$/.test(dayOfWeek)) {
       this.preset = 'WEEKLY';
-      this.days = new Set(dayOfWeek.toUpperCase().split(','));
-      this.selectedDays = [...this.days];
+      this.selectedDays = dayOfWeek.toUpperCase().split(',');
       return;
     }
     if ((dayOfWeek === '*' || dayOfWeek === '?') && /^\d{1,2}$/.test(dayOfMonth)) {
@@ -245,7 +297,7 @@ export class ScheduleDialogComponent {
     const request: ScheduleRequest = {
       enabled, kind: 'RECURRING', timezone: this.timezone, format: this.format, preset: this.preset, time: this.time
     };
-    if (this.preset === 'WEEKLY') request.daysOfWeek = WEEK.filter(day => this.days.has(day));
+    if (this.preset === 'WEEKLY') request.daysOfWeek = WEEK.filter(day => this.selectedDays.includes(day));
     if (this.preset === 'MONTHLY') request.dayOfMonth = this.dayOfMonth;
     return request;
   }

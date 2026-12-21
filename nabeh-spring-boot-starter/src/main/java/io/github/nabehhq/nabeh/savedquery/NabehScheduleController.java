@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.github.nabehhq.nabeh.api.CallerScope;
 import io.github.nabehhq.nabeh.api.ReportStatus;
+import io.github.nabehhq.nabeh.notification.NotificationService;
 import io.github.nabehhq.nabeh.report.repository.ReportRecord;
 import io.github.nabehhq.nabeh.report.web.ReportDtos;
 import io.github.nabehhq.nabeh.savedquery.repository.ScheduleRows;
@@ -42,13 +43,30 @@ public class NabehScheduleController {
                 : (basePath.endsWith("/") ? basePath.substring(0, basePath.length() - 1) : basePath);
     }
 
+    public record NotificationsBody(@Nullable Boolean emailEnabled, @Nullable List<String> events,
+            @Nullable String emailAddress) {
+        ScheduleService.NotificationsWrite toWrite() {
+            return new ScheduleService.NotificationsWrite(emailEnabled, events, emailAddress);
+        }
+    }
+
+    public record NotificationsView(boolean emailEnabled, List<String> events, @Nullable String emailAddress) {
+    }
+
     public record Body(@Nullable String name, @Nullable Boolean enabled, @Nullable String format, @Nullable String kind,
             @Nullable String timezone, @Nullable String preset, @Nullable String time,
             @Nullable List<String> daysOfWeek, @Nullable Integer dayOfMonth, @Nullable String cron,
-            @Nullable String runAt) {
+            @Nullable String runAt, @Nullable NotificationsBody notifications) {
+        public Body(@Nullable String name, @Nullable Boolean enabled, @Nullable String format, @Nullable String kind,
+                @Nullable String timezone, @Nullable String preset, @Nullable String time,
+                @Nullable List<String> daysOfWeek, @Nullable Integer dayOfMonth, @Nullable String cron,
+                @Nullable String runAt) {
+            this(name, enabled, format, kind, timezone, preset, time, daysOfWeek, dayOfMonth, cron, runAt, null);
+        }
+
         ScheduleService.Write toWrite() {
             return new ScheduleService.Write(name, enabled, format, kind, timezone, preset, time, daysOfWeek,
-                    dayOfMonth, cron, runAt);
+                    dayOfMonth, cron, runAt, notifications == null ? null : notifications.toWrite());
         }
     }
 
@@ -56,7 +74,8 @@ public class NabehScheduleController {
             String format, String kind, boolean enabled, boolean paused, @Nullable String pausedReason,
             @Nullable String cron, @Nullable Instant runAt, String timezone, String summary,
             @Nullable Instant nextFireAt, int consecutiveFailures, @Nullable Instant lastRunAt,
-            @Nullable String lastReportId, @Nullable String lastOutcome, boolean mine) {
+            @Nullable String lastReportId, @Nullable String lastOutcome, boolean mine,
+            NotificationsView notifications) {
     }
 
     public record Page(List<Item> items, int page, int size, int total, int totalPages, @Nullable String nextCursor) {
@@ -139,10 +158,12 @@ public class NabehScheduleController {
     }
 
     private Item item(ScheduleRows.StoredSchedule row, CallerScope caller) {
+        boolean mine = caller.actorId().equals(row.actorId());
+        NotificationsView notifView = new NotificationsView(row.notifyEmailEnabled(),
+                NotificationService.parseEventTokens(row.notifyEvents()), mine ? row.notifyEmailAddress() : null);
         return new Item(row.scheduleId(), row.savedQueryId(), schedules.savedQueryName(row.savedQueryId()), row.name(),
                 row.format().id(), row.kind().name(), row.enabled(), row.paused(), row.pausedReason(), row.cron(),
                 row.runAt(), row.timezone(), schedules.summary(row), row.nextFireAt(), row.consecutiveFailures(),
-                row.lastRunAt(), schedules.visibleLastReport(caller, row), row.lastOutcome(),
-                caller.actorId().equals(row.actorId()));
+                row.lastRunAt(), schedules.visibleLastReport(caller, row), row.lastOutcome(), mine, notifView);
     }
 }

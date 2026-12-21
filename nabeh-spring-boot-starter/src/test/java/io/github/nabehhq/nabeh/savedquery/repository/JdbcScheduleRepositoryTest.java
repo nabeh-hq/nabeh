@@ -49,6 +49,7 @@ class JdbcScheduleRepositoryTest {
         try (Connection conn = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/sql/005-saved-queries.sql"));
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/sql/007-schedules.sql"));
+            ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/sql/011-notifications.sql"));
         }
     }
 
@@ -363,5 +364,84 @@ class JdbcScheduleRepositoryTest {
         StoredSchedule after = repository.findById("sch-1").get();
         assertThat(after.enabled()).isTrue();
         assertThat(after.nextFireAt()).isEqualTo(nextFire);
+    }
+
+    @Test
+    void persistsNotificationColumnsAndCancelsPendingOutboxOnDeleteAndDeleteBySavedQuery() {
+        StoredSchedule s1 = new StoredSchedule("sch-1", "sq-1", "tenant-1", "actor-1", "Daily", ReportFormat.CSV,
+                ScheduleKind.RECURRING, "0 9 * * *", null, "def-1", "UTC", true, now.plusSeconds(3600), 0, null, null,
+                null, null, now, now, true, "READY,PAUSED", "alice@company.com");
+        StoredSchedule s2 = new StoredSchedule("sch-2", "sq-1", "tenant-1", "actor-1", "Weekly", ReportFormat.XLSX,
+                ScheduleKind.RECURRING, "0 10 * * MON", null, "def-2", "UTC", true, now.plusSeconds(7200), 0, null,
+                null, null, null, now, now, true, "READY", "alice@company.com");
+        repository.insert(s1);
+        repository.insert(s2);
+
+        StoredSchedule loaded = repository.findById("sch-1").orElseThrow();
+        assertThat(loaded.notifyEmailEnabled()).isTrue();
+        assertThat(loaded.notifyEvents()).isEqualTo("READY,PAUSED");
+        assertThat(loaded.notifyEmailAddress()).isEqualTo("alice@company.com");
+
+        Timestamp ts = Timestamp.from(now);
+        jdbc.update("""
+                INSERT INTO nabeh_notifications (notification_id, event_key, tenant_id, actor_id, event_type,
+                    schedule_id, saved_query_id, report_id, title, message, read_at, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)""", "ntf-1", "sched-ready:rep-1", "tenant-1",
+                "actor-1", "REPORT_READY", "sch-1", "sq-1", "rep-1", "Daily ready", "Ready", ts, ts);
+        insertDelivery("ndl-1-pending", "k1", "sch-1", "PENDING", ts);
+        insertDelivery("ndl-1-sent", "k2", "sch-1", "SENT", ts);
+        insertDelivery("ndl-2-pending", "k3", "sch-2", "PENDING", ts);
+        insertDelivery("ndl-2-dead", "k4", "sch-2", "DEAD", ts);
+
+        repository.delete("sch-1");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM nabeh_notification_deliveries WHERE delivery_id = 'ndl-1-pending'",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM nabeh_notification_deliveries WHERE delivery_id = 'ndl-1-sent'", Integer.class))
+                        .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM nabeh_notifications WHERE notification_id = 'ntf-1'",
+                Integer.class)).isEqualTo(1);
+
+        repository.deleteBySavedQuery("sq-1");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM nabeh_notification_deliveries WHERE delivery_id = 'ndl-2-pending'",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM nabeh_notification_deliveries WHERE delivery_id = 'ndl-2-dead'", Integer.class))
+                        .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM nabeh_notifications WHERE notification_id = 'ntf-1'",
+                Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void claimDueReturnsPausedSchedulesWithRunIdForInvalidCronAndTimezone() {
+        Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
+        StoredSchedule badCron = new StoredSchedule("sch-bad-cron", "sq-1", "tenant-1", "actor-1", "Bad cron",
+                ReportFormat.CSV, ScheduleKind.RECURRING, "not a cron", null, "bad-cron", "UTC", true, dueAt, 0, null,
+                null, null, null, now, now, true, "READY,FAILED,PAUSED", "a@b.com");
+        StoredSchedule badTz = new StoredSchedule("sch-bad-tz", "sq-1", "tenant-1", "actor-1", "Bad tz",
+                ReportFormat.CSV, ScheduleKind.RECURRING, "0 8 * * *", null, "bad-tz", "Mars/Olympus", true, dueAt, 0,
+                null, null, null, null, now, now, false, "PAUSED", null);
+        repository.insert(badCron);
+        repository.insert(badTz);
+
+        ScheduleClaim claim = repository.claimDue(dueAt, 10);
+        assertThat(claim.pausedSchedules()).hasSize(2);
+        assertThat(claim.pausedSchedules()).extracting(ScheduleRows.PausedSchedule::scheduleId)
+                .containsExactlyInAnyOrder("sch-bad-cron", "sch-bad-tz");
+        assertThat(claim.pausedSchedules()).allSatisfy(p -> {
+            assertThat(p.runId()).startsWith("sr-");
+            assertThat(p.pausedReason()).isEqualTo("INVALID_CRON");
+        });
+    }
+
+    private void insertDelivery(String id, String key, String scheduleId, String status, Timestamp ts) {
+        jdbc.update("""
+                INSERT INTO nabeh_notification_deliveries (delivery_id, event_key, channel_id, tenant_id, actor_id,
+                    recipient, event_type, schedule_id, report_id, payload_json, status, attempts, max_attempts,
+                    next_attempt_at, locked_until, sent_at, last_error_code, last_error_message, created_at, updated_at)
+                VALUES (?, ?, 'email', 'tenant-1', 'actor-1', 'alice@company.com', 'REPORT_READY', ?, 'rep-1', '{}',
+                    ?, 0, 5, ?, NULL, NULL, NULL, NULL, ?, ?)""", id, key, scheduleId, status, ts, ts, ts);
     }
 }

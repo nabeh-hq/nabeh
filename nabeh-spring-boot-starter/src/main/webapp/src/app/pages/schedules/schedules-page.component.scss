@@ -151,6 +151,20 @@
   white-space: nowrap;
 }
 
+.name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.notif-indicators {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--p-text-muted-color);
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;

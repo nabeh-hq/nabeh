@@ -30,10 +30,11 @@ follows `nabeh.report.metadata.store` (`auto` | `memory` | `jdbc`):
   > are lost on restart. Schedules fire only inside this process and are lost on
   > restart. Set nabeh.report.metadata.store=jdbc (or configure
   > nabeh.persistence.*) to share them.`
-- **`jdbc`** — tables `nabeh_saved_queries`, `nabeh_schedules`, and
-  `nabeh_schedule_runs` are created via `nabeh.liquibase.enabled=true` (context
-  `report-jdbc`, changelogs `005` & `007`) or manually from
-  `classpath:db/sql/005-saved-queries.sql` and `007-schedules.sql`.
+- **`jdbc`** — tables `nabeh_saved_queries`, `nabeh_schedules`,
+  `nabeh_schedule_runs`, `nabeh_notifications`, and `nabeh_notification_deliveries`
+  are created via `nabeh.liquibase.enabled=true` (context `report-jdbc`, changelogs
+  `005`, `007`, and `011`) or manually from `classpath:db/sql/005-saved-queries.sql`,
+  `007-schedules.sql`, and `011-notifications.sql`.
 
 On startup, `nabehReportStartupRunner` runs `recoverStale → sweepExpired`, and
 `nabehSavedQueryStartupRunner` follows with `reconcileLastRuns` so stale
@@ -116,8 +117,8 @@ Base path: `${nabeh.web.path:/nabeh}/api`
 | Method & path | Purpose | Success |
 |---|---|---|
 | `GET /schedules` | List schedules (`q`, `savedQueryId`, `page`, `size` or `limit`, `cursor`) | `200 Page` |
-| `POST /saved-queries/{id}/schedules` | Create named `ONCE` or `RECURRING` schedule (creator only) | `201 Item` |
-| `PATCH /schedules/{scheduleId}` | Edit schedule metadata, cadence, timezone, or `enabled` (creator only) | `200 Item` |
+| `POST /saved-queries/{id}/schedules` | Create named `ONCE` or `RECURRING` schedule with optional `notifications` preferences (creator only) | `201 Item` |
+| `PATCH /schedules/{scheduleId}` | Edit schedule metadata, cadence, timezone, `enabled`, or `notifications` (creator only) | `200 Item` |
 | `DELETE /schedules/{scheduleId}` | Delete schedule (creator only) | `204` |
 | `POST /schedules/{scheduleId}/run` | Run schedule immediately; supports optional `Idempotency-Key` | `202` / `200 StatusResponse` |
 | `GET /schedules/{scheduleId}/runs` | Paginated run history (`page`, `size` or `limit`) | `200 Runs` |
@@ -147,6 +148,9 @@ RFC 7807 `ProblemDetail`, `code` in the body:
 | `SCHEDULE_NAME_TAKEN` | 409 | Schedule name already exists on this saved query |
 | `SCHEDULE_LIMIT` | 409 | Saved query reached `nabeh.report.schedule.max-per-query` |
 | `INVALID_CURSOR` | 400 | Malformed pagination cursor |
+| `INVALID_NOTIFICATION_EMAIL` | 400 | Missing email when enabling email notifications, invalid syntax, CR/LF, or disallowed domain |
+| `INVALID_NOTIFICATION_EVENT` | 400 | Unknown schedule notification event (allowed: `READY`, `FAILED`, `PAUSED`) |
+| `CUSTOM_RECIPIENT_NOT_ALLOWED` | 403 | Custom recipient email submitted when `nabeh.notification.email.allow-custom-recipient=false` |
 | `UNSUPPORTED_FORMAT` | 400 | e.g. `xlsx` without POI |
 | `TOO_MANY_ACTIVE_REPORTS` / `QUEUE_FULL` | 429 | Report admission limits |
 | `QUEUE_UNAVAILABLE` | 503 | `Retry-After: 5` |
@@ -179,8 +183,11 @@ outcomes (`ADMITTED`, `SKIPPED_OVERLAP`, `SKIPPED_CAP`, `SKIPPED_QUEUE`,
 
 The creator adds a schedule from the Saved card. The Scheduled page lists
 every schedule. The ticker, one thread in the process (`nabeh-schedule-tick`),
-claims due rows and admits them as the creator with origin `SCHEDULE`. It does
-not re-plan with an LLM and it does not send email. Recurring runs keep a
+claims due rows and admits them as the creator with origin `SCHEDULE`; it never
+re-plans with an LLM. Lifecycle events (`REPORT_READY`, `REPORT_FAILED`,
+`SCHEDULE_PAUSED`) enqueue in-app notifications (enabled by default) and optional
+SMTP outbox emails configured per schedule — see
+[notifications.md](notifications.md). Recurring runs keep a
 configurable minimum interval (`nabeh.report.schedule.min-interval`, default
 1 hour). A `ONCE` schedule runs at its time, including after downtime, and then
 turns off (transient `SKIPPED_OVERLAP` / `SKIPPED_CAP` / `SKIPPED_QUEUE` slots
@@ -225,7 +232,10 @@ Properties are under `nabeh.report.schedule.*` — see
   on the SQL itself.
 - **Scheduled page**: the left rail **Scheduled** button opens the full
   Schedules management page with search, pause/resume toggles, manual **Run now**,
-  create/edit schedule dialogs, and the run-history modal.
+  email notification indicators (envelope icon), create/edit schedule dialogs
+  (including the **Email notifications** section for opting in to Email alerts,
+  recipient preview/override, and `READY`/`FAILED`/`PAUSED` triggers), the
+  run-history modal, and the always-on **Navbar Notification Center** bell popover.
 - **Actions**: **Run** (opens a format dialog, preselected to the favorite's
   format, then queues a report and opens the Reports panel), **Copy SQL**
   (disabled with the redaction notice when withheld), and for the creator only

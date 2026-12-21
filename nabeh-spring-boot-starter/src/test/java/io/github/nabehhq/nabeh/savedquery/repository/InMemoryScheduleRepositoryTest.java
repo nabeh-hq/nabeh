@@ -6,10 +6,16 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 import io.github.nabehhq.nabeh.api.ReportFormat;
 import io.github.nabehhq.nabeh.api.SavedQuery;
 import io.github.nabehhq.nabeh.api.ScheduleKind;
+import io.github.nabehhq.nabeh.notification.NotificationEventType;
+import io.github.nabehhq.nabeh.notification.repository.InMemoryNotificationDeliveryRepository;
+import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRecord;
+import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRecord.DeliveryStatus;
+import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRepository;
 import io.github.nabehhq.nabeh.savedquery.repository.ScheduleRows.ScheduleClaim;
 import io.github.nabehhq.nabeh.savedquery.repository.ScheduleRows.ScheduleRunRow;
 import io.github.nabehhq.nabeh.savedquery.repository.ScheduleRows.StoredSchedule;
@@ -372,5 +378,45 @@ class InMemoryScheduleRepositoryTest {
         StoredSchedule after = repository.findById("sch-1").get();
         assertThat(after.enabled()).isTrue();
         assertThat(after.nextFireAt()).isEqualTo(now.plusSeconds(7200));
+    }
+
+    @Test
+    void deleteAndDeleteBySavedQueryCancelPendingDeliveries() {
+        InMemoryNotificationDeliveryRepository deliveries = new InMemoryNotificationDeliveryRepository();
+        ObjectProvider<NotificationDeliveryRepository> provider = new ObjectProvider<>() {
+            @Override
+            public NotificationDeliveryRepository getObject() {
+                return deliveries;
+            }
+
+            @Override
+            public NotificationDeliveryRepository getIfAvailable() {
+                return deliveries;
+            }
+
+            @Override
+            public NotificationDeliveryRepository getIfUnique() {
+                return deliveries;
+            }
+        };
+        InMemoryScheduleRepository repoWithDeliveries = new InMemoryScheduleRepository(favorites, provider);
+        repoWithDeliveries.insert(schedule("sch-1"));
+        repoWithDeliveries.insert(schedule("sch-2"));
+        deliveries.insertIgnore(new NotificationDeliveryRecord("ndl-1", "k1", "email", "tenant-1", "actor-1", "a@b.com",
+                NotificationEventType.REPORT_READY, "sch-1", "rep-1", "{}", DeliveryStatus.PENDING, 0, 5, now, null,
+                null, null, null, now, now));
+        deliveries.insertIgnore(new NotificationDeliveryRecord("ndl-2", "k2", "email", "tenant-1", "actor-1", "a@b.com",
+                NotificationEventType.REPORT_READY, "sch-1", "rep-2", "{}", DeliveryStatus.SENT, 1, 5, now, null, now,
+                null, null, now, now));
+        deliveries.insertIgnore(new NotificationDeliveryRecord("ndl-3", "k3", "email", "tenant-1", "actor-1", "a@b.com",
+                NotificationEventType.REPORT_READY, "sch-2", "rep-3", "{}", DeliveryStatus.PENDING, 0, 5, now, null,
+                null, null, null, now, now));
+
+        repoWithDeliveries.delete("sch-1");
+        assertThat(deliveries.findById("ndl-1")).isEmpty();
+        assertThat(deliveries.findById("ndl-2")).isPresent();
+
+        repoWithDeliveries.deleteBySavedQuery("sq-1");
+        assertThat(deliveries.findById("ndl-3")).isEmpty();
     }
 }

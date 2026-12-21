@@ -43,12 +43,13 @@ Each observation is one span. Children are the work done while that observation'
 | `http.server.requests` | Spring MVC | The HTTP request. The query string is removed from `uri` and `http.url`. |
 | `nabeh.report` | `ReportGenerationService` worker | A root span for the file job. It is not a child of the request that admitted it. |
 | `nabeh.schedule` | `ScheduleService.tick` | One root span for a scheduler tick. |
+| `nabeh.notification` | `NotificationDispatcher.processCandidate` | One root span per outbox delivery attempt (`channel`, `eventType`, `outcome`, `error`). |
 | `nabeh.mcp` | `NabehMcpTools` | One span per tool call. |
 | `nabeh.chat.title` | `NabehChatHistory.scheduleTitle` | Root span for async chat title generation, with a span link to the ask trace. |
 
 `nabeh.report` and `nabeh.chat.title` carry a span link back to the trace that initiated the work (for reports, the admitting HTTP request or `nabeh.schedule` span; for chat titles, the `nabeh.ask` span). The initiating span is not held open while the background job runs. If that moment has no W3C trace id, the background span starts with no link. A link is 32 hex characters for the trace id and 16 for the span id. Anything else is ignored.
 
-Low-cardinality keys on Nabeh spans: `stage`, `attempt`, `outcome`, `cache`, `fastMode`, `dialect`, `error`, `tool`, `format`, `origin`, `continuation` (`true` or `false` on every `nabeh.ask` span), `continuation.action` (`next_page`, `next_n`, `prev_page`, `goto_page`, `show_all`, `page_fetch`), `continuation.outcome` (`success`, `cap_reached`, `exhausted`, `no_context`, `boundary`, `invalid`, `expired`, `budget_exceeded`, `error`) (`model` is also permitted by the export allowlist, while Spring AI records `gen_ai.request.model` / `gen_ai.response.model`). Continuation and cursor spans record `cache=bypass`, and zero-DB continuation boundary notices record `outcome=boundary`. High-cardinality keys: `nabeh.actor`, `nabeh.tenant`, and `rowCount`. They are never meter tags.
+Low-cardinality keys on Nabeh spans: `stage`, `attempt`, `outcome`, `cache`, `fastMode`, `dialect`, `error`, `tool`, `format`, `origin`, `channel`, `eventType`, `continuation` (`true` or `false` on every `nabeh.ask` span), `continuation.action` (`next_page`, `next_n`, `prev_page`, `goto_page`, `show_all`, `page_fetch`), `continuation.outcome` (`success`, `cap_reached`, `exhausted`, `no_context`, `boundary`, `invalid`, `expired`, `budget_exceeded`, `error`) (`model` is also permitted by the export allowlist, while Spring AI records `gen_ai.request.model` / `gen_ai.response.model`). Continuation and cursor spans record `cache=bypass`, and zero-DB continuation boundary notices record `outcome=boundary`. High-cardinality keys: `nabeh.actor`, `nabeh.tenant`, and `rowCount`. They are never meter tags.
 
 `nabeh.question` and `nabeh.sql` are added only when `nabeh.otel.include-statement=true`. When enabled, `nabeh.question` is recorded on `nabeh.ask` (using `rootQuestion` on `fetchPage`) and `nabeh.mcp`; `nabeh.sql` is recorded on `nabeh.ask` (once execution succeeds), on `nabeh.mcp`, and on the `GENERATE`, `VALIDATE`, and `EXECUTE` stage spans (plus continuation `EXPLAIN` spans; planner `EXPLAIN` spans do not carry SQL). Both values are cut at `nabeh.otel.statement-max-length` (default 4096) and end with `…[truncated]`. The jar default is `false`. Startup logs a warning that names the receiver host when the flag is true.
 
@@ -58,7 +59,7 @@ Stage timers are separate from these spans. See Metrics.
 
 Meters are registered on the application's `MeterRegistry`. Actuator exposes them at `/actuator/metrics` when that endpoint is enabled. The server exposes `health`, `info`, and `metrics`.
 
-Observation names are not meters for the main pipeline spans. `NabehObservationMeterFilter` drops `nabeh.ask`, `nabeh.stage`, `nabeh.mcp`, `nabeh.report`, and `nabeh.schedule` by exact name so Micrometer does not also publish a timer for each span (`nabeh.chat.title` and `jdbc.query` are not in that filter list). Names that only share a prefix, such as `nabeh.asks` and `nabeh.stage.generate`, stay.
+Observation names are not meters for the main pipeline spans. `NabehObservationMeterFilter` drops `nabeh.ask`, `nabeh.stage`, `nabeh.mcp`, `nabeh.report`, `nabeh.schedule`, and `nabeh.notification` by exact name so Micrometer does not also publish a timer for each span (`nabeh.chat.title` and `jdbc.query` are not in that filter list). Names that only share a prefix, such as `nabeh.asks` and `nabeh.stage.generate`, stay.
 
 Each `nabeh.stage.{stage}` timer is registered at zero during startup (`interpret`, `plan`, `generate`, `validate`, `explain`, `execute`, `answer`). The first recording is then an increase a chart can see. The report worker records `nabeh.stage.explain` from the dry-run timing when that check ran.
 
@@ -82,6 +83,11 @@ Each `nabeh.stage.{stage}` timer is registered at zero during startup (`interpre
 | `nabeh.schedule.tick` | Timer | none | One scheduler tick. |
 | `nabeh.schedule.slots` | Counter | `outcome` (`claimed`, `lost_claim`, `INVALID_CRON`, `SKIPPED_OVERLAP`, `ADMITTED`, `SKIPPED_CAP`, `SKIPPED_QUEUE`, `REJECTED`) | Slots claimed, lost, skipped, admitted, or rejected on a tick. |
 | `nabeh.schedule.paused` | Counter | none | Schedules paused because the cron is invalid or failures crossed the threshold. |
+| `nabeh.notification.enqueued` | Counter | `channel`, `eventType`, `outcome` (`ok`, `suppressed_cap`) | Notification inbox inserts and email outbox enqueues (or daily cap suppressions). |
+| `nabeh.notification.enqueue.failed` | Counter | `eventType` | Best-effort notification enqueue failures caught in schedule lifecycle hooks. |
+| `nabeh.notification.dispatch` | Counter | `channel`, `eventType`, `outcome` (`sent`, `retry`, `dead`, `lost_claim`) | Outbox dispatch claim and channel send outcomes. |
+| `nabeh.notification.dispatch.duration` | Timer | `channel` | Duration of each claimed outbox dispatch attempt. |
+| `nabeh.notification.dead` | Gauge | none | Current count of `DEAD` rows in `nabeh_notification_deliveries`. |
 | `nabeh.mcp.calls` | Counter | `tool`, `outcome` | MCP tool calls. |
 | `nabeh.mcp.latency` | Timer | `tool` | MCP tool latency. |
 | `nabeh.mcp.audit.dropped` | Counter | none | MCP audit events that could not be written. |

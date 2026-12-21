@@ -9,6 +9,7 @@ import { ChatMessagesComponent } from './components/chat-messages/chat-messages.
 import { ChatInputComponent } from './components/chat-input/chat-input.component';
 import { RailComponent } from './components/rail/rail.component';
 import { CommandPaletteComponent } from './components/command-palette/command-palette.component';
+import { ScheduleReportDialogComponent } from './components/schedule-report-dialog/schedule-report-dialog.component';
 import { CatalogComponent } from './pages/catalog/catalog.component';
 import { SetupComponent } from './pages/setup/setup.component';
 import { SchedulesPageComponent } from './pages/schedules/schedules-page.component';
@@ -17,6 +18,7 @@ import { ReportsPageComponent } from './pages/reports/reports-page.component';
 import { SchemaService } from './core/services/schema.service';
 import { ReportService } from './core/services/report.service';
 import { SavedQueryService } from './core/services/saved-query.service';
+import { NotificationService } from './core/services/notification.service';
 import { LayoutService } from './core/services/layout.service';
 import { ChatService } from './core/services/chat.service';
 
@@ -34,6 +36,7 @@ import { ChatService } from './core/services/chat.service';
     ChatMessagesComponent,
     ChatInputComponent,
     CommandPaletteComponent,
+    ScheduleReportDialogComponent,
     CatalogComponent,
     SetupComponent,
     SchedulesPageComponent,
@@ -47,6 +50,7 @@ export class AppComponent implements OnInit {
   private readonly schemaService = inject(SchemaService);
   readonly reportService = inject(ReportService);
   readonly savedQueryService = inject(SavedQueryService);
+  readonly notificationService = inject(NotificationService);
   readonly layout = inject(LayoutService);
   readonly chatService = inject(ChatService);
 
@@ -80,6 +84,18 @@ export class AppComponent implements OnInit {
     this.schemaService.loadSchema();
     this.reportService.loadCapabilities();
     this.savedQueryService.loadCapabilities();
+    this.notificationService.loadCapabilities();
+    this.consumeDownloadQueryParam();
+  }
+
+  private consumeDownloadQueryParam(): void {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const reportId = params.get('download');
+    if (reportId && /^[A-Za-z0-9_-]{1,64}$/.test(reportId)) {
+      window.history.replaceState({}, '', window.location.pathname);
+      this.reportService.openReportDialog(reportId, '', true);
+    }
   }
 
   @HostListener('document:keydown', ['$event'])

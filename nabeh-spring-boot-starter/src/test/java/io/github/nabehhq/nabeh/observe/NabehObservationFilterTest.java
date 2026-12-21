@@ -21,14 +21,17 @@ class NabehObservationFilterTest {
         registry.counter("nabeh.mcp").increment();
         registry.counter("nabeh.report").increment();
         registry.counter("nabeh.schedule").increment();
+        registry.counter("nabeh.notification").increment();
         registry.counter("nabeh.asks").increment();
         registry.timer("nabeh.stage.generate");
         registry.timer("nabeh.stage.explain");
         registry.counter("nabeh.mcp.calls").increment();
         registry.timer("nabeh.schedule.tick");
+        registry.counter("nabeh.notification.enqueued").increment();
 
         assertThat(registry.getMeters().stream().map(meter -> meter.getId().getName())).containsExactlyInAnyOrder(
-                "nabeh.asks", "nabeh.stage.generate", "nabeh.stage.explain", "nabeh.mcp.calls", "nabeh.schedule.tick");
+                "nabeh.asks", "nabeh.stage.generate", "nabeh.stage.explain", "nabeh.mcp.calls", "nabeh.schedule.tick",
+                "nabeh.notification.enqueued");
     }
 
     @Test

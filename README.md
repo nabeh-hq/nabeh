@@ -26,7 +26,7 @@
 - **Standalone Server (`nabeh-server`)**: A ready-to-deploy server and Docker image (with Docker Compose, Helm chart, and Kubernetes operator support) featuring built-in authentication (form login or OIDC), persistent chat history, saved queries, async & scheduled reports, observability, and an MCP server.
 - **Spring Boot 4 Starter (`nabeh-spring-boot-starter`)**: An embeddable library to add guarded natural-language analytics and reporting directly into your existing Spring Boot applications.
 
-Nabeh turns natural-language questions into safe, optimized SQL queries, executes them against your read-only database, synthesizes answers, and lets teams **manage and operationalize data insights** — from saving verified queries as favorites and streaming full **CSV / XLSX** exports to running **cron-scheduled reports** on live data with zero LLM calls.
+Nabeh turns natural-language questions into safe, optimized SQL queries, executes them against your read-only database, synthesizes answers, and lets teams **manage and operationalize data insights** — from saving verified queries as favorites and streaming full **CSV / XLSX** exports to running **cron-scheduled reports** with **in-app and SMTP email notifications** on live data with zero LLM calls.
 
 Unlike naive text-to-SQL setups that send full database DDL to an LLM and execute unvetted code, Nabeh enforces **defense-in-depth**:
 1. **Semantic Grounding**: Provides high-signal, compact schema context enriched with business terms, synonyms, verified queries, sample values, and explicit join paths.
@@ -110,9 +110,19 @@ Save verified SQL from any chat card into a shared team library with Workbench a
 
 ### 🗓️ Scheduled Reports
 
-Automate recurring (`Daily`, `Weekdays`, `Weekly`, `Monthly`) and one-time (`Once`) report deliveries from any saved query in CSV or Excel format, with enable/disable states, customizable columns, run history, and instant manual triggers. [Read more →](docs/saved-queries.md)
+Automate recurring (`Daily`, `Weekdays`, `Weekly`, `Monthly`) and one-time (`Once`) report deliveries from any saved query in CSV or Excel format, with enable/disable states, optional per-schedule email alerts, customizable columns, run history, and instant manual triggers. [Read more →](docs/saved-queries.md)
 
 ![Scheduled reports table with recurring and one-time CSV and XLSX jobs](docs/assets/screenshots/schedules.png)
+
+### 🔔 Scheduled Report Notifications (In-App & Email)
+
+Stay informed when scheduled reports succeed, fail, or auto-pause. The **In-App Notification Center** is enabled automatically across the workspace (navbar bell icon with unread count, mark-read/dismiss actions, and instant dialog preview), alongside optional per-schedule **SMTP Email** alerts (`multipart/alternative` HTML + plain text via a durable transactional outbox with exponential retries, daily failure caps, and email event filters). Ready emails deep-link straight back to `/?download={reportId}` with login resumption and non-navigating download negotiation. [Read more →](docs/notifications.md)
+
+![In-App Notification Center popover showing ready, failed, and auto-paused alerts with unread indicators](docs/assets/screenshots/notifications-center.png)
+
+![Edit schedule dialog showing Email Notification, resolved recipient email, and event filters](docs/assets/screenshots/schedule-notifications-dialog.png)
+
+![Rendered HTML report-ready notification email captured in Mailpit with one-click Download Report link](docs/assets/screenshots/notifications-mailpit.png)
 
 ### 📤 Async Reports Center (CSV & XLSX)
 
@@ -189,6 +199,7 @@ For the full multi-stage pipeline and technical internals, see [docs/architectur
 - **⚡ Hybrid L1 / L2 Query Cache**: Instant L1 exact string cache and L2 semantic vector similarity search via Spring AI's `EmbeddingModel` with cosine matching, TTL, and LRU eviction.
 - **📊 Async CSV / XLSX Report Exports**: Promote any result set to a durable full-data report. Admission returns `202`, a dedicated worker re-plans and streams up to **500,000 rows / 128 MiB** through a read-only cursor without materializing the result in memory, and the UI polls a Reports workspace until the download is ready. Local filesystem or S3 storage, optional JDBC metadata, restart recovery, TTL cleanup, and formula-injection defenses are built in.
 - **⭐ Saved Queries & Scheduled Reports**: Save generated SQL from any result card as a named favorite, replay it directly to a live-data CSV/XLSX report with zero LLM calls, and attach cron schedules to generate recurring reports automatically. See [docs/saved-queries.md](docs/saved-queries.md).
+- **🔔 Scheduled Report Notifications (In-App & Email)**: Notify schedule creators via the navbar **In-App Notification Center** (enabled by default with reports) and optional **SMTP HTML + plain-text emails** backed by a transactional outbox, 2-minute atomic lease retries, daily failure caps, and login-resumed `?download={reportId}` deep links. See [docs/notifications.md](docs/notifications.md).
 - **💬 Multi-Turn Conversation Memory & Persistent Chat History**: Preserves context across follow-up questions with automated prompt augmentation, optional JDBC/Redis persistence for shared replicas, and a browsable chat history API/UI to revisit, rename, or continue past sessions.
 - **⏩ Zero-LLM Conversational Continuation & Pagination**: Schema-aware multilingual continuation routing (`"more"`, `"continue"`, `"next 50"`, `"previous"`, `"page 3"`, `"show all"`, `"المزيد"`, `"كمل"`, `"التالي"`, `"السابق"`, `"عرض الكل"`) and caller-scoped opaque `v1` capability cursors (`POST /nabeh/api/ask/page`, MCP `ask(cursor=...)`, and zero-LLM report handoff). Rewrites `LIMIT`/`OFFSET` deterministically via AST, re-validates live through `SqlGuard` + `EXPLAIN`, probes `LIMIT (N + 1)` without materializing row `N + 1`, bypasses the query cache, and keeps conversation memory free of `"more"` eviction. See [Caching, Memory & Feedback Guide](docs/caching-and-memory.md#conversational-continuation--pagination-cursors-nabehcontinuation).
 - **👍 Human-in-the-Loop Feedback**: Collects positive/negative user ratings and corrections to continuously refine semantic models.
@@ -397,6 +408,7 @@ The standalone Compose stack in [`docker/compose/compose.yaml`](docker/compose/c
 - **`nabeh-db`**: A separate writable MySQL 8.4 instance dedicated to Nabeh's own persistence tables (audit log, chat history, async report metadata, saved queries, and cron schedules).
 - **`redis` (Redis Stack)**: Shared vector index for embeddings-based schema linking, L1/L2 SQL cache, conversation memory, feedback, and HTTP sessions.
 - **`garage` + `garage-webui`**: S3-compatible object store for async CSV/XLSX reports with presigned download URLs.
+- **`mailpit`**: Local SMTP server and web inbox (`http://localhost/mailpit`) pre-wired to `nabeh-server` to capture scheduled report emails during local testing.
 - **`traefik` & `openobserve`**: Single ingress on port `80` plus OpenTelemetry logs, metrics, and traces.
 
 ### 1. Prerequisites & Models
@@ -436,6 +448,7 @@ All browser-facing services are routed through Traefik on `http://localhost`:
 | **Nabeh Web UI & REST API** | [`http://localhost/nabeh`](http://localhost/nabeh) | Form login: `admin` / `nabeh-admin` (UI, admin health, and MCP roles) |
 | **MCP Streamable HTTP** | `http://localhost/mcp` | HTTP Basic: `admin` / `nabeh-admin` (`ask`, schema tools, `run-sql`) |
 | **Garage Admin UI (S3)** | [`http://localhost/garage`](http://localhost/garage) | Browse exported CSV/XLSX artifacts in the `nabeh-reports` bucket |
+| **Mailpit (SMTP Inbox)** | [`http://localhost/mailpit`](http://localhost/mailpit) | Inspect scheduled report emails sent to `admin@nabeh.local` |
 | **Redis Insight** | [`http://localhost/redis`](http://localhost/redis) | Inspect the schema vector index, SQL cache, memory, and sessions |
 | **OpenObserve (OTel)** | [`http://localhost/openobserve`](http://localhost/openobserve) | Login: `root@example.com` / `Nabeh-0bserve!` (traces, logs, metrics) |
 | **Traefik Dashboard** | [`http://localhost/traefik`](http://localhost/traefik) | Inspect active HTTP routes and backend health |
@@ -458,8 +471,8 @@ Sign in at **`http://localhost/nabeh`** (`admin` / `nabeh-admin`) and try the fo
    Ask *"Which shipments were delivered?"*, then click **Load next N** in the data table or send `"next 50"` / `"المزيد"` in chat — Nabeh rewrites `LIMIT`/`OFFSET` deterministically via AST without invoking the LLM.
 3. **Async CSV & XLSX Reports (Garage S3)**:
    Reports and Apache POI (XLSX) are enabled out of the box. On any result card, choose **Export this result set → CSV** or **XLSX**, track execution in the **Reports** page until `READY`, download via presigned S3 redirect, and view the stored file in [`http://localhost/garage`](http://localhost/garage).
-4. **Saved Queries & Cron-Scheduled Reports**:
-   Save generated SQL from any result card, replay it from **Saved Queries** straight to a live CSV/XLSX report with zero LLM calls, and attach a cron schedule to generate recurring reports stored in `nabeh-db`.
+4. **Saved Queries, Schedules & Notifications**:
+   Save generated SQL from any result card, replay it from **Saved Queries** straight to a live CSV/XLSX report with zero LLM calls, attach a cron schedule with In-App and Email notifications enabled, and inspect the resulting in-app alert in the navbar bell popover and HTML email in [`http://localhost/mailpit`](http://localhost/mailpit).
 5. **Persistent Chat History & Feedback**:
    Browse, rename, continue, or delete past sessions from **Chat History** (persisted in `nabeh-db`), and submit positive/negative ratings on SQL cards (persisted in Redis).
 6. **Health Diagnostics, MCP Tools & OpenTelemetry**:
@@ -485,11 +498,12 @@ Nabeh automatically mounts standard JSON REST and Server-Sent Events (SSE) endpo
 | `POST` | `/nabeh/api/reports` | Admits an async report (`question` or zero-LLM `cursor`): `202` while active, `200` for an idempotent terminal replay; honors `Idempotency-Key`. |
 | `GET` | `/nabeh/api/reports` | Cursor-paginated report history for the current tenant/actor. |
 | `GET` | `/nabeh/api/reports/{reportId}` | Status, progress stage, row count, byte size, and EXPLAIN estimate. |
-| `GET` | `/nabeh/api/reports/{reportId}/download` | Downloads the CSV/XLSX, or returns a `302` to a presigned S3 URL. |
+| `GET` | `/nabeh/api/reports/{reportId}/download` | Downloads the CSV/XLSX, returns a `302` to a presigned S3 URL, or returns JSON download target metadata when `Accept: application/json` is sent. |
 | `POST` | `/nabeh/api/reports/{reportId}/cancel` | Cancels a queued or generating report; returns `204`. |
 | `DELETE` | `/nabeh/api/reports/{reportId}` | Deletes the stored artifact and marks the report `DELETED`; returns `204`. |
 | `GET/POST/PATCH/DELETE` | `/nabeh/api/saved-queries` (`/{id}`, `/{id}/run`) | Manage saved SQL favorites and replay them directly to live-data reports with zero LLM calls. |
-| `GET/POST/PATCH/DELETE` | `/nabeh/api/schedules` (`/{scheduleId}/run`, `/{scheduleId}/runs`) | Manage cron-scheduled report runs, trigger manual runs, and inspect run history. |
+| `GET/POST/PATCH/DELETE` | `/nabeh/api/schedules` (`/{scheduleId}/run`, `/{scheduleId}/runs`) | Manage cron-scheduled report runs, per-schedule notification settings, manual runs, and run history. |
+| `GET/POST/DELETE` | `/nabeh/api/notifications` (`/capabilities`, `/unread-count`, `/{id}/read`, `/read-all`, `/{id}`) | Retrieve notification capabilities, paginated inbox feed, unread badge count, mark-read state, and dismiss items. |
 | `GET/PATCH/POST/DELETE` | `/nabeh/api/chats` (`/{conversationId}`, `/continue`, `/clear-context`) | Browse, rename, continue, clear context, or delete persistent chat sessions. |
 
 > **Embedded UI**: The `GET /nabeh` endpoint serves a compiled Angular 20 + PrimeNG 20 single-page application. The UI communicates exclusively with the REST/SSE endpoints above.
@@ -533,6 +547,7 @@ curl -X POST http://localhost:8080/nabeh/api/ask/page \
 - [Architecture & Pipeline](docs/architecture.md) — Insight, deterministic continuation, and asynchronous report execution flows, fast mode, AST validation, and UI structure.
 - [Report Generation](docs/reports.md) — Async CSV/XLSX exports, zero-LLM cursor handoff, admission and queueing, streaming limits, storage backends, and security model.
 - [Saved Queries (Favorites)](docs/saved-queries.md) — Durable SQL favorites, direct report replay, and cron-scheduled report runs.
+- [Scheduled Report Notifications](docs/notifications.md) — In-App Notification Center, transactional-outbox SMTP email delivery, FreeMarker templates, deep-link downloads, and Mailpit/Helm configuration.
 - [Caching, Memory & Feedback Guide](docs/caching-and-memory.md) — Hybrid L1/L2 query cache, multi-turn conversation memory, continuation cursors, chat history, and feedback loops.
 - [Observability](docs/observability.md) — Health indicator, Micrometer metrics, OpenTelemetry traces/logs export, and redaction rules.
 - [Security & Hardening Guide](docs/security.md) — Read-only database user setup (PostgreSQL, MySQL, H2), explain plan pre-flight guards, capability cursor isolation, CSRF, and Spring Security configurations.
