@@ -14,22 +14,11 @@ on:
       - 'docker/server/**'
       - '.dockerignore'
       - '.github/workflows/docker.yaml'
-  pull_request:
-    paths:
-      - 'pom.xml'
-      - 'nabeh-api/**'
-      - 'nabeh-core/**'
-      - 'nabeh-mcp/**'
-      - 'nabeh-spring-boot-starter/**'
-      - 'nabeh-server/**'
-      - 'docker/server/**'
-      - '.dockerignore'
-      - '.github/workflows/docker.yaml'
   workflow_dispatch:
 
 concurrency:
   group: docker-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   docker:
@@ -85,14 +74,12 @@ jobs:
           echo "jar_file=${executable_jars[0]}" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU (multi-arch)
-        if: github.event_name != 'pull_request'
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -117,8 +104,8 @@ jobs:
         with:
           context: .
           file: docker/server/Dockerfile
-          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
-          push: ${{ github.event_name != 'pull_request' }}
+          platforms: linux/amd64,linux/arm64
+          push: true
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -128,14 +115,12 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Attest build provenance
-        if: github.event_name != 'pull_request'
         uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ steps.vars.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
 
       - name: Clean up untagged GHCR versions
-        if: github.event_name != 'pull_request'
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           package: nabeh-server
