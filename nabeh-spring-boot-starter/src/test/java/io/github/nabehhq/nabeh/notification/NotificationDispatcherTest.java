@@ -47,7 +47,7 @@ class NotificationDispatcherTest {
                 Clock.fixed(T0, ZoneOffset.UTC), meters, ObservationRegistry.NOOP);
         ScheduleNotificationEvent event = new ScheduleNotificationEvent("sched-ready:rep-1",
                 NotificationEventType.REPORT_READY, "t1", "alice", "sch-1", "sq-1", "Daily", "Orders", "rep-1",
-                ReportFormat.CSV, 10L, 128L, "UTC", T0, T0.plusSeconds(3600), null, null, null);
+                ReportFormat.CSV, 10L, 128L, "UTC", T0, T0.plusSeconds(3600), null, null, null, "en");
         payloadJson = objectMapper.writeValueAsString(event);
     }
 

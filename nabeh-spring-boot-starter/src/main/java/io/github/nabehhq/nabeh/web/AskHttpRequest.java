@@ -12,11 +12,19 @@ import io.github.nabehhq.nabeh.api.AskRequest;
  *
  * @param synthesizeAnswer
  *            per-request answer control; absent keeps today's behavior
+ * @param locale
+ *            optional BCP 47 locale hint from the UI or caller (e.g. "en", "ar", "fr")
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record AskHttpRequest(String question, @Nullable String timezone, @Nullable String conversationId,
-        @Nullable Boolean useCache, @Nullable Boolean synthesizeAnswer) {
+        @Nullable Boolean useCache, @Nullable Boolean synthesizeAnswer, @Nullable String locale) {
+    public AskHttpRequest(String question, @Nullable String timezone, @Nullable String conversationId,
+            @Nullable Boolean useCache, @Nullable Boolean synthesizeAnswer) {
+        this(question, timezone, conversationId, useCache, synthesizeAnswer, null);
+    }
+
     public AskRequest toAskRequest() {
-        return new AskRequest(question, timezone, conversationId, useCache == null || useCache, synthesizeAnswer);
+        return new AskRequest(question, timezone, conversationId, useCache == null || useCache, synthesizeAnswer,
+                locale);
     }
 }

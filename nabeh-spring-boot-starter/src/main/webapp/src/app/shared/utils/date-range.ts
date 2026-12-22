@@ -31,18 +31,19 @@ export function isDateRangeInvalid(fromValue: string, toValue: string): boolean 
 }
 
 /** Formats a `datetime-local` value concisely for active filter chips. */
-export function formatShortLocalDateTime(value: string): string {
+export function formatShortLocalDateTime(value: string, formatLocale = 'en-GB'): string {
   const trimmed = value.trim();
   if (!trimmed) return '…';
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return trimmed;
   try {
-    return new Intl.DateTimeFormat('en-GB', {
+    return new Intl.DateTimeFormat(formatLocale, {
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
-      hourCycle: 'h23'
+      hourCycle: 'h23',
+      numberingSystem: 'latn'
     }).format(parsed);
   } catch {
     return trimmed;

@@ -1,122 +1,155 @@
 package io.github.nabehhq.nabeh.core.continuation;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.jspecify.annotations.Nullable;
 
+import io.github.nabehhq.nabeh.api.BoundaryCode;
+import io.github.nabehhq.nabeh.core.i18n.MessageRef;
+
 /**
- * Deterministic, zero-LLM bilingual natural-language summaries for continuation pages and boundary conditions.
+ * Deterministic key-and-argument resolver for continuation page summaries and boundary notices.
+ * <p>
+ * Returns {@link MessageRef} values rather than formatted strings so {@code nabeh-core} stays free of ICU4J and all
+ * backend formatting runs through a single {@code IcuMessageFormatter} in {@code nabeh-spring-boot-starter}.
  */
 public final class ContinuationAnswerFormatter {
 
     private ContinuationAnswerFormatter() {
     }
 
-    public static String formatPageSummary(String language, int offset, int returnedCount, @Nullable Long totalRowCount,
-            boolean hasMore, boolean capReached, boolean reportRecommended, int maxOffset) {
-        boolean ar = isArabic(language);
+    public static MessageRef pageSummary(int offset, int returnedCount, @Nullable Long totalRowCount, boolean hasMore,
+            boolean capReached, boolean reportRecommended, int maxOffset) {
+        return pageSummary(offset, returnedCount, totalRowCount, hasMore, capReached, reportRecommended, maxOffset,
+                false);
+    }
+
+    public static MessageRef pageSummary(int offset, int returnedCount, @Nullable Long totalRowCount, boolean hasMore,
+            boolean capReached, boolean reportRecommended, int maxOffset, boolean scalarAggregate) {
+        if (returnedCount == 0) {
+            return alreadyExhausted(totalRowCount, scalarAggregate);
+        }
+
         long start = (long) offset + 1L;
         long end = (long) offset + returnedCount;
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("offset", offset);
+        args.put("returnedCount", returnedCount);
+        args.put("start", start);
+        args.put("end", end);
+        args.put("maxOffset", maxOffset);
+        if (totalRowCount != null) {
+            args.put("total", totalRowCount);
+        }
 
+        String key = pageSummaryKey(offset, returnedCount, totalRowCount, hasMore, capReached, reportRecommended,
+                scalarAggregate);
+        return MessageRef.of(key, args);
+    }
+
+    /**
+     * Evaluates the normative 6-branch page-summary predicate matched by {@code page-summary-cases.json} and the
+     * Angular SPA's {@code ChatService.loadPage}.
+     */
+    public static String pageSummaryKey(int offset, int returnedCount, @Nullable Long totalRowCount, boolean hasMore,
+            boolean capReached, boolean reportRecommended, boolean scalarAggregate) {
         if (returnedCount == 0) {
-            return formatAlreadyExhausted(language, totalRowCount, false);
-        }
-
-        if (capReached) {
-            String totalPartAr = totalRowCount != null ? " من أصل " + totalRowCount : "";
-            String totalPartEn = totalRowCount != null ? " of " + totalRowCount : "";
-            if (ar) {
-                return reportRecommended
-                        ? "عرض الصفوف " + start + "–" + end + totalPartAr + ". الحد الأقصى للعرض التفاعلي هو "
-                                + maxOffset + " صف — يمكنك تصدير تقرير كامل (CSV/XLSX) للحصول على جميع النتائج."
-                        : "عرض الصفوف " + start + "–" + end + totalPartAr + ". الحد الأقصى للعرض التفاعلي هو "
-                                + maxOffset + " صف — يمكنك تضييق شروط البحث أو تجميع النتائج لعرض بيانات أكثر.";
+            if (scalarAggregate) {
+                return "continuation.exhausted.scalar";
             }
-            return reportRecommended
-                    ? "Showing rows " + start + "–" + end + totalPartEn + ". Interactive chat is capped at " + maxOffset
-                            + " rows — run a full report (CSV/XLSX) to export all rows."
-                    : "Showing rows " + start + "–" + end + totalPartEn + ". Interactive chat is capped at " + maxOffset
-                            + " rows — narrow your filters or aggregate the query to inspect more data.";
+            return totalRowCount != null ? "continuation.exhausted.rowsWithTotal" : "continuation.exhausted.rows";
         }
-
+        if (capReached) {
+            if (reportRecommended) {
+                return totalRowCount != null ? "continuation.pageSummary.capReachedReportWithTotal"
+                        : "continuation.pageSummary.capReachedReport";
+            }
+            return totalRowCount != null ? "continuation.pageSummary.capReachedNarrowWithTotal"
+                    : "continuation.pageSummary.capReachedNarrow";
+        }
         if (!hasMore) {
             if (offset == 0) {
-                return ar ? "عرض جميع الصفوف (" + returnedCount + " صفاً)."
-                        : "Showing all " + returnedCount + " matching rows.";
+                return "continuation.pageSummary.all";
             }
-            if (ar) {
-                return totalRowCount != null
-                        ? "عرض آخر " + returnedCount + " صفاً (الصفوف " + start + "–" + end + " من أصل " + totalRowCount
-                                + ")."
-                        : "عرض آخر " + returnedCount + " صفاً (الصفوف " + start + "–" + end + ").";
-            }
-            return totalRowCount != null
-                    ? "Showing the final " + returnedCount + " rows (" + start + "–" + end + " of " + totalRowCount
-                            + ")."
-                    : "Showing the final " + returnedCount + " rows (" + start + "–" + end + ").";
+            return totalRowCount != null ? "continuation.pageSummary.finalWithTotal" : "continuation.pageSummary.final";
         }
-
-        if (ar) {
-            return totalRowCount != null
-                    ? "عرض الصفوف " + start + "–" + end + " من أصل " + totalRowCount
-                            + ". اكتب «المزيد» أو «التالي» لعرض الدفعة التالية."
-                    : "عرض الصفوف " + start + "–" + end + " (توجد نتائج إضافية). اكتب «المزيد» أو «التالي» للمتابعة.";
-        }
-        return totalRowCount != null
-                ? "Showing rows " + start + "–" + end + " of " + totalRowCount
-                        + ". Say \"more\" or \"next\" to view the next batch."
-                : "Showing rows " + start + "–" + end + " (more rows available). Say \"more\" or \"next\" to continue.";
+        return totalRowCount != null ? "continuation.pageSummary.moreWithTotal" : "continuation.pageSummary.more";
     }
 
-    public static String formatAlreadyExhausted(String language, @Nullable Long totalRowCount,
-            boolean scalarAggregate) {
-        boolean ar = isArabic(language);
+    public static MessageRef alreadyExhausted(@Nullable Long totalRowCount, boolean scalarAggregate) {
         if (scalarAggregate) {
-            return ar ? "أرجع الاستعلام السابق قيمة ملخصة واحدة؛ لا توجد صفوف إضافية للعرض."
-                    : "The previous query returned a single summary value; there are no additional rows to display.";
+            return MessageRef.of("continuation.exhausted.scalar");
         }
         if (totalRowCount != null) {
-            return ar ? "تم عرض جميع النتائج المطابقة (" + totalRowCount + " صفاً) بالفعل."
-                    : "All " + totalRowCount + " matching rows have already been displayed.";
+            return MessageRef.of("continuation.exhausted.rowsWithTotal", Map.of("total", totalRowCount));
         }
-        return ar ? "تم عرض جميع النتائج المطابقة بالفعل." : "All matching rows have already been displayed.";
+        return MessageRef.of("continuation.exhausted.rows");
     }
 
-    public static String formatPageOutOfRange(String language, int targetPage, @Nullable Long totalRowCount,
-            int pageSize) {
-        boolean ar = isArabic(language);
+    public static MessageRef pageOutOfRange(int targetPage, @Nullable Long totalRowCount, int pageSize) {
         if (totalRowCount != null && totalRowCount > 0 && pageSize > 0) {
             long totalPages = (totalRowCount + pageSize - 1L) / pageSize;
-            return ar
-                    ? "لا توجد نتائج في الصفحة رقم " + targetPage + " (تتوفر " + totalPages + " صفحات لـ "
-                            + totalRowCount + " صفاً)."
-                    : "No results found on page " + targetPage + " (" + totalPages
-                            + (totalPages == 1 ? " page" : " pages") + " available for " + totalRowCount + " rows).";
+            Map<String, Object> args = new LinkedHashMap<>();
+            args.put("targetPage", targetPage);
+            args.put("totalPages", totalPages);
+            args.put("total", totalRowCount);
+            return MessageRef.of("continuation.boundary.pageOutOfRangeWithTotal", args);
         }
-        return ar ? "لا توجد نتائج في الصفحة رقم " + targetPage + "." : "No results found on page " + targetPage + ".";
+        return MessageRef.of("continuation.boundary.pageOutOfRange", Map.of("targetPage", targetPage));
     }
 
-    public static String formatAlreadyFirstPage(String language, int firstPageSize) {
-        boolean ar = isArabic(language);
-        int end = Math.max(1, firstPageSize);
-        return ar ? "أنت بالفعل في الصفحة الأولى (الصفوف 1–" + end + ")."
-                : "You are already on the first page (rows 1–" + end + ").";
+    public static MessageRef alreadyFirstPage(int firstPageSize) {
+        return MessageRef.of("continuation.boundary.alreadyFirstPage", Map.of("end", Math.max(1, firstPageSize)));
     }
 
-    public static String formatNoActiveQuery(String language) {
-        return isArabic(language) ? "لا توجد نتائج استعلام سابقة في هذه المحادثة للمتابعة. اطرح سؤالاً أولاً."
-                : "There is no active query result in this conversation to continue. Ask a question first.";
+    public static MessageRef noActiveQuery() {
+        return MessageRef.of("continuation.boundary.noActiveQuery");
     }
 
-    public static String formatInvalidNumber(String language) {
-        return isArabic(language) ? "يرجى إدخال رقم صفحة أو عدد صفوف صحيح أكبر من صفر."
-                : "Please specify a valid page number or row count greater than zero.";
+    public static MessageRef invalidNumber() {
+        return MessageRef.of("continuation.boundary.invalidNumber");
     }
 
-    public static String formatInvalidCountTooLarge(String language, int maxLimit) {
-        return isArabic(language) ? "عدد الصفوف المطلوب يتجاوز الحد المسموح (" + maxLimit + ")."
-                : "Requested row count exceeds the permitted limit (" + maxLimit + ").";
+    public static MessageRef invalidCountTooLarge(int maxLimit) {
+        return MessageRef.of("continuation.boundary.countTooLarge", Map.of("maxLimit", maxLimit));
     }
 
-    private static boolean isArabic(@Nullable String language) {
-        return "ar".equalsIgnoreCase(language);
+    public static MessageRef showAllCeiling(int ceiling, int maxOffset, boolean reportRecommended) {
+        boolean hasCap = maxOffset < Integer.MAX_VALUE;
+        String variant = reportRecommended ? (hasCap ? "reportWithCap" : "report")
+                : (hasCap ? "narrowWithCap" : "narrow");
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("ceiling", ceiling);
+        args.put("variant", variant);
+        if (hasCap) {
+            args.put("maxOffset", maxOffset);
+        }
+        return MessageRef.of("continuation.boundary.showAllCeiling", args);
+    }
+
+    public static MessageRef capExceeded(int maxOffset, boolean reportRecommended) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("maxOffset", maxOffset);
+        args.put("report", reportRecommended ? "yes" : "no");
+        return MessageRef.of("continuation.boundary.capExceeded", args);
+    }
+
+    /**
+     * Exhaustive {@link BoundaryCode} catalog-key mapping for tests and callers inspecting a code directly.
+     */
+    public static String boundaryKey(BoundaryCode code, boolean hasTotal, boolean scalarAggregate) {
+        return switch (code) {
+            case NO_ACTIVE_QUERY -> "continuation.boundary.noActiveQuery";
+            case INVALID_NUMBER -> "continuation.boundary.invalidNumber";
+            case COUNT_TOO_LARGE -> "continuation.boundary.countTooLarge";
+            case EXHAUSTED -> scalarAggregate ? "continuation.exhausted.scalar"
+                    : (hasTotal ? "continuation.exhausted.rowsWithTotal" : "continuation.exhausted.rows");
+            case PAGE_OUT_OF_RANGE ->
+                    hasTotal ? "continuation.boundary.pageOutOfRangeWithTotal" : "continuation.boundary.pageOutOfRange";
+            case ALREADY_FIRST_PAGE -> "continuation.boundary.alreadyFirstPage";
+            case SHOW_ALL_CEILING -> "continuation.boundary.showAllCeiling";
+            case CAP_EXCEEDED -> "continuation.boundary.capExceeded";
+        };
     }
 }

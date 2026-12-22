@@ -1,32 +1,32 @@
 <div class="catalog">
   <header class="catalog-head">
-    <h1>Catalog</h1>
+    <h1>{{ 'catalog.heading' | transloco }}</h1>
     <p-iconfield class="filter">
       <p-inputicon class="pi pi-search" />
       <input
         pInputText
         type="search"
-        placeholder="Filter tables or columns"
-        aria-label="Filter tables"
+        [placeholder]="'catalog.filterPlaceholder' | transloco"
+        [attr.aria-label]="'catalog.filterAria' | transloco"
         [ngModel]="schemaService.searchQuery()"
         (ngModelChange)="schemaService.setSearchQuery($event)" />
     </p-iconfield>
   </header>
 
   @if (schemaService.isLoading()) {
-    <p>Loading the connected schema…</p>
+    <p>{{ 'catalog.loading' | transloco }}</p>
   } @else if (schemaService.error()) {
     <p>{{ schemaService.error() }}</p>
   } @else {
     <div class="split">
-      <nav class="table-list" aria-label="Tables">
+      <nav class="table-list" [attr.aria-label]="'catalog.tablesAria' | transloco">
         @for (table of schemaService.filteredTables(); track table.name) {
           <p-button [styleClass]="selected() && selected()!.name === table.name ? 'current' : ''" [text]="true" (onClick)="choose(table)">
             <i class="pi pi-table"></i>
-            <span>{{ table.name }}<small>from schema</small></span>
+            <span>{{ table.name }}<small>{{ 'catalog.fromSchema' | transloco }}</small></span>
           </p-button>
         } @empty {
-          <p>No tables match.</p>
+          <p>{{ 'catalog.noTables' | transloco }}</p>
         }
       </nav>
 
@@ -35,13 +35,13 @@
           <div class="detail-head">
             <div class="detail-title">
               <h2>{{ table.name }}</h2>
-              <p-button (onClick)="ask(table)" icon="pi pi-comments" label="Ask about this table" />
+              <p-button (onClick)="ask(table)" icon="pi pi-comments" [label]="'catalog.askAboutTable' | transloco" />
             </div>
-            <p class="detail-description">{{ table.description || 'Description, synonyms, and columns come from the connected schema.' }}</p>
+            <p class="detail-description">{{ table.description || ('catalog.fallbackDescription' | transloco) }}</p>
           </div>
           @if (table.synonyms?.length) {
             <div class="aliases">
-              <span>Also called</span>
+              <span>{{ 'catalog.alsoCalled' | transloco }}</span>
               @for (alias of table.synonyms; track alias) {
                 <em>{{ alias }}</em>
               }
@@ -50,12 +50,17 @@
           <div class="cols">
             <p-table styleClass="cols-table" [value]="table.columns" dataKey="name">
               <ng-template #header>
-                <tr><th>Column</th><th>Type</th><th>Meaning</th><th>Sample / values</th></tr>
+                <tr>
+                  <th>{{ 'catalog.colColumn' | transloco }}</th>
+                  <th>{{ 'catalog.colType' | transloco }}</th>
+                  <th>{{ 'catalog.colMeaning' | transloco }}</th>
+                  <th>{{ 'catalog.colSampleValues' | transloco }}</th>
+                </tr>
               </ng-template>
               <ng-template #body let-col>
                 <tr>
                   <td>{{ col.pk ? '🔑 ' : '' }}{{ col.name }}</td>
-                  <td>{{ col.type || 'from schema' }}</td>
+                  <td>{{ col.type || ('catalog.fromSchema' | transloco) }}</td>
                   <td>{{ col.description || '—' }}</td>
                   <td>
                     @if (col.enum?.length) {
@@ -70,7 +75,7 @@
           </div>
           @if (relationshipDiagram(table); as diagram) {
             <div class="relationships">
-              <h3 class="eyebrow">Relationships</h3>
+              <h3 class="eyebrow">{{ 'catalog.relationships' | transloco }}</h3>
               <svg
                 [attr.viewBox]="'0 0 ' + diagram.width + ' 90'"
                 [style.max-width.px]="diagram.width"

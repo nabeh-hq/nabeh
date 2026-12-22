@@ -50,6 +50,7 @@ class JdbcScheduleRepositoryTest {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/sql/005-saved-queries.sql"));
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/sql/007-schedules.sql"));
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/sql/011-notifications.sql"));
+            ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/sql/012-schedule-locale.sql"));
         }
     }
 
@@ -73,7 +74,8 @@ class JdbcScheduleRepositoryTest {
 
     private StoredSchedule schedule(String id, String savedQueryId, String tenantId, String name, String defKey) {
         return new StoredSchedule(id, savedQueryId, tenantId, "actor-1", name, ReportFormat.CSV, ScheduleKind.RECURRING,
-                "0 9 * * *", null, defKey, "UTC", true, now.plusSeconds(3600), 0, null, null, null, null, now, now);
+                "0 9 * * *", null, defKey, "UTC", true, now.plusSeconds(3600), 0, null, null, null, null, now, now,
+                false, "READY,FAILED,PAUSED", null, null);
     }
 
     @Test
@@ -136,7 +138,7 @@ class JdbcScheduleRepositoryTest {
         repository.insert(schedule("sch-1"));
         StoredSchedule updated = new StoredSchedule("sch-1", "sq-1", "tenant-1", "actor-1", "Updated name",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "0 9 * * *", null, "daily-csv", "UTC", true,
-                now.plusSeconds(3600), 0, null, null, null, null, now, now);
+                now.plusSeconds(3600), 0, null, null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.replace(updated);
         assertThat(repository.findById("sch-1").get().name()).isEqualTo("Updated name");
     }
@@ -166,7 +168,8 @@ class JdbcScheduleRepositoryTest {
     void claimDueReturnsOnceSchedule() {
         Instant fireAt = now.plusSeconds(3600);
         StoredSchedule once = new StoredSchedule("sch-1", "sq-1", "tenant-1", "actor-1", "One-time", ReportFormat.CSV,
-                ScheduleKind.ONCE, null, fireAt, "once-csv", "UTC", true, fireAt, 0, null, null, null, null, now, now);
+                ScheduleKind.ONCE, null, fireAt, "once-csv", "UTC", true, fireAt, 0, null, null, null, null, now, now,
+                false, "READY,FAILED,PAUSED", null, null);
         repository.insert(once);
         ScheduleClaim claim = repository.claimDue(fireAt, 10);
         assertThat(claim.claimed()).hasSize(1);
@@ -180,7 +183,7 @@ class JdbcScheduleRepositoryTest {
         Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
         StoredSchedule recurring = new StoredSchedule("sch-rec", "sq-1", "tenant-1", "actor-1", "Hourly",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "0 * * * *", null, "rec-hourly", "UTC", true, dueAt, 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(recurring);
 
         ScheduleClaim claim = repository.claimDue(dueAt, 10);
@@ -198,7 +201,7 @@ class JdbcScheduleRepositoryTest {
         Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
         StoredSchedule badCron = new StoredSchedule("sch-bad-cron", "sq-1", "tenant-1", "actor-1", "Bad cron",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "not a cron", null, "bad-cron", "UTC", true, dueAt, 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(badCron);
 
         ScheduleClaim claim = repository.claimDue(dueAt, 10);
@@ -221,7 +224,7 @@ class JdbcScheduleRepositoryTest {
         Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
         StoredSchedule badTz = new StoredSchedule("sch-bad-tz", "sq-1", "tenant-1", "actor-1", "Bad tz",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "0 8 * * *", null, "bad-tz", "Mars/Olympus", true, dueAt, 0,
-                null, null, null, null, now, now);
+                null, null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(badTz);
 
         ScheduleClaim claim = repository.claimDue(dueAt, 10);
@@ -239,7 +242,7 @@ class JdbcScheduleRepositoryTest {
         for (int i = 1; i <= 3; i++) {
             repository.insert(new StoredSchedule("sch-" + i, "sq-1", "tenant-1", "actor-1", "Once " + i,
                     ReportFormat.CSV, ScheduleKind.ONCE, null, fireAt, "once-" + i, "UTC", true, fireAt, 0, null, null,
-                    null, null, now, now));
+                    null, null, now, now, false, "READY,FAILED,PAUSED", null, null));
         }
 
         ScheduleClaim claim = repository.claimDue(fireAt, 2);
@@ -355,7 +358,8 @@ class JdbcScheduleRepositoryTest {
     void restoreOnceReEnablesSchedule() {
         Instant fireAt = now.plusSeconds(3600);
         StoredSchedule once = new StoredSchedule("sch-1", "sq-1", "tenant-1", "actor-1", "One-time", ReportFormat.CSV,
-                ScheduleKind.ONCE, null, fireAt, "once-csv", "UTC", true, fireAt, 0, null, null, null, null, now, now);
+                ScheduleKind.ONCE, null, fireAt, "once-csv", "UTC", true, fireAt, 0, null, null, null, null, now, now,
+                false, "READY,FAILED,PAUSED", null, null);
         repository.insert(once);
         repository.claimDue(fireAt, 10);
         assertThat(repository.findById("sch-1").get().enabled()).isFalse();
@@ -370,10 +374,10 @@ class JdbcScheduleRepositoryTest {
     void persistsNotificationColumnsAndCancelsPendingOutboxOnDeleteAndDeleteBySavedQuery() {
         StoredSchedule s1 = new StoredSchedule("sch-1", "sq-1", "tenant-1", "actor-1", "Daily", ReportFormat.CSV,
                 ScheduleKind.RECURRING, "0 9 * * *", null, "def-1", "UTC", true, now.plusSeconds(3600), 0, null, null,
-                null, null, now, now, true, "READY,PAUSED", "alice@company.com");
+                null, null, now, now, true, "READY,PAUSED", "alice@company.com", "ar");
         StoredSchedule s2 = new StoredSchedule("sch-2", "sq-1", "tenant-1", "actor-1", "Weekly", ReportFormat.XLSX,
                 ScheduleKind.RECURRING, "0 10 * * MON", null, "def-2", "UTC", true, now.plusSeconds(7200), 0, null,
-                null, null, null, now, now, true, "READY", "alice@company.com");
+                null, null, null, now, now, true, "READY", "alice@company.com", null);
         repository.insert(s1);
         repository.insert(s2);
 
@@ -381,6 +385,7 @@ class JdbcScheduleRepositoryTest {
         assertThat(loaded.notifyEmailEnabled()).isTrue();
         assertThat(loaded.notifyEvents()).isEqualTo("READY,PAUSED");
         assertThat(loaded.notifyEmailAddress()).isEqualTo("alice@company.com");
+        assertThat(loaded.notifyLocale()).isEqualTo("ar");
 
         Timestamp ts = Timestamp.from(now);
         jdbc.update("""
@@ -419,10 +424,10 @@ class JdbcScheduleRepositoryTest {
         Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
         StoredSchedule badCron = new StoredSchedule("sch-bad-cron", "sq-1", "tenant-1", "actor-1", "Bad cron",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "not a cron", null, "bad-cron", "UTC", true, dueAt, 0, null,
-                null, null, null, now, now, true, "READY,FAILED,PAUSED", "a@b.com");
+                null, null, null, now, now, true, "READY,FAILED,PAUSED", "a@b.com", "ar");
         StoredSchedule badTz = new StoredSchedule("sch-bad-tz", "sq-1", "tenant-1", "actor-1", "Bad tz",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "0 8 * * *", null, "bad-tz", "Mars/Olympus", true, dueAt, 0,
-                null, null, null, null, now, now, false, "PAUSED", null);
+                null, null, null, null, now, now, false, "PAUSED", null, null);
         repository.insert(badCron);
         repository.insert(badTz);
 

@@ -4,6 +4,8 @@ import java.util.OptionalLong;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SqlLimitsTest {
@@ -148,11 +150,12 @@ class SqlLimitsTest {
 
     @Test
     void detectsExplicitRowLimitInEnglishAndArabicQuestions() {
-        assertThat(SqlLimits.hasExplicitRowLimit("top 5 customers")).isTrue();
-        assertThat(SqlLimits.hasExplicitRowLimit("first 20 orders")).isTrue();
-        assertThat(SqlLimits.hasExplicitRowLimit("أعلى 10 عملاء")).isTrue();
-        assertThat(SqlLimits.hasExplicitRowLimit("Show all customers")).isFalse();
-        assertThat(SqlLimits.hasExplicitRowLimit(null)).isFalse();
+        LanguagePacks packs = LanguagePacks.loadDefault();
+        assertThat(SqlLimits.hasExplicitRowLimit("top 5 customers", packs)).isTrue();
+        assertThat(SqlLimits.hasExplicitRowLimit("first 20 orders", packs)).isTrue();
+        assertThat(SqlLimits.hasExplicitRowLimit("أعلى 10 عملاء", packs)).isTrue();
+        assertThat(SqlLimits.hasExplicitRowLimit("Show all customers", packs)).isFalse();
+        assertThat(SqlLimits.hasExplicitRowLimit(null, packs)).isFalse();
     }
 
     @Test

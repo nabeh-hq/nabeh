@@ -30,6 +30,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
+import io.github.nabehhq.nabeh.i18n.CallerLocaleResolver;
+import io.github.nabehhq.nabeh.i18n.MessageCatalog;
 import io.github.nabehhq.nabeh.notification.CallerEmailResolver;
 import io.github.nabehhq.nabeh.notification.NotificationChannel;
 import io.github.nabehhq.nabeh.notification.NotificationDispatcher;
@@ -122,12 +124,14 @@ public class NabehNotificationAutoConfiguration {
             NotificationDeliveryRepository deliveryRepository, CallerEmailResolver callerEmailResolver,
             NabehCallerResolver callerResolver, NabehProperties properties,
             ObjectProvider<ObjectMapper> objectMapperProvider, ObjectProvider<MeterRegistry> meterRegistry,
-            ObjectProvider<NotificationChannel> channels, NotificationDispatcher dispatcher) {
+            ObjectProvider<NotificationChannel> channels, NotificationDispatcher dispatcher,
+            MessageCatalog messageCatalog, CallerLocaleResolver callerLocaleResolver) {
         ObjectMapper objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
         boolean emailActive = channels.orderedStream()
                 .anyMatch(c -> NotificationChannel.EMAIL_CHANNEL_ID.equals(c.channelId()));
         return new NotificationService(notificationRepository, deliveryRepository, callerEmailResolver, callerResolver,
-                properties, objectMapper, Clock.systemUTC(), meterRegistry.getIfAvailable(), emailActive, dispatcher);
+                properties, objectMapper, Clock.systemUTC(), meterRegistry.getIfAvailable(), emailActive, dispatcher,
+                messageCatalog, callerLocaleResolver);
     }
 
     @Bean
@@ -204,12 +208,13 @@ public class NabehNotificationAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean(NotificationEmailRenderer.class)
-        NotificationEmailRenderer nabehNotificationEmailRenderer(NabehProperties properties) {
+        NotificationEmailRenderer nabehNotificationEmailRenderer(NabehProperties properties,
+                MessageCatalog messageCatalog) {
             Notification cfg = properties.getNotification();
             String appBaseUrl = validateAndBuildAppBaseUrl(cfg, properties.getWeb().getPath());
             Notification.Email email = cfg.getEmail();
             validateEmailHeaderText("nabeh.notification.email.subject-prefix", email.getSubjectPrefix());
-            return new NotificationEmailRenderer(appBaseUrl, email.getSubjectPrefix());
+            return new NotificationEmailRenderer(appBaseUrl, email.getSubjectPrefix(), messageCatalog);
         }
 
         @Bean

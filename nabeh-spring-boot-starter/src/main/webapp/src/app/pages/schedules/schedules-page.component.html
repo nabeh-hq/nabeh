@@ -1,8 +1,8 @@
 <section class="schedules">
   <header class="schedules-head">
     <div class="titles">
-      <h1>Schedules</h1>
-      <p>Each row runs one saved query once, or on a repeating clock, and writes one file format.</p>
+      <h1>{{ 'schedules.heading' | transloco }}</h1>
+      <p>{{ 'schedules.subtitle' | transloco }}</p>
     </div>
     <div class="head-actions">
       <p-iconfield>
@@ -10,30 +10,30 @@
         <input
           pInputText
           type="search"
-          placeholder="Filter by name or query"
-          aria-label="Filter schedules"
+          [placeholder]="'schedules.filterPlaceholder' | transloco"
+          [attr.aria-label]="'schedules.filterAria' | transloco"
           [ngModel]="schedules.filter()"
           (ngModelChange)="onFilter($event)" />
       </p-iconfield>
       <p-multiselect
-        [options]="columns"
+        [options]="localizedColumns()"
         [ngModel]="shown()"
         (ngModelChange)="showColumns($event)"
         optionLabel="header"
         dataKey="field"
-        placeholder="Columns"
+        [placeholder]="'schedules.columns' | transloco"
         [maxSelectedLabels]="1"
-        selectedItemsLabel="{0} columns"
+        [selectedItemsLabel]="'schedules.selectedColumnsLabel' | transloco"
         [showToggleAll]="true"
         [appendTo]="'body'"
-        ariaLabel="Show columns"
+        [ariaLabel]="'schedules.showColumnsAria' | transloco"
         styleClass="column-picker" />
       <p-button
         icon="pi pi-refresh"
         [rounded]="true"
         [text]="true"
-        ariaLabel="Refresh schedules"
-        pTooltip="Refresh"
+        [ariaLabel]="'schedules.refreshAria' | transloco"
+        [pTooltip]="'schedules.refresh' | transloco"
         tooltipPosition="bottom"
         [loading]="schedules.loading()"
         (onClick)="schedules.refresh()" />
@@ -42,17 +42,17 @@
 
   @if (schedules.savedQueryId()) {
     <div class="scope">
-      <p-tag severity="info" value="One saved query" icon="pi pi-filter" />
-      <span>Showing schedules for the query you opened.</span>
-      <p-button label="Show all" [text]="true" size="small" (onClick)="clearQueryFilter()" />
+      <p-tag severity="info" [value]="'schedules.oneSavedQuery' | transloco" icon="pi pi-filter" />
+      <span>{{ 'schedules.scopeNote' | transloco }}</span>
+      <p-button [label]="'schedules.showAll' | transloco" [text]="true" size="small" (onClick)="clearQueryFilter()" />
     </div>
   }
 
   @if (schedules.loadError()) {
     <p-message severity="error" icon="pi pi-exclamation-circle" styleClass="page-message">
-      Schedules could not be loaded.
+      {{ 'schedules.loadError' | transloco }}
     </p-message>
-    <p-button label="Try again" icon="pi pi-refresh" [outlined]="true" (onClick)="schedules.refresh()" />
+    <p-button [label]="'schedules.tryAgain' | transloco" icon="pi pi-refresh" [outlined]="true" (onClick)="schedules.refresh()" />
   } @else {
     <div class="table-card">
       <p-table
@@ -87,8 +87,8 @@
                     [rounded]="true"
                     icon="pi pi-thumbtack"
                     [attr.aria-pressed]="isPinned(col.field)"
-                    [ariaLabel]="isPinned(col.field) ? 'Unpin ' + col.header : 'Pin ' + col.header"
-                    [pTooltip]="isPinned(col.field) ? 'Unpin column' : 'Pin column'"
+                    [ariaLabel]="isPinned(col.field) ? ('schedules.unpinAria' | transloco: { header: col.header }) : ('schedules.pinAria' | transloco: { header: col.header })"
+                    [pTooltip]="(isPinned(col.field) ? 'schedules.unpinColumn' : 'schedules.pinColumn') | transloco"
                     tooltipPosition="top"
                     [severity]="isPinned(col.field) ? 'primary' : 'secondary'"
                     (onClick)="togglePin(col.field, $event)" />
@@ -113,7 +113,7 @@
                           class="notif-indicators"
                           [pTooltip]="notificationTooltip(row)"
                           tooltipPosition="top">
-                          <i class="pi pi-envelope" aria-label="Email notifications enabled"></i>
+                          <i class="pi pi-envelope" [attr.aria-label]="'schedules.emailEnabledAria' | transloco"></i>
                         </span>
                       }
                     </div>
@@ -123,7 +123,7 @@
                   }
                   @case ('kind') {
                     <p-tag
-                      [value]="row.kind === 'ONCE' ? 'Once' : 'Recurring'"
+                      [value]="(row.kind === 'ONCE' ? 'schedules.kindOnce' : 'schedules.kindRecurring') | transloco"
                       [severity]="row.kind === 'ONCE' ? 'info' : 'contrast'"
                       [icon]="row.kind === 'ONCE' ? 'pi pi-clock' : 'pi pi-sync'" />
                   }
@@ -168,8 +168,8 @@
                     icon="pi pi-play"
                     [rounded]="true"
                     [text]="true"
-                    ariaLabel="Run now"
-                    pTooltip="Run now"
+                    [ariaLabel]="'schedules.runNow' | transloco"
+                    [pTooltip]="'schedules.runNow' | transloco"
                     tooltipPosition="top"
                     [loading]="runningId() === row.scheduleId"
                     (onClick)="run(row); $event.stopPropagation()" />
@@ -177,8 +177,8 @@
                     icon="pi pi-pencil"
                     [rounded]="true"
                     [text]="true"
-                    ariaLabel="Edit"
-                    pTooltip="Edit"
+                    [ariaLabel]="'schedules.edit' | transloco"
+                    [pTooltip]="'schedules.edit' | transloco"
                     tooltipPosition="top"
                     (onClick)="edit(row); $event.stopPropagation()" />
                   <p-button
@@ -186,8 +186,8 @@
                     [rounded]="true"
                     [text]="true"
                     severity="danger"
-                    ariaLabel="Delete"
-                    pTooltip="Delete"
+                    [ariaLabel]="'schedules.delete' | transloco"
+                    [pTooltip]="'schedules.delete' | transloco"
                     tooltipPosition="top"
                     (onClick)="remove(row); $event.stopPropagation()" />
                 </div>
@@ -200,8 +200,8 @@
             <td [attr.colspan]="tableColumns().length + 1">
               <div class="empty">
                 <i class="pi pi-calendar"></i>
-                <strong>Nothing is scheduled</strong>
-                <span>Open a saved query and choose Schedule.</span>
+                <strong>{{ 'schedules.emptyTitle' | transloco }}</strong>
+                <span>{{ 'schedules.emptyHint' | transloco }}</span>
               </div>
             </td>
           </tr>

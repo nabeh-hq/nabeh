@@ -25,6 +25,7 @@ import ch.qos.logback.core.read.ListAppender;
 import io.github.nabehhq.nabeh.api.CallerScope;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
 import io.github.nabehhq.nabeh.core.semantic.SemanticSettings;
+import io.github.nabehhq.nabeh.i18n.NabehI18nAutoConfiguration;
 import io.github.nabehhq.nabeh.persistence.NabehPersistenceDataSources;
 import io.github.nabehhq.nabeh.pipeline.SqlPlanner;
 import io.github.nabehhq.nabeh.report.autoconfigure.NabehReportAutoConfiguration;
@@ -51,8 +52,9 @@ class NabehSavedQueryAutoConfigurationTest {
     @TempDir
     Path storageRoot;
 
-    private final ApplicationContextRunner runner = new ApplicationContextRunner().withConfiguration(
-            AutoConfigurations.of(NabehReportAutoConfiguration.class, NabehSavedQueryAutoConfiguration.class));
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(NabehI18nAutoConfiguration.class,
+                    NabehReportAutoConfiguration.class, NabehSavedQueryAutoConfiguration.class));
 
     @Test
     void disabledWhenReportsAreDisabled() {

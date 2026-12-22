@@ -34,9 +34,17 @@ import org.jspecify.annotations.Nullable;
  *            {@code true} when the interactive offset ceiling prevents further pagination
  * @param reportRecommended
  *            {@code true} when ceiling/overflow was reached and full streaming report export is enabled and supported
+ * @param deterministicSummary
+ *            {@code Boolean.TRUE} when {@code answer} is a deterministic continuation summary eligible for client
+ *            re-formatting during page merges; never {@code true} for LLM-synthesized answers
+ * @param maxOffset
+ *            interactive offset ceiling applied when computing this page or notice
+ * @param boundaryCode
+ *            canonical boundary/validation notice code when this page represents a boundary notice
  */
 public record PageInfo(int offset, int limit, int page, boolean hasMore, @Nullable String nextCursor,
         @Nullable String prevCursor, boolean continuation, @Nullable String continuationAction,
         @Nullable String rootQuestion, @Nullable String rootSql, boolean explicitRowLimit,
-        @Nullable String reportCursor, boolean capReached, boolean reportRecommended) {
+        @Nullable String reportCursor, boolean capReached, boolean reportRecommended,
+        @Nullable Boolean deterministicSummary, @Nullable Integer maxOffset, @Nullable BoundaryCode boundaryCode) {
 }

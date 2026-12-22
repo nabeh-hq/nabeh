@@ -23,6 +23,8 @@ import io.github.nabehhq.nabeh.api.ReportStatus;
 import io.github.nabehhq.nabeh.api.SavedQuery;
 import io.github.nabehhq.nabeh.api.ScheduleKind;
 import io.github.nabehhq.nabeh.core.QueryMode;
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
+import io.github.nabehhq.nabeh.i18n.CallerLocaleResolver;
 import io.github.nabehhq.nabeh.notification.NotificationService;
 import io.github.nabehhq.nabeh.notification.ScheduleNotificationEvent;
 import io.github.nabehhq.nabeh.observe.NabehObservationKeys;
@@ -65,13 +67,15 @@ public class ScheduleService implements ScheduleRunListener {
     private final @Nullable MeterRegistry meterRegistry;
     private final ObservationRegistry observationRegistry;
     private final @Nullable ObjectProvider<NotificationService> notifications;
+    private final LocaleRegistry localeRegistry;
+    private final CallerLocaleResolver callerLocaleResolver;
 
     public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
             ReportMetadataRepository reports, ReportGenerationService reportService, SqlPlanner planner,
             ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
             @Nullable MeterRegistry meterRegistry) {
         this(schedules, favorites, reports, reportService, planner, compiler, properties, callerResolver, meterRegistry,
-                ObservationRegistry.NOOP, null);
+                ObservationRegistry.NOOP, null, LocaleRegistry.loadDefault(), CallerLocaleResolver.noop());
     }
 
     public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
@@ -79,7 +83,7 @@ public class ScheduleService implements ScheduleRunListener {
             ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
             @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry) {
         this(schedules, favorites, reports, reportService, planner, compiler, properties, callerResolver, meterRegistry,
-                observationRegistry, null);
+                observationRegistry, null, LocaleRegistry.loadDefault(), CallerLocaleResolver.noop());
     }
 
     public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
@@ -87,6 +91,16 @@ public class ScheduleService implements ScheduleRunListener {
             ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
             @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry,
             @Nullable ObjectProvider<NotificationService> notifications) {
+        this(schedules, favorites, reports, reportService, planner, compiler, properties, callerResolver, meterRegistry,
+                observationRegistry, notifications, LocaleRegistry.loadDefault(), CallerLocaleResolver.noop());
+    }
+
+    public ScheduleService(ScheduleRepository schedules, SavedQueryRepository favorites,
+            ReportMetadataRepository reports, ReportGenerationService reportService, SqlPlanner planner,
+            ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
+            @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry,
+            @Nullable ObjectProvider<NotificationService> notifications, LocaleRegistry localeRegistry,
+            CallerLocaleResolver callerLocaleResolver) {
         this.schedules = Objects.requireNonNull(schedules);
         this.favorites = Objects.requireNonNull(favorites);
         this.reports = Objects.requireNonNull(reports);
@@ -98,6 +112,9 @@ public class ScheduleService implements ScheduleRunListener {
         this.meterRegistry = meterRegistry;
         this.observationRegistry = NabehObservations.registry(observationRegistry);
         this.notifications = notifications;
+        this.localeRegistry = Objects.requireNonNull(localeRegistry, "localeRegistry must not be null");
+        this.callerLocaleResolver = Objects.requireNonNull(callerLocaleResolver,
+                "callerLocaleResolver must not be null");
     }
 
     public record Preview(String kind, @Nullable String cron, @Nullable Instant runAt, String timezone, String summary,
@@ -117,7 +134,11 @@ public class ScheduleService implements ScheduleRunListener {
     }
 
     public record NotificationsWrite(@Nullable Boolean emailEnabled, @Nullable List<String> events,
-            @Nullable String emailAddress) {
+            @Nullable String emailAddress, @Nullable String notifyLocale) {
+        public NotificationsWrite(@Nullable Boolean emailEnabled, @Nullable List<String> events,
+                @Nullable String emailAddress) {
+            this(emailEnabled, events, emailAddress, null);
+        }
     }
 
     /**
@@ -176,7 +197,8 @@ public class ScheduleService implements ScheduleRunListener {
         ScheduleRows.StoredSchedule row = new ScheduleRows.StoredSchedule("sch-" + UUID.randomUUID(), savedQueryId,
                 query.tenantId() == null ? "" : query.tenantId(), query.actorId(), name, format, clock.kind(),
                 clock.cron(), clock.runAt(), key, clock.timezone(), enabled, enabled ? clock.nextFireAt() : null, 0,
-                null, null, null, null, now, now, notif.emailEnabled(), notif.notifyEvents(), notif.emailAddress());
+                null, null, null, null, now, now, notif.emailEnabled(), notif.notifyEvents(), notif.emailAddress(),
+                notif.notifyLocale());
         schedules.insert(row);
         return row;
     }
@@ -185,7 +207,8 @@ public class ScheduleService implements ScheduleRunListener {
         CallerScope caller = requireAuthenticated(servletRequest);
         ScheduleRows.StoredSchedule current = requireOwned(caller, scheduleId);
         NotificationService.ScheduleNotificationSettings currentNotif = new NotificationService.ScheduleNotificationSettings(
-                current.notifyEmailEnabled(), current.notifyEvents(), current.notifyEmailAddress());
+                current.notifyEmailEnabled(), current.notifyEvents(), current.notifyEmailAddress(),
+                current.notifyLocale());
         NotificationService.ScheduleNotificationSettings resolvedNotif = resolveNotificationsForPatch(servletRequest,
                 caller, currentNotif, write.notifications());
         boolean nameOnly = !hasClock(write) && write.format() == null && write.enabled() == null
@@ -378,9 +401,9 @@ public class ScheduleService implements ScheduleRunListener {
 
     public String summary(ScheduleRows.StoredSchedule schedule) {
         if (schedule.kind() == ScheduleKind.ONCE && schedule.runAt() != null) {
-            return ScheduleCompiler.onceSummary(schedule.runAt(), schedule.timezone());
+            return compiler.onceSummary(schedule.runAt(), schedule.timezone(), schedule.notifyLocale());
         }
-        return ScheduleCompiler.summarize(schedule.cron());
+        return compiler.summarize(schedule.cron(), schedule.notifyLocale());
     }
 
     public void tick(Instant now) {
@@ -807,7 +830,8 @@ public class ScheduleService implements ScheduleRunListener {
         return new ScheduleRows.StoredSchedule(current.scheduleId(), current.savedQueryId(), current.tenantId(),
                 current.actorId(), name, format, kind, cron, runAt, definitionKey, timezone, enabled, nextFireAt,
                 failures, pausedReason, current.lastRunAt(), current.lastReportId(), current.lastOutcome(),
-                current.createdAt(), Instant.now(), notif.emailEnabled(), notif.notifyEvents(), notif.emailAddress());
+                current.createdAt(), Instant.now(), notif.emailEnabled(), notif.notifyEvents(), notif.emailAddress(),
+                notif.notifyLocale());
     }
 
     private NotificationService.ScheduleNotificationSettings resolveNotificationsForCreate(HttpServletRequest request,
@@ -827,13 +851,16 @@ public class ScheduleService implements ScheduleRunListener {
         Boolean emailEnabled = write == null ? null : write.emailEnabled();
         List<String> events = write == null ? null : write.events();
         String emailAddress = write == null ? null : write.emailAddress();
+        String notifyLocale = write == null ? null : write.notifyLocale();
         NotificationService service = notifications == null ? null : notifications.getIfAvailable();
         if (service != null) {
             return service.resolveScheduleNotifications(request, caller, isCreate, current, emailEnabled, events,
-                    emailAddress);
+                    emailAddress, notifyLocale);
         }
+        String resolvedLocale = NotificationService.resolveNotifyLocale(request, caller, isCreate, current,
+                notifyLocale, localeRegistry, callerLocaleResolver);
         return NotificationService.resolveScheduleNotifications(properties.getNotification().getEmail(), null, isCreate,
-                current, emailEnabled, events, emailAddress);
+                current, emailEnabled, events, emailAddress, resolvedLocale);
     }
 
     private void notifyReady(ScheduleRows.StoredSchedule schedule, @Nullable String savedQueryName, String reportId,
@@ -846,7 +873,7 @@ public class ScheduleService implements ScheduleRunListener {
                 reportRecord != null ? reportRecord.format() : schedule.format(),
                 reportRecord != null ? reportRecord.rowCount() : null,
                 reportRecord != null ? reportRecord.byteSize() : null, schedule.timezone(), occurredAt,
-                reportRecord != null ? reportRecord.expiresAt() : null);
+                reportRecord != null ? reportRecord.expiresAt() : null, schedule.notifyLocale());
         notifyBestEffort(settings, event);
     }
 
@@ -859,13 +886,13 @@ public class ScheduleService implements ScheduleRunListener {
         ScheduleNotificationEvent failedEvent = ScheduleNotificationEvent.reportFailed("sched-failed:" + reportId,
                 schedule.tenantId(), schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(),
                 schedule.name(), savedQueryName, reportId, format, schedule.timezone(), occurredAt, errorCode,
-                safeErrorMessage);
+                safeErrorMessage, schedule.notifyLocale());
         if (pausedNow) {
             ScheduleNotificationEvent pausedEvent = ScheduleNotificationEvent.schedulePaused(
                     "sched-paused:" + schedule.scheduleId() + ":CONSECUTIVE_FAILURES:" + runId, schedule.tenantId(),
                     schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(), schedule.name(), savedQueryName,
                     reportId, format, schedule.timezone(), occurredAt, errorCode, safeErrorMessage,
-                    "CONSECUTIVE_FAILURES");
+                    "CONSECUTIVE_FAILURES", schedule.notifyLocale());
             notifyBestEffort(settings, pausedEvent, failedEvent);
             return;
         }
@@ -879,13 +906,13 @@ public class ScheduleService implements ScheduleRunListener {
         ScheduleNotificationEvent failedEvent = ScheduleNotificationEvent.reportFailed("sched-rejected:" + runId,
                 schedule.tenantId(), schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(),
                 schedule.name(), savedQueryName, null, schedule.format(), schedule.timezone(), occurredAt, errorCode,
-                safeErrorMessage);
+                safeErrorMessage, schedule.notifyLocale());
         if (pausedNow) {
             ScheduleNotificationEvent pausedEvent = ScheduleNotificationEvent.schedulePaused(
                     "sched-paused:" + schedule.scheduleId() + ":CONSECUTIVE_FAILURES:" + runId, schedule.tenantId(),
                     schedule.actorId(), schedule.scheduleId(), schedule.savedQueryId(), schedule.name(), savedQueryName,
                     null, schedule.format(), schedule.timezone(), occurredAt, errorCode, safeErrorMessage,
-                    "CONSECUTIVE_FAILURES");
+                    "CONSECUTIVE_FAILURES", schedule.notifyLocale());
             notifyBestEffort(settings, pausedEvent, failedEvent);
             return;
         }
@@ -894,8 +921,8 @@ public class ScheduleService implements ScheduleRunListener {
 
     private void notifyInvalidCronPaused(ScheduleRows.PausedSchedule pausedSchedule, Instant occurredAt) {
         NotificationService.ScheduleNotificationSettings settings = new NotificationService.ScheduleNotificationSettings(
-                pausedSchedule.notifyEmailEnabled(), pausedSchedule.notifyEvents(),
-                pausedSchedule.notifyEmailAddress());
+                pausedSchedule.notifyEmailEnabled(), pausedSchedule.notifyEvents(), pausedSchedule.notifyEmailAddress(),
+                pausedSchedule.notifyLocale());
         String savedQueryName = schedules.savedQueryName(pausedSchedule.savedQueryId());
         ScheduleNotificationEvent event = ScheduleNotificationEvent.schedulePaused(
                 "sched-paused:" + pausedSchedule.scheduleId() + ":" + pausedSchedule.pausedReason() + ":"
@@ -903,7 +930,8 @@ public class ScheduleService implements ScheduleRunListener {
                 pausedSchedule.tenantId(), pausedSchedule.actorId(), pausedSchedule.scheduleId(),
                 pausedSchedule.savedQueryId(), pausedSchedule.name(), savedQueryName, null, null,
                 pausedSchedule.timezone(), occurredAt, pausedSchedule.pausedReason(),
-                "The stored cron expression or timezone is no longer valid", pausedSchedule.pausedReason());
+                "The stored cron expression or timezone is no longer valid", pausedSchedule.pausedReason(),
+                pausedSchedule.notifyLocale());
         notifyBestEffort(settings, event);
     }
 
@@ -927,7 +955,7 @@ public class ScheduleService implements ScheduleRunListener {
 
     private static NotificationService.ScheduleNotificationSettings settingsOf(ScheduleRows.StoredSchedule schedule) {
         return new NotificationService.ScheduleNotificationSettings(schedule.notifyEmailEnabled(),
-                schedule.notifyEvents(), schedule.notifyEmailAddress());
+                schedule.notifyEvents(), schedule.notifyEmailAddress(), schedule.notifyLocale());
     }
 
     private record Clock(ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt, String timezone,

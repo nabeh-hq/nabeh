@@ -29,6 +29,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.nabehhq.nabeh.api.AskOrigin;
 import io.github.nabehhq.nabeh.api.AskRequest;
+import io.github.nabehhq.nabeh.api.BoundaryCode;
 import io.github.nabehhq.nabeh.api.CallerScope;
 import io.github.nabehhq.nabeh.api.ColumnMeta;
 import io.github.nabehhq.nabeh.api.PageInfo;
@@ -40,7 +41,6 @@ import io.github.nabehhq.nabeh.audit.AuditDraft;
 import io.github.nabehhq.nabeh.audit.InMemoryAskAudit;
 import io.github.nabehhq.nabeh.core.cache.InMemoryNabehQueryCache;
 import io.github.nabehhq.nabeh.core.continuation.ContinuationIntentClassifier;
-import io.github.nabehhq.nabeh.core.continuation.ContinuationLexicon;
 import io.github.nabehhq.nabeh.core.continuation.CursorTokenCodec;
 import io.github.nabehhq.nabeh.core.continuation.InMemoryPaginationCursorStore;
 import io.github.nabehhq.nabeh.core.continuation.PaginationCursorRecord;
@@ -48,6 +48,7 @@ import io.github.nabehhq.nabeh.core.continuation.PaginationCursorStore;
 import io.github.nabehhq.nabeh.core.executor.ReadOnlyQueryExecutor;
 import io.github.nabehhq.nabeh.core.guard.DefaultExplainPlanAnalyzer;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.core.memory.InMemoryNabehConversationMemory;
 import io.github.nabehhq.nabeh.core.semantic.SchemaPromptRenderer;
 import io.github.nabehhq.nabeh.core.semantic.SemanticColumn;
@@ -109,7 +110,7 @@ class NabehChatHistoryContinuationTest {
         props.getChatHistory().setEnabled(true);
         SemanticModel model = model();
         ContinuationService continuationService = new ContinuationService(
-                new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(), List.of(), model), cursorStore,
+                new ContinuationIntentClassifier(LanguagePacks.loadDefault(), model), cursorStore,
                 new SqlGuard(model, 5, 100, Set.of()), null, new ReadOnlyQueryExecutor(h2DataSource()), model, props,
                 null, Clock.systemUTC());
         InMemoryNabehConversationMemory memory = new InMemoryNabehConversationMemory(5, Duration.ofMinutes(30));
@@ -120,7 +121,7 @@ class NabehChatHistoryContinuationTest {
             StoredCursorSnapshot snap1 = new StoredCursorSnapshot("c-hist-1", "Show customers",
                     "SELECT id FROM customers ORDER BY customers.id ASC LIMIT 5",
                     "SELECT id FROM customers ORDER BY customers.id ASC", "Customers", "en", 5, 0, 0, 5, 1, 20L, true,
-                    false, false, true, false, null, false, false);
+                    false, false, true, false, null, false, false, 0, null, 100, null);
             AuditDraft d1 = new AuditDraft(new AskRequest("Show customers", null, "conv-hist"), ADA, AskOrigin.REST);
             d1.notePlanned(new SqlPlanner.PlannedSql(snap1.rootSql(), "Customers", "en", List.of(), 0, Map.of(), null,
                     false, false, null, null, true));
@@ -135,7 +136,7 @@ class NabehChatHistoryContinuationTest {
 
             StoredCursorSnapshot snap2 = new StoredCursorSnapshot("c-hist-2", "Show customers", snap1.rootSql(),
                     snap1.baseSql(), "Customers", "en", 5, 5, 5, 5, 2, 20L, true, false, false, true, true, "NEXT_PAGE",
-                    false, false);
+                    false, false, 5, true, 100, null);
             AuditDraft d2 = new AuditDraft(new AskRequest("more", null, "conv-hist"), ADA, AskOrigin.REST);
             d2.noteContinuation(snap1.baseSql() + " LIMIT 5 OFFSET 5", "Customers", "en", 5, "Showing rows 6–10",
                     Map.of(Stage.EXECUTE, 4L), List.of(), continuationService.serializeSnapshot(snap2));
@@ -171,7 +172,7 @@ class NabehChatHistoryContinuationTest {
             QueryResult ghostRes = new QueryResult("", null, "No active query", "en", List.of(), List.of(), 0, Map.of(),
                     List.of())
                             .withPagination(new PageInfo(0, 0, 1, false, null, null, true, "NEXT_PAGE", "more", null,
-                                    false, null, false, false));
+                                    false, null, false, false, true, 100, BoundaryCode.NO_ACTIVE_QUERY));
             assertThat(history.recordAsk(noContext, ghostRes, t1.plusSeconds(3))).isNull();
             assertThat(store.list(ADA, 10, null, null).chats()).extracting(c -> c.conversationId())
                     .doesNotContain("conv-ghost");
@@ -233,7 +234,7 @@ class NabehChatHistoryContinuationTest {
         SemanticModel model = model();
         ReadOnlyQueryExecutor executor = new ReadOnlyQueryExecutor(ds, 5, 100, 2 * 1024 * 1024L);
         ContinuationService contService = new ContinuationService(
-                new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(), List.of(), model), cursorStore,
+                new ContinuationIntentClassifier(LanguagePacks.loadDefault(), model), cursorStore,
                 new SqlGuard(model, 5, 100, Set.of()), null, executor, model, props, null, Clock.systemUTC());
         InMemoryNabehConversationMemory memory = new InMemoryNabehConversationMemory(10, Duration.ofMinutes(30));
         NabehChatHistory history = new NabehChatHistory(store, props, memory, null, ObservationRegistry.NOOP,
@@ -308,7 +309,7 @@ class NabehChatHistoryContinuationTest {
             Instant casBase = nextDistinctInstant(store, preCas.createdAt());
             StoredCursorSnapshot casInitial = new StoredCursorSnapshot("c-cas", "Show customers",
                     "SELECT id FROM customers LIMIT 5", "SELECT id FROM customers", "Customers", "en", 5, 0, 0, 5, 1,
-                    50L, true, false, false, true, false, null, false, false);
+                    50L, true, false, false, true, false, null, false, false, 0, null, 100, null);
             store.append(ADA, "conv-cas", casBase,
                     new StoredTurn(null, "Show customers", "SUCCESS", casInitial.rootSql(), "Customers", "First 5",
                             null, null, 5, false, null, casBase, false, contService.serializeSnapshot(casInitial),
@@ -318,9 +319,9 @@ class NabehChatHistoryContinuationTest {
                     casInitial.rootSql(), casInitial.baseSql(), "Customers", "en", 5, 0, 5, 50L, true, false, false,
                     true, 0, System.currentTimeMillis(), System.currentTimeMillis() + 60_000);
             PageInfo lowPage = new PageInfo(5, 5, 2, true, null, null, true, "CURSOR", "Show customers",
-                    casInitial.rootSql(), false, null, false, false);
+                    casInitial.rootSql(), false, null, false, false, true, 100, null);
             PageInfo highPage = new PageInfo(25, 5, 6, true, null, null, true, "CURSOR", "Show customers",
-                    casInitial.rootSql(), false, null, false, false);
+                    casInitial.rootSql(), false, null, false, false, true, 100, null);
 
             ExecutorService pool = Executors.newFixedThreadPool(2);
             try {
@@ -398,7 +399,7 @@ class NabehChatHistoryContinuationTest {
             // 5. BoundaryNotice parity & sql_text filtering (sql = null and sql = "")
             Instant bn1Time = nextDistinctInstant(store, isoTurns.get(1).createdAt());
             PageInfo bnPage = new PageInfo(5, 5, 2, false, null, null, true, "NEXT_PAGE", "Show VIP customers",
-                    mt2.sql(), false, null, false, false);
+                    mt2.sql(), false, null, false, false, true, 100, BoundaryCode.EXHAUSTED);
             StoredCursorSnapshot bnSnap = StoredCursorSnapshot
                     .forBoundaryNotice(cursorStore.findActive(scopeKey, "conv-iso").orElseThrow(), bnPage);
             String bnJson = contService.serializeSnapshot(bnSnap);

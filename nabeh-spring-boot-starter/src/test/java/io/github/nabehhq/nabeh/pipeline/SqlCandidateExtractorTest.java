@@ -6,6 +6,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SqlCandidateExtractorTest {
@@ -187,13 +189,14 @@ class SqlCandidateExtractorTest {
     }
 
     @Test
-    void containsArabic_detectsArabicCharacters() {
-        assertThat(SqlCandidateExtractor.containsArabic("ما هي الطلبات؟")).isTrue();
-        assertThat(SqlCandidateExtractor.containsArabic("Show orders في القاهرة")).isTrue();
-        assertThat(SqlCandidateExtractor.containsArabic("What are the total sales?")).isFalse();
-        assertThat(SqlCandidateExtractor.containsArabic("12345 !@#$%^&*()")).isFalse();
-        assertThat(SqlCandidateExtractor.containsArabic(null)).isFalse();
-        assertThat(SqlCandidateExtractor.containsArabic("")).isFalse();
-        assertThat(SqlCandidateExtractor.containsArabic("   ")).isFalse();
+    void detectsLanguageViaLanguagePacksScriptDetector() {
+        var detector = LanguagePacks.loadDefault().scriptDetector();
+        assertThat(detector.containsNonDefaultScript("ما هي الطلبات؟")).isTrue();
+        assertThat(detector.containsNonDefaultScript("Show orders في القاهرة")).isTrue();
+        assertThat(detector.containsNonDefaultScript("What are the total sales?")).isFalse();
+        assertThat(detector.containsNonDefaultScript("12345 !@#$%^&*()")).isFalse();
+        assertThat(detector.containsNonDefaultScript(null)).isFalse();
+        assertThat(detector.containsNonDefaultScript("")).isFalse();
+        assertThat(detector.containsNonDefaultScript("   ")).isFalse();
     }
 }

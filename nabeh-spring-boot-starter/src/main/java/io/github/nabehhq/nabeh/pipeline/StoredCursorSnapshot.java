@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
+import io.github.nabehhq.nabeh.api.BoundaryCode;
 import io.github.nabehhq.nabeh.api.PageInfo;
 import io.github.nabehhq.nabeh.core.continuation.PaginationCursorRecord;
 
@@ -21,17 +22,8 @@ public record StoredCursorSnapshot(@Nullable String cursorId, String rootQuestio
         @Nullable String baseExplanation, String language, int defaultPageSize, int displayOffset, int currentOffset,
         int lastReturnedCount, int page, @Nullable Long totalRowCount, boolean hasMore, boolean scalarAggregate,
         boolean explicitRowLimit, boolean orderDeterministic, boolean continuation, @Nullable String continuationAction,
-        boolean capReached, boolean reportRecommended, @Nullable Integer loadedStartOffset) {
-
-    public StoredCursorSnapshot(@Nullable String cursorId, String rootQuestion, String rootSql, String baseSql,
-            @Nullable String baseExplanation, String language, int defaultPageSize, int displayOffset,
-            int currentOffset, int lastReturnedCount, int page, @Nullable Long totalRowCount, boolean hasMore,
-            boolean scalarAggregate, boolean explicitRowLimit, boolean orderDeterministic, boolean continuation,
-            @Nullable String continuationAction, boolean capReached, boolean reportRecommended) {
-        this(cursorId, rootQuestion, rootSql, baseSql, baseExplanation, language, defaultPageSize, displayOffset,
-                currentOffset, lastReturnedCount, page, totalRowCount, hasMore, scalarAggregate, explicitRowLimit,
-                orderDeterministic, continuation, continuationAction, capReached, reportRecommended, displayOffset);
-    }
+        boolean capReached, boolean reportRecommended, @Nullable Integer loadedStartOffset,
+        @Nullable Boolean deterministicSummary, @Nullable Integer maxOffset, @Nullable BoundaryCode boundaryCode) {
 
     public int effectiveLoadedStartOffset() {
         return loadedStartOffset != null ? loadedStartOffset : displayOffset;
@@ -43,7 +35,8 @@ public record StoredCursorSnapshot(@Nullable String cursorId, String rootQuestio
                 pageInfo.offset(), record.lastReturnedCount(), pageInfo.page(), record.totalRowCount(),
                 pageInfo.hasMore(), record.scalarAggregate(), record.explicitRowLimit(), record.orderDeterministic(),
                 pageInfo.continuation(), pageInfo.continuationAction(), pageInfo.capReached(),
-                pageInfo.reportRecommended(), pageInfo.offset());
+                pageInfo.reportRecommended(), pageInfo.offset(), pageInfo.deterministicSummary(), pageInfo.maxOffset(),
+                pageInfo.boundaryCode());
     }
 
     /**
@@ -62,7 +55,8 @@ public record StoredCursorSnapshot(@Nullable String cursorId, String rootQuestio
                 record.baseExplanation(), language, record.defaultPageSize(), pageInfo.offset(), pageInfo.offset(), 0,
                 pageInfo.page(), record.totalRowCount(), false, record.scalarAggregate(), record.explicitRowLimit(),
                 record.orderDeterministic(), true, pageInfo.continuationAction(), pageInfo.capReached(),
-                pageInfo.reportRecommended(), pageInfo.offset());
+                pageInfo.reportRecommended(), pageInfo.offset(), pageInfo.deterministicSummary(), pageInfo.maxOffset(),
+                pageInfo.boundaryCode());
     }
 
     /**
@@ -75,26 +69,29 @@ public record StoredCursorSnapshot(@Nullable String cursorId, String rootQuestio
         boolean advancesHighWater = fetchedOffset >= this.currentOffset
                 && (long) fetchedOffset + fetchedCount >= (long) this.currentOffset + this.lastReturnedCount;
         if (advancesHighWater) {
-            return new StoredCursorSnapshot(cursorId, rootQuestion, rootSql, baseSql, baseExplanation, language,
-                    defaultPageSize, displayOffset, fetchedOffset, fetchedCount, page, reconciledTotal, sliceHasMore,
-                    scalarAggregate, explicitRowLimit, orderDeterministic, continuation, continuationAction,
-                    sliceCapReached, sliceReportRecommended || (this.reportRecommended && sliceHasMore),
-                    nextLoadedStart);
+            return copy(fetchedOffset, fetchedCount, reconciledTotal, sliceHasMore, sliceCapReached,
+                    sliceReportRecommended || (this.reportRecommended && sliceHasMore), nextLoadedStart);
         }
-        return new StoredCursorSnapshot(cursorId, rootQuestion, rootSql, baseSql, baseExplanation, language,
-                defaultPageSize, displayOffset, currentOffset, lastReturnedCount, page,
-                reconciledTotal != null ? reconciledTotal : totalRowCount, hasMore, scalarAggregate, explicitRowLimit,
-                orderDeterministic, continuation, continuationAction, capReached, reportRecommended, nextLoadedStart);
+        return copy(currentOffset, lastReturnedCount, reconciledTotal != null ? reconciledTotal : totalRowCount,
+                hasMore, capReached, reportRecommended, nextLoadedStart);
     }
 
     /**
      * Reconciles served rows after a caller (such as MCP byte-capping) returned fewer rows than fetched.
      */
     public StoredCursorSnapshot withSyncedServedRows(int offset, int servedCount) {
-        return new StoredCursorSnapshot(cursorId, rootQuestion, rootSql, baseSql, baseExplanation, language,
-                defaultPageSize, displayOffset, offset, servedCount, page, totalRowCount, true, scalarAggregate,
-                explicitRowLimit, orderDeterministic, continuation, continuationAction, capReached, reportRecommended,
+        return copy(offset, servedCount, totalRowCount, true, capReached, reportRecommended,
                 effectiveLoadedStartOffset());
+    }
+
+    private StoredCursorSnapshot copy(int nextCurrentOffset, int nextLastReturnedCount,
+            @Nullable Long nextTotalRowCount, boolean nextHasMore, boolean nextCapReached,
+            boolean nextReportRecommended, int nextLoadedStartOffset) {
+        return new StoredCursorSnapshot(cursorId, rootQuestion, rootSql, baseSql, baseExplanation, language,
+                defaultPageSize, displayOffset, nextCurrentOffset, nextLastReturnedCount, page, nextTotalRowCount,
+                nextHasMore, scalarAggregate, explicitRowLimit, orderDeterministic, continuation, continuationAction,
+                nextCapReached, nextReportRecommended, nextLoadedStartOffset, deterministicSummary, maxOffset,
+                boundaryCode);
     }
 
     /**
@@ -116,6 +113,9 @@ public record StoredCursorSnapshot(@Nullable String cursorId, String rootQuestio
         map.put("reportCursor", null);
         map.put("capReached", capReached);
         map.put("reportRecommended", reportRecommended);
+        map.put("deterministicSummary", deterministicSummary);
+        map.put("maxOffset", maxOffset);
+        map.put("boundaryCode", boundaryCode == null ? null : boundaryCode.name());
         return map;
     }
 }

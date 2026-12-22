@@ -1,0 +1,8 @@
+tag: ar
+fold-strategy: arabic
+unicode-blocks:
+  - start: 0x0600
+    end: 0x06FF
+digit-zero-codepoints:
+  - 0x0660
+  - 0x06F0

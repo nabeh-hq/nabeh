@@ -2,18 +2,18 @@
   <header class="nb-page-head">
     <div class="nb-page-titles">
       <h1 id="reports-heading">
-        <span>Reports</span>
+        <span>{{ 'reports.heading' | transloco }}</span>
         <span class="nb-pill acc nb-num" aria-live="polite">
           {{ reportService.summary()?.totalCount ?? reportService.total() }}
         </span>
         @if (reportService.activeCount() > 0) {
           <span class="nb-pill acc">
             <i class="nb-pulse-dot" aria-hidden="true"></i>
-            {{ reportService.activeCount() }} active · live
+            {{ 'reports.activeLive' | transloco: { count: reportService.activeCount() } }}
           </span>
         }
       </h1>
-      <p>Durable CSV and Excel exports generated from chat questions, saved queries, and schedules.</p>
+      <p>{{ 'reports.subtitle' | transloco }}</p>
     </div>
 
     <div class="nb-head-actions">
@@ -21,21 +21,21 @@
         id="rep-sort"
         name="repSort"
         class="nb-select"
-        aria-label="Sort reports"
+        [attr.aria-label]="'reports.sortAria' | transloco"
         [ngModel]="reportService.sort()"
         (ngModelChange)="onSortChange($event)">
-        <option value="createdAt:desc">Sort: Newest created</option>
-        <option value="createdAt:asc">Sort: Oldest created</option>
-        <option value="byteSize:desc">Sort: Largest file</option>
-        <option value="rowCount:desc">Sort: Most rows</option>
-        <option value="expiresAt:asc">Sort: Expiring soon</option>
+        <option value="createdAt:desc">{{ 'reports.sortCreatedDesc' | transloco }}</option>
+        <option value="createdAt:asc">{{ 'reports.sortCreatedAsc' | transloco }}</option>
+        <option value="byteSize:desc">{{ 'reports.sortByteSizeDesc' | transloco }}</option>
+        <option value="rowCount:desc">{{ 'reports.sortRowCountDesc' | transloco }}</option>
+        <option value="expiresAt:asc">{{ 'reports.sortExpiresAsc' | transloco }}</option>
       </select>
 
       <button
         type="button"
         class="nb-btn icon-only"
-        aria-label="Refresh reports"
-        pTooltip="Refresh"
+        [attr.aria-label]="'reports.refreshAria' | transloco"
+        [pTooltip]="'reports.refresh' | transloco"
         tooltipPosition="bottom"
         [disabled]="reportService.loading()"
         (click)="refresh()">
@@ -46,22 +46,22 @@
 
   @if (reportService.savedQueryId()) {
     <div class="nb-scope-banner" role="status">
-      <span class="nb-pill acc">Saved query filter</span>
-      <span>Showing reports generated from “<span dir="auto">{{ scopedSavedQueryName() }}</span>”.</span>
-      <button type="button" class="nb-btn link" (click)="clearSavedQueryScope()">Show all</button>
+      <span class="nb-pill acc">{{ 'reports.savedQueryFilter' | transloco }}</span>
+      <span>{{ 'reports.scopeBanner' | transloco: { name: scopedSavedQueryName() } }}</span>
+      <button type="button" class="nb-btn link" (click)="clearSavedQueryScope()">{{ 'reports.showAll' | transloco }}</button>
     </div>
   }
 
   @if (reportService.loadError() && reportService.reports().length === 0) {
     <p-message severity="error" icon="pi pi-exclamation-circle" styleClass="page-message">
-      Reports could not be loaded.
+      {{ 'reports.loadError' | transloco }}
     </p-message>
     <div>
-      <button type="button" class="nb-btn" (click)="refresh()">Try again</button>
+      <button type="button" class="nb-btn" (click)="refresh()">{{ 'reports.tryAgain' | transloco }}</button>
     </div>
   } @else {
     <!-- Clickable 4-KPI Summary Strip (1:1 synced with Status & Expiry filters) -->
-    <div class="rep-kpi-grid" role="group" aria-label="Report status overview filters">
+    <div class="rep-kpi-grid" role="group" [attr.aria-label]="'reports.kpiOverviewAria' | transloco">
       @for (k of kpiCards(); track k.key) {
         <button
           type="button"
@@ -72,7 +72,7 @@
             <span>{{ k.label }}</span>
             <span [class]="'nb-pill ' + k.cls">
               @if (k.key === 'ACTIVE' && k.val > 0) {
-                <i class="nb-pulse-dot" aria-hidden="true"></i>Live
+                <i class="nb-pulse-dot" aria-hidden="true"></i>{{ 'reports.live' | transloco }}
               } @else {
                 {{ k.key }}
               }
@@ -103,15 +103,15 @@
                   <div class="rep-artifact-meta">
                     <span class="nb-pill acc">
                       <i class="nb-pulse-dot" aria-hidden="true"></i>
-                      {{ job.status === 'QUEUED' ? 'Queued' : 'Streaming · ' + progress(job) + '%' }}
+                      {{ job.status === 'QUEUED' ? ('reports.queued' | transloco) : ('reports.streamingPct' | transloco: { pct: progress(job) }) }}
                     </span>
-                    <span>Started {{ timeAgo(job.createdAt) }}</span>
+                    <span>{{ 'reports.startedAgo' | transloco: { time: timeAgo(job.createdAt) } }}</span>
                   </div>
                 </div>
               </div>
               <div class="rep-live-actions">
-                <button type="button" class="nb-btn sm" (click)="openInspector(job)">Inspect</button>
-                <button type="button" class="nb-btn sm" (click)="cancel(job)">Cancel</button>
+                <button type="button" class="nb-btn sm" (click)="openInspector(job)">{{ 'reports.inspect' | transloco }}</button>
+                <button type="button" class="nb-btn sm" (click)="cancel(job)">{{ 'reports.cancel' | transloco }}</button>
               </div>
             </div>
 
@@ -129,9 +129,9 @@
               <span>
                 {{ formatCount(job.rowCount) }}
                 @if (job.estimatedScanRows > 0) {
-                  / {{ formatCount(job.estimatedScanRows) }} est. rows
+                  / {{ formatCount(job.estimatedScanRows) }} {{ 'reports.estRows' | transloco }}
                 } @else {
-                  rows
+                  {{ 'reports.rows' | transloco }}
                 }
               </span>
               <span>{{ formatBytes(job.byteSize) }}</span>
@@ -150,16 +150,16 @@
     }
 
     <!-- Revamped Responsive Filter Dock (<search> + Container Queries) -->
-    <search class="nb-filter-dock" aria-label="Filter reports">
+    <search class="nb-filter-dock" [attr.aria-label]="'reports.filterAria' | transloco">
       <div class="nb-fd-controls-grid rep-grid">
         <div class="nb-fd-search" [class.has-value]="reportService.filter().length > 0">
           <nabeh-icon name="search"></nabeh-icon>
-          <label class="nb-sr-only" for="rep-q">Search reports</label>
+          <label class="nb-sr-only" for="rep-q">{{ 'reports.searchLabel' | transloco }}</label>
           <input
             #searchInput
             id="rep-q"
             type="search"
-            placeholder="Search question, report ID, or error…"
+            [placeholder]="'reports.searchPlaceholder' | transloco"
             dir="auto"
             autocomplete="off"
             autocorrect="off"
@@ -174,7 +174,7 @@
             <button
               type="button"
               class="nb-fd-search-clear"
-              aria-label="Clear search"
+              [attr.aria-label]="'reports.clearSearch' | transloco"
               (click)="clearSearch()">
               &times;
             </button>
@@ -243,7 +243,7 @@
           aria-controls="rep-filter-drawer"
           (click)="openFilterDrawer()">
           <nabeh-icon name="filter"></nabeh-icon>
-          <span>All filters</span>
+          <span>{{ 'reports.allFilters' | transloco }}</span>
           @if (reportService.activeFilterCount() > 0) {
             <span class="nb-fd-drawer-badge nb-num">{{ reportService.activeFilterCount() }}</span>
           }
@@ -258,7 +258,7 @@
                 <button
                   type="button"
                   class="nb-fd-chip-edit"
-                  [title]="'Edit ' + chip.k + ' filter'"
+                  [title]="'reports.editFilterTitle' | transloco: { key: chip.k }"
                   (click)="editChip(chip.target)">
                   <span class="nb-fd-chip-key">{{ chip.k }}:</span>
                   <span>{{ chip.v }}</span>
@@ -266,7 +266,7 @@
                 <button
                   type="button"
                   class="nb-fd-chip-rm"
-                  [attr.aria-label]="'Remove ' + chip.k + ' filter'"
+                  [attr.aria-label]="'reports.removeFilterAria' | transloco: { key: chip.k }"
                   (click)="clearChip(chip.key)">
                   &times;
                 </button>
@@ -274,7 +274,7 @@
             }
           </div>
           <div class="nb-fd-chips-meta">
-            <button type="button" class="nb-btn sm ghost" (click)="reportService.resetFilters()">Clear all</button>
+            <button type="button" class="nb-btn sm ghost" (click)="reportService.resetFilters()">{{ 'reports.clearAll' | transloco }}</button>
             <span class="nb-fd-summary nb-num" aria-live="polite">{{ matchReadout() }}</span>
           </div>
         </div>
@@ -285,21 +285,15 @@
     @if (reportService.loading() && reportService.reports().length === 0) {
       <div class="nb-empty-panel">
         <i class="pi pi-spin pi-spinner" style="font-size: 1.5rem; color: var(--nb-primary)"></i>
-        <strong>Loading reports…</strong>
+        <strong>{{ 'reports.loading' | transloco }}</strong>
       </div>
     } @else if (reportService.reports().length === 0) {
       <div class="nb-empty-panel">
         <nabeh-icon name="file"></nabeh-icon>
-        <strong>{{ activeChips().length > 0 ? 'No reports match these filters' : 'No reports yet' }}</strong>
-        <span>
-          {{
-            activeChips().length > 0
-              ? 'Clear or adjust one of the filters or KPI cards above.'
-              : 'Ask a question and export the result set, or run a saved query.'
-          }}
-        </span>
+        <strong>{{ (activeChips().length > 0 ? 'reports.emptyFilteredTitle' : 'reports.emptyTitle') | transloco }}</strong>
+        <span>{{ (activeChips().length > 0 ? 'reports.emptyFilteredHint' : 'reports.emptyHint') | transloco }}</span>
         @if (activeChips().length > 0) {
-          <button type="button" class="nb-btn sm soft" (click)="reportService.resetFilters()">Clear all filters</button>
+          <button type="button" class="nb-btn sm soft" (click)="reportService.resetFilters()">{{ 'reports.clearAllFilters' | transloco }}</button>
         }
       </div>
     } @else {
@@ -333,7 +327,7 @@
                     </button>
                     <span [class]="'nb-pill ' + pill.cls">{{ pill.label }}</span>
                     @if (reportService.isRecentlyReady(rep.reportId)) {
-                      <span class="nb-pill ok">New</span>
+                      <span class="nb-pill ok">{{ 'reports.new' | transloco }}</span>
                     }
                     @if (rep.savedQueryId; as sqId) {
                       <button
@@ -341,20 +335,20 @@
                         class="nb-pill"
                         [class.info]="rep.origin === 'SCHEDULE'"
                         [class.acc]="rep.origin !== 'SCHEDULE'"
-                        title="Open source saved query"
+                        [title]="'reports.openSourceSavedQuery' | transloco"
                         (click)="openSavedQuery(sqId)">
-                        {{ rep.origin === 'SCHEDULE' ? 'Scheduled' : 'Saved query' }} ↗
+                        {{ (rep.origin === 'SCHEDULE' ? 'reports.scheduled' : 'reports.savedQuery') | transloco }} ↗
                       </button>
                     } @else {
-                      <span class="nb-pill">Chat</span>
+                      <span class="nb-pill">{{ 'reports.chat' | transloco }}</span>
                     }
                   </div>
 
                   <div class="rep-artifact-meta nb-num">
                     <code class="rep-mono">{{ rep.reportId }}</code>
-                    <span>{{ rep.rowCount > 0 ? formatCount(rep.rowCount) + ' rows' : '—' }}</span>
+                    <span>{{ rep.rowCount > 0 ? ('reports.rowsCountLabel' | transloco: { count: formatCount(rep.rowCount) }) : '—' }}</span>
                     <span>{{ formatBytes(rep.byteSize) }}</span>
-                    <span>Created {{ formatDate(rep.createdAt) }}</span>
+                    <span>{{ 'reports.createdAt' | transloco: { time: formatDate(rep.createdAt) } }}</span>
                     <span [class]="isExpiringSoon(rep) ? 'nb-pill warn' : ''">{{ expiresLabel(rep) }}</span>
                   </div>
 
@@ -373,19 +367,19 @@
                   @if (canDownload(rep)) {
                     <button type="button" class="nb-btn sm primary" (click)="download(rep)">
                       <nabeh-icon name="download"></nabeh-icon>
-                      <span>Download</span>
+                      <span>{{ 'reports.download' | transloco }}</span>
                     </button>
                   }
                   @if (isActive(rep)) {
-                    <button type="button" class="nb-btn sm" (click)="cancel(rep)">Cancel</button>
+                    <button type="button" class="nb-btn sm" (click)="cancel(rep)">{{ 'reports.cancel' | transloco }}</button>
                   }
-                  <button type="button" class="nb-btn sm" (click)="openInspector(rep)">Inspect</button>
+                  <button type="button" class="nb-btn sm" (click)="openInspector(rep)">{{ 'reports.inspect' | transloco }}</button>
                   @if (canDelete(rep)) {
                     <button
                       type="button"
                       class="nb-btn icon-only ghost danger"
-                      aria-label="Delete report"
-                      pTooltip="Delete"
+                      [attr.aria-label]="'reports.deleteAria' | transloco"
+                      [pTooltip]="'reports.delete' | transloco"
                       tooltipPosition="top"
                       (click)="confirmDelete(rep)">
                       <nabeh-icon name="trash"></nabeh-icon>
@@ -419,17 +413,17 @@
   id="rep-created-pop"
   [attr.popover]="'auto'"
   class="nb-qpop"
-  aria-label="Filter reports by created time"
+  [attr.aria-label]="'reports.createdTime' | transloco"
   (beforetoggle)="onPopBeforeToggle($event, createdPop, 'rep-created-btn')"
   (toggle)="onPopToggle($event, 'created')">
   <div class="nb-qpop-head">
-    <strong>Created time</strong>
+    <strong>{{ 'reports.createdTime' | transloco }}</strong>
     <button type="button" class="nb-btn sm ghost" (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
-      Done
+      {{ 'reports.done' | transloco }}
     </button>
   </div>
   <fieldset class="nb-fieldset">
-    <legend class="nb-sr-only">Quick date presets</legend>
+    <legend class="nb-sr-only">{{ 'reports.quickDatePresets' | transloco }}</legend>
     <div class="nb-pill-radios cols-2">
       @for (opt of timePresetOptions; track opt.value) {
         <div class="nb-pill-radio">
@@ -445,10 +439,10 @@
       }
     </div>
   </fieldset>
-  <div class="nb-date-divider">Custom range</div>
+  <div class="nb-date-divider">{{ 'reports.customRange' | transloco }}</div>
   <div class="nb-date-stack">
     <div class="nb-field-group">
-      <label for="rep-pop-created-from">From</label>
+      <label for="rep-pop-created-from">{{ 'reports.from' | transloco }}</label>
       <input
         id="rep-pop-created-from"
         class="nb-input"
@@ -459,7 +453,7 @@
         (ngModelChange)="onCreatedDateChange('from', $event)" />
     </div>
     <div class="nb-field-group">
-      <label for="rep-pop-created-to">To</label>
+      <label for="rep-pop-created-to">{{ 'reports.to' | transloco }}</label>
       <input
         id="rep-pop-created-to"
         class="nb-input"
@@ -471,20 +465,20 @@
     </div>
     @if (createdRangeInvalid()) {
       <div class="nb-range-error" id="rep-pop-created-err" role="alert">
-        <span>Start time must be before end time.</span>
-        <button type="button" class="nb-btn sm" (click)="swapCreatedRange()">Swap</button>
+        <span>{{ 'reports.rangeInvalid' | transloco }}</span>
+        <button type="button" class="nb-btn sm" (click)="swapCreatedRange()">{{ 'reports.swap' | transloco }}</button>
       </div>
     }
   </div>
   <div class="nb-qpop-foot">
     @if (reportService.createdActive()) {
-      <button type="button" class="nb-btn sm ghost" (click)="clearCreatedRange()">Clear range</button>
+      <button type="button" class="nb-btn sm ghost" (click)="clearCreatedRange()">{{ 'reports.clearRange' | transloco }}</button>
     }
     <button
       type="button"
       class="nb-btn sm primary"
       (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
-      Apply
+      {{ 'reports.apply' | transloco }}
     </button>
   </div>
 </div>
@@ -495,17 +489,17 @@
   id="rep-status-pop"
   [attr.popover]="'auto'"
   class="nb-qpop compact-pop"
-  aria-label="Filter reports by status"
+  [attr.aria-label]="'reports.exportStatus' | transloco"
   (beforetoggle)="onPopBeforeToggle($event, statusPop, 'rep-status-btn')"
   (toggle)="onPopToggle($event, 'status')">
   <div class="nb-qpop-head">
-    <strong>Export status</strong>
+    <strong>{{ 'reports.exportStatus' | transloco }}</strong>
     <button type="button" class="nb-btn sm ghost" (click)="closePop('status', statusPop, statusTriggerRef()?.nativeElement)">
-      Done
+      {{ 'reports.done' | transloco }}
     </button>
   </div>
   <fieldset class="nb-fieldset">
-    <legend class="nb-sr-only">Select export status</legend>
+    <legend class="nb-sr-only">{{ 'reports.selectExportStatus' | transloco }}</legend>
     <div class="nb-radio-list">
       @for (opt of statusOptions(); track opt.value) {
         <div class="nb-radio-row">
@@ -539,17 +533,17 @@
   id="rep-origin-pop"
   [attr.popover]="'auto'"
   class="nb-qpop compact-pop"
-  aria-label="Filter reports by origin"
+  [attr.aria-label]="'reports.exportOrigin' | transloco"
   (beforetoggle)="onPopBeforeToggle($event, originPop, 'rep-origin-btn')"
   (toggle)="onPopToggle($event, 'origin')">
   <div class="nb-qpop-head">
-    <strong>Export origin</strong>
+    <strong>{{ 'reports.exportOrigin' | transloco }}</strong>
     <button type="button" class="nb-btn sm ghost" (click)="closePop('origin', originPop, originTriggerRef()?.nativeElement)">
-      Done
+      {{ 'reports.done' | transloco }}
     </button>
   </div>
   <fieldset class="nb-fieldset">
-    <legend class="nb-sr-only">Select export origin</legend>
+    <legend class="nb-sr-only">{{ 'reports.selectExportOrigin' | transloco }}</legend>
     <div class="nb-radio-list">
       @for (opt of originOptions; track opt.value) {
         <div class="nb-radio-row">
@@ -579,15 +573,15 @@
   (close)="onFilterDrawerClose()">
   <div class="nb-dialog-head">
     <div class="nb-dialog-head-title">
-      <h2 id="rep-fdrawer-title">Filter reports</h2>
+      <h2 id="rep-fdrawer-title">{{ 'reports.filterDialogTitle' | transloco }}</h2>
       @if (reportService.activeFilterCount() > 0) {
-        <span class="nb-pill acc nb-num" dir="ltr">{{ reportService.activeFilterCount() }} active</span>
+        <span class="nb-pill acc nb-num" dir="ltr">{{ 'reports.activeCount' | transloco: { count: reportService.activeFilterCount() } }}</span>
       }
     </div>
     <button
       type="button"
       class="nb-btn icon-only round ghost"
-      aria-label="Close filters"
+      [attr.aria-label]="'reports.closeFilters' | transloco"
       (click)="closeFilterDrawer()">
       &times;
     </button>
@@ -598,7 +592,7 @@
       class="nb-filter-section"
       id="rep-sec-status"
       [class.flash-focus]="flashedSectionId() === 'rep-sec-status'">
-      <legend>Lifecycle status</legend>
+      <legend>{{ 'reports.lifecycleStatus' | transloco }}</legend>
       <div class="nb-pill-radios cols-2">
         @for (opt of statusOptions(); track opt.value) {
           <div class="nb-pill-radio" [class.start-align]="opt.count !== undefined">
@@ -629,7 +623,7 @@
       class="nb-filter-section"
       id="rep-sec-origin"
       [class.flash-focus]="flashedSectionId() === 'rep-sec-origin'">
-      <legend>Export origin</legend>
+      <legend>{{ 'reports.exportOrigin' | transloco }}</legend>
       <div class="nb-pill-radios cols-2">
         @for (opt of originOptions; track opt.value) {
           <div class="nb-pill-radio">
@@ -650,7 +644,7 @@
       class="nb-filter-section"
       id="rep-sec-format"
       [class.flash-focus]="flashedSectionId() === 'rep-sec-format'">
-      <legend>File format</legend>
+      <legend>{{ 'reports.fileFormat' | transloco }}</legend>
       <div class="nb-pill-radios equal-grid">
         @for (opt of formatOptions; track opt.value) {
           <div class="nb-pill-radio">
@@ -671,7 +665,7 @@
       class="nb-filter-section"
       id="rep-sec-expiry"
       [class.flash-focus]="flashedSectionId() === 'rep-sec-expiry'">
-      <legend>Expiry &amp; retention TTL</legend>
+      <legend>{{ 'reports.expiryTtl' | transloco }}</legend>
       <div class="nb-pill-radios cols-2">
         @for (opt of expiryOptions; track opt.value) {
           <div class="nb-pill-radio">
@@ -692,7 +686,7 @@
       class="nb-filter-section"
       id="rep-sec-created"
       [class.flash-focus]="flashedSectionId() === 'rep-sec-created'">
-      <legend>Created time</legend>
+      <legend>{{ 'reports.createdTime' | transloco }}</legend>
       <div class="nb-pill-radios cols-2">
         @for (opt of timePresetOptions; track opt.value) {
           <div class="nb-pill-radio">
@@ -709,7 +703,7 @@
       </div>
       <div class="nb-date-stack">
         <div class="nb-field-group">
-          <label for="rep-drw-created-from">From</label>
+          <label for="rep-drw-created-from">{{ 'reports.from' | transloco }}</label>
           <input
             id="rep-drw-created-from"
             class="nb-input"
@@ -720,7 +714,7 @@
             (ngModelChange)="onCreatedDateChange('from', $event)" />
         </div>
         <div class="nb-field-group">
-          <label for="rep-drw-created-to">To</label>
+          <label for="rep-drw-created-to">{{ 'reports.to' | transloco }}</label>
           <input
             id="rep-drw-created-to"
             class="nb-input"
@@ -732,8 +726,8 @@
         </div>
         @if (createdRangeInvalid()) {
           <div class="nb-range-error" id="rep-drw-created-err" role="alert">
-            <span>Start time must be before end time.</span>
-            <button type="button" class="nb-btn sm" (click)="swapCreatedRange()">Swap</button>
+            <span>{{ 'reports.rangeInvalid' | transloco }}</span>
+            <button type="button" class="nb-btn sm" (click)="swapCreatedRange()">{{ 'reports.swap' | transloco }}</button>
           </div>
         }
       </div>
@@ -743,7 +737,7 @@
       class="nb-filter-section"
       id="rep-sec-rows"
       [class.flash-focus]="flashedSectionId() === 'rep-sec-rows'">
-      <legend>Row count</legend>
+      <legend>{{ 'reports.rowCount' | transloco }}</legend>
       <div class="nb-pill-radios cols-2">
         @for (opt of rowPresets; track opt.key) {
           <div class="nb-pill-radio">
@@ -760,7 +754,7 @@
       </div>
       <div class="nb-num-range-pair">
         <div class="nb-field-group">
-          <label for="rep-min-rows">Minimum</label>
+          <label for="rep-min-rows">{{ 'reports.minimum' | transloco }}</label>
           <div class="nb-input-with-unit">
             <input
               id="rep-min-rows"
@@ -773,12 +767,12 @@
               [attr.aria-describedby]="rowsRangeInvalid() ? 'rep-rows-err' : null"
               [ngModel]="reportService.minRows()"
               (ngModelChange)="onNumberFilterChange('minRows', $event)" />
-            <span class="nb-input-unit" aria-hidden="true">rows</span>
+            <span class="nb-input-unit" aria-hidden="true">{{ 'reports.rows' | transloco }}</span>
           </div>
         </div>
         <span class="nb-num-range-dash" aria-hidden="true">–</span>
         <div class="nb-field-group">
-          <label for="rep-max-rows">Maximum</label>
+          <label for="rep-max-rows">{{ 'reports.maximum' | transloco }}</label>
           <div class="nb-input-with-unit">
             <input
               id="rep-max-rows"
@@ -791,14 +785,14 @@
               [attr.aria-describedby]="rowsRangeInvalid() ? 'rep-rows-err' : null"
               [ngModel]="reportService.maxRows()"
               (ngModelChange)="onNumberFilterChange('maxRows', $event)" />
-            <span class="nb-input-unit" aria-hidden="true">rows</span>
+            <span class="nb-input-unit" aria-hidden="true">{{ 'reports.rows' | transloco }}</span>
           </div>
         </div>
       </div>
       @if (rowsRangeInvalid()) {
         <div class="nb-range-error" id="rep-rows-err" role="alert">
-          <span>Minimum rows cannot exceed maximum.</span>
-          <button type="button" class="nb-btn sm" (click)="swapRowsRange()">Swap</button>
+          <span>{{ 'reports.rowsRangeInvalid' | transloco }}</span>
+          <button type="button" class="nb-btn sm" (click)="swapRowsRange()">{{ 'reports.swap' | transloco }}</button>
         </div>
       }
     </fieldset>
@@ -807,7 +801,7 @@
       class="nb-filter-section"
       id="rep-sec-size"
       [class.flash-focus]="flashedSectionId() === 'rep-sec-size'">
-      <legend>File size</legend>
+      <legend>{{ 'reports.fileSize' | transloco }}</legend>
       <div class="nb-pill-radios cols-2">
         @for (opt of sizePresets; track opt.key) {
           <div class="nb-pill-radio">
@@ -824,7 +818,7 @@
       </div>
       <div class="nb-num-range-pair">
         <div class="nb-field-group">
-          <label for="rep-min-mb">Minimum</label>
+          <label for="rep-min-mb">{{ 'reports.minimum' | transloco }}</label>
           <div class="nb-input-with-unit">
             <input
               id="rep-min-mb"
@@ -843,7 +837,7 @@
         </div>
         <span class="nb-num-range-dash" aria-hidden="true">–</span>
         <div class="nb-field-group">
-          <label for="rep-max-mb">Maximum</label>
+          <label for="rep-max-mb">{{ 'reports.maximum' | transloco }}</label>
           <div class="nb-input-with-unit">
             <input
               id="rep-max-mb"
@@ -863,8 +857,8 @@
       </div>
       @if (sizeRangeInvalid()) {
         <div class="nb-range-error" id="rep-size-err" role="alert">
-          <span>Minimum size cannot exceed maximum.</span>
-          <button type="button" class="nb-btn sm" (click)="swapSizeRange()">Swap</button>
+          <span>{{ 'reports.sizeRangeInvalid' | transloco }}</span>
+          <button type="button" class="nb-btn sm" (click)="swapSizeRange()">{{ 'reports.swap' | transloco }}</button>
         </div>
       }
     </fieldset>
@@ -876,7 +870,7 @@
       class="nb-btn ghost"
       [disabled]="!hasAnyFilterOrSearch()"
       (click)="reportService.resetFilters()">
-      Reset all
+      {{ 'reports.resetAll' | transloco }}
     </button>
     <button type="button" class="nb-btn primary" (click)="closeFilterDrawer()">
       {{ drawerApplyLabel() }}
@@ -894,12 +888,12 @@
   (close)="onInspectorDialogClose()">
   <div class="nb-dialog-head">
     <h2 id="rep-insp-title">
-      {{ inspectorReport() ? 'Export · ' + inspectorReport()!.reportId : 'Export Details' }}
+      {{ inspectorReport() ? ('reports.exportTitle' | transloco: { id: inspectorReport()!.reportId }) : ('reports.exportDetails' | transloco) }}
     </h2>
     <button
       type="button"
       class="nb-btn icon-only round ghost"
-      aria-label="Close inspector"
+      [attr.aria-label]="'reports.closeInspector' | transloco"
       (click)="closeInspector()">
       &times;
     </button>
@@ -908,10 +902,10 @@
   @if (inspectorReport(); as r) {
     @let currentStep = stageIndex(r);
     @let terminalStepLabel =
-      r.status === 'FAILED' ? 'Failed' : r.status === 'CANCELLED' ? 'Cancelled' : 'Ready for Download';
+      (r.status === 'FAILED' ? 'reports.statusFailed' : r.status === 'CANCELLED' ? 'reports.statusCancelled' : 'reports.readyForDownload') | transloco;
     <div class="nb-dialog-body">
       <div>
-        <div class="rep-insp-eyebrow">Question / Title</div>
+        <div class="rep-insp-eyebrow">{{ 'reports.questionTitle' | transloco }}</div>
         <p class="rep-insp-question" dir="auto">{{ r.question }}</p>
       </div>
 
@@ -936,36 +930,36 @@
       </ol>
 
       <dl class="rep-detail-kv">
-        <dt>Report ID</dt>
+        <dt>{{ 'reports.reportId' | transloco }}</dt>
         <dd><code class="rep-mono">{{ r.reportId }}</code></dd>
-        <dt>Status</dt>
+        <dt>{{ 'reports.status' | transloco }}</dt>
         <dd>{{ statusPill(r).label }}</dd>
-        <dt>Format</dt>
+        <dt>{{ 'reports.format' | transloco }}</dt>
         <dd>{{ r.format.toUpperCase() }}</dd>
-        <dt>Origin</dt>
+        <dt>{{ 'reports.origin' | transloco }}</dt>
         <dd>{{ r.origin || 'QUESTION' }}</dd>
-        <dt>Rows streamed</dt>
+        <dt>{{ 'reports.rowsStreamed' | transloco }}</dt>
         <dd class="nb-num">
           {{ formatCount(r.rowCount) }}
           @if (r.estimatedScanRows > 0) {
-            (est. {{ formatCount(r.estimatedScanRows) }})
+            ({{ 'reports.estPrefix' | transloco }} {{ formatCount(r.estimatedScanRows) }})
           }
         </dd>
-        <dt>File size</dt>
+        <dt>{{ 'reports.fileSize' | transloco }}</dt>
         <dd class="nb-num">{{ formatBytes(r.byteSize) }}</dd>
-        <dt>Created</dt>
+        <dt>{{ 'reports.created' | transloco }}</dt>
         <dd class="nb-num">{{ formatDate(r.createdAt) }}</dd>
-        <dt>Updated</dt>
+        <dt>{{ 'reports.updated' | transloco }}</dt>
         <dd class="nb-num">{{ formatDate(r.updatedAt) }}</dd>
-        <dt>TTL Expiry</dt>
+        <dt>{{ 'reports.ttlExpiry' | transloco }}</dt>
         <dd>{{ formatDate(r.expiresAt) }} · <strong>{{ expiresLabel(r) }}</strong></dd>
       </dl>
 
       @if (r.savedQueryId; as sqId) {
         <div class="rep-insp-source">
           <div class="rep-insp-source-head">
-            <span>Source Saved Query</span>
-            <button type="button" class="nb-btn link" (click)="openSavedQuery(sqId)">Open in Workbench &rarr;</button>
+            <span>{{ 'reports.sourceSavedQuery' | transloco }}</span>
+            <button type="button" class="nb-btn link" (click)="openSavedQuery(sqId)">{{ 'reports.openInWorkbench' | transloco }}</button>
           </div>
           <code class="rep-mono">{{ sqId }}</code>
         </div>
@@ -982,15 +976,15 @@
     </div>
 
     <div class="nb-dialog-foot">
-      <button type="button" class="nb-btn ghost" (click)="closeInspector()">Close</button>
+      <button type="button" class="nb-btn ghost" (click)="closeInspector()">{{ 'reports.close' | transloco }}</button>
       @if (isActive(r)) {
-        <button type="button" class="nb-btn" (click)="cancel(r)">Cancel run</button>
+        <button type="button" class="nb-btn" (click)="cancel(r)">{{ 'reports.cancelRun' | transloco }}</button>
       }
       @if (canDownload(r)) {
-        <button type="button" class="nb-btn primary" (click)="download(r)">Download {{ r.format.toUpperCase() }}</button>
+        <button type="button" class="nb-btn primary" (click)="download(r)">{{ 'reports.downloadFormat' | transloco: { format: r.format.toUpperCase() } }}</button>
       }
       @if (canDelete(r)) {
-        <button type="button" class="nb-btn danger" (click)="confirmDelete(r)">Delete</button>
+        <button type="button" class="nb-btn danger" (click)="confirmDelete(r)">{{ 'reports.delete' | transloco }}</button>
       }
     </div>
   }

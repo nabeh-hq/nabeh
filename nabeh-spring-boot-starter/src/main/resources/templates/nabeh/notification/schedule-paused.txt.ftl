@@ -1,13 +1,13 @@
-Schedule paused: ${scheduleName}
+${msgPausedHeading}
 
-This schedule was automatically paused and will not run again until you review and re-enable it.
-<#if savedQueryName?has_content>Saved query: ${savedQueryName}
-</#if><#if pausedReason?has_content>Pause reason: ${pausedReason}
-</#if><#if errorCode?has_content>Error code: ${errorCode}
-</#if><#if safeErrorMessage?has_content>Details: ${safeErrorMessage}
-</#if>Paused at: ${generatedAtDisplay} (${timezone})
+${msgPausedLead}
+<#if savedQueryName?has_content>${msgQueryLabel}: ${savedQueryName}
+</#if><#if pausedReason?has_content>${msgPauseReasonLabel}: ${pausedReason}
+</#if><#if errorCode?has_content>${msgErrorCodeLabel}: ${errorCode}
+</#if><#if safeErrorMessage?has_content>${msgDetailsLabel}: ${safeErrorMessage}
+</#if>${msgPausedAtLabel}: ${generatedAtDisplay} (${timezone})
 
-Open Nabeh to fix the underlying saved query or schedule configuration, then turn the schedule back on.
-Open Nabeh: ${appBaseUrl}/
+${msgPausedBody}
+${msgOpenNabeh}: ${appBaseUrl}/
 
-Sign-in is required to update or re-enable this schedule in Nabeh.
+${msgPausedFooter}

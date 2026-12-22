@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from 'primeng/button';
 import { OverlayBadgeModule } from 'primeng/overlaybadge';
 import { Popover, PopoverModule } from 'primeng/popover';
@@ -19,6 +20,7 @@ export class NotificationPopoverComponent {
   readonly notifications = inject(NotificationService);
   private readonly reports = inject(ReportService);
   private readonly layout = inject(LayoutService);
+  private readonly transloco = inject(TranslocoService, { optional: true });
 
   readonly badgeText = computed(() => {
     const count = this.notifications.unreadCount();
@@ -65,13 +67,19 @@ export class NotificationPopoverComponent {
 
   relativeTime(iso: string): string {
     const ms = Date.now() - new Date(iso).getTime();
-    if (!Number.isFinite(ms) || ms < 60_000) return 'just now';
+    if (!Number.isFinite(ms) || ms < 60_000) return this.t('common.justNow', {}, 'just now');
     const mins = Math.floor(ms / 60_000);
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 60) return this.t('common.minutesAgo', { count: mins }, `${mins}m ago`);
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
+    if (hours < 24) return this.t('common.hoursAgo', { count: hours }, `${hours}h ago`);
     const days = Math.floor(hours / 24);
-    if (days < 30) return `${days}d ago`;
-    return new Date(iso).toLocaleDateString();
+    if (days < 30) return this.t('common.daysAgo', { count: days }, `${days}d ago`);
+    return this.layout.formatDateTime(iso, { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  private t(key: string, params: Record<string, unknown>, fallback: string): string {
+    if (!this.transloco) return fallback;
+    const translated = this.transloco.translate(key, params);
+    return translated && translated !== key ? translated : fallback;
   }
 }

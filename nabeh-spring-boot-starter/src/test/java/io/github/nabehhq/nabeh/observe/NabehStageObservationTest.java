@@ -265,7 +265,7 @@ class NabehStageObservationTest {
     }
 
     private QueryResult ask(ChatModel model, ReadOnlyQueryExecutor queryExecutor, InMemoryNabehQueryCache cache) {
-        return ask(model, queryExecutor, cache, new AskRequest("paid orders", null, null, true, false));
+        return ask(model, queryExecutor, cache, new AskRequest("paid orders", null, null, true, false, null));
     }
 
     private QueryResult ask(ChatModel model, ReadOnlyQueryExecutor queryExecutor, InMemoryNabehQueryCache cache,

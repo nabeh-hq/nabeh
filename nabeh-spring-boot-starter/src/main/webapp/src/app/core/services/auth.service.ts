@@ -1,12 +1,13 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { EMPTY, Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
 import { ApiService } from './api.service';
 
 export interface CurrentUser {
   displayName: string;
   authorities: string[];
+  preferredLocale?: string | null;
 }
 
 /**
@@ -37,7 +38,7 @@ export class AuthService {
     return this.http.get<CurrentUser>(this.api.meUrl).pipe(
       tap(user => this.currentUser.set(user)),
       map(() => void 0),
-      catchError(() => EMPTY)
+      catchError(() => of(void 0))
     );
   }
 

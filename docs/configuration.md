@@ -13,6 +13,18 @@ All Nabeh behavior is configurable via standard Spring Boot configuration proper
 | `nabeh.enabled` | `true` | Boolean | Master switch enabling or disabling the Nabeh Text-to-SQL starter. |
 | `nabeh.semantic.files` | `classpath:nabeh/semantic.yaml` | String | Location pattern for the semantic layer YAML file. |
 
+### Internationalization & Language Packs (`nabeh.i18n.*`)
+
+Centralizes locale metadata, shared ICU message catalogs, continuation/DML YAML packs, and prompt rules. See [Internationalization & Language Packs](i18n.md) for overlay semantics, locale resolution, and how to add a language.
+
+| Property | Default | Type | Description |
+|---|---|---|---|
+| `nabeh.i18n.default-locale` | `en` | String | Default BCP 47 locale tag registered in `locales.json`. |
+| `nabeh.i18n.enabled-locales` | `[]` | `List<String>` | Exposed UI/API locale allow-list (empty = all registered locales). Disabled locales remain loaded internally for subtag fallback and DML/continuation packs. |
+| `nabeh.i18n.data-language` | `en` | String | Language of stored database literals referenced in `SchemaPromptRenderer`. |
+| `nabeh.i18n.locations` | `["classpath:nabeh/i18n/"]` | `List<String>` | Ordered `classpath:` or `file:` locations providing `locales.json`, `messages/{tag}.json`, and `packs/{tag}/...`. |
+| `nabeh.i18n.cache-ttl` | `1h` | Duration | Private `Cache-Control: max-age` TTL for `/api/i18n/*` (`0` sends `no-cache`). |
+
 ### Dedicated Read-Only DataSource
 
 | Property | Default | Type | Description |
@@ -148,8 +160,6 @@ Controls deterministic, zero-LLM conversational continuation (`"more"`, `"contin
 |---|---|---|---|
 | `nabeh.continuation.enabled` | `true` | Boolean | Master switch for conversational continuation routing, Turn 1 `(N + 1)` sentinel probing, and `PaginationCursorStore` persistence. When `false`, `POST /api/ask/page` fails with `CONTINUATION_DISABLED`. |
 | `nabeh.continuation.store` | `auto` | `auto\|memory\|jdbc\|redis` | Backing store for `PaginationCursorStore`. `auto` mirrors `nabeh.memory.store`. `jdbc` uses table `nabeh_continuation_cursor` on `nabehPersistenceDataSource`; `redis` uses Redis hashes under `nabeh:cont:{scopeKey}:*` with atomic Lua updates. |
-| `nabeh.continuation.lexicon` | `classpath:nabeh/continuation-lexicon.yaml` | String | Bilingual YAML lexicon for `ContinuationIntentClassifier` (`classpath:` or `file:`). |
-| `nabeh.continuation.extra-phrases` | `[]` | `List<String>` | Extra custom English or Arabic phrases mapped to `NEXT_PAGE`. |
 | `nabeh.continuation.max-offset` | `10000` | Integer | Interactive row-offset ceiling (`0` disables the ceiling). At or beyond this offset, `PageInfo.capReached=true` and `reportRecommended=true` when reports are enabled on a non-H2 dialect. |
 | `nabeh.continuation.max-entries` | `2000` | Integer | Maximum cached cursors for `store=memory` before LRU eviction (minimum `1`). |
 | `nabeh.continuation.ttl` | *(unset)* | Duration | Idle cursor expiration duration. When unset, inherits `nabeh.memory.expire-after` (`2h` default), falling back to `30m`. |
@@ -163,7 +173,7 @@ Controls deterministic, zero-LLM conversational continuation (`"more"`, `"contin
 |---|---|---|---|
 | `nabeh.liquibase.enabled` | `false` | Boolean | Runs Nabeh's bundled Liquibase changelog (`classpath:db/changelog/db.changelog-master.yaml`) on `nabehPersistenceDataSource` using per-feature context filtering (`feedback-jdbc`, `memory-jdbc`, `schema-jdbc`, `audit-jdbc`, `report-jdbc`, `chat-jdbc`, `continuation-jdbc`, `session-jdbc`). Requires Liquibase on the classpath and `nabeh.persistence.jdbc.url`. Default `false` in the starter to avoid conflicts with host migration tools; `nabeh-server` sets `true`. |
 
-Hosts that manage database migrations with their own tool should leave `nabeh.liquibase.enabled=false` and apply the bundled reference DDL scripts under `classpath:db/sql/001-feedback.sql` through `011-notifications.sql`.
+Hosts that manage database migrations with their own tool should leave `nabeh.liquibase.enabled=false` and apply the bundled reference DDL scripts under `classpath:db/sql/001-feedback.sql` through `012-schedule-locale.sql`.
 
 ### Human-in-the-Loop Feedback (`Feedback`)
 
@@ -238,7 +248,7 @@ enabled with reports and share `nabeh.report.enabled` and `nabeh.report.metadata
 | `nabeh.report.s3.presigned-download` | `true` | Boolean | Redirect to a presigned URL when the backend supports it. |
 | `nabeh.report.s3.presigned-ttl` | `5m` | Duration | `1m..1h`. |
 | `nabeh.report.local.path` | `data/reports` | String | Writable report directory; resolved paths must stay under this root. |
-| `nabeh.report.metadata.store` | `auto` | String | `auto`, `memory`, or `jdbc`. `auto` uses JDBC when a writable persistence DataSource exists. Tables (`nabeh_reports`, `nabeh_saved_queries`, `nabeh_schedules`, `nabeh_schedule_runs`, `nabeh_notifications`, `nabeh_notification_deliveries`) are created via `nabeh.liquibase.enabled=true` (context `report-jdbc`) or `classpath:db/sql/005-saved-queries.sql`..`007-schedules.sql` and `011-notifications.sql`. |
+| `nabeh.report.metadata.store` | `auto` | String | `auto`, `memory`, or `jdbc`. `auto` uses JDBC when a writable persistence DataSource exists. Tables (`nabeh_reports`, `nabeh_saved_queries`, `nabeh_schedules`, `nabeh_schedule_runs`, `nabeh_notifications`, `nabeh_notification_deliveries`) are created via `nabeh.liquibase.enabled=true` (context `report-jdbc`) or `classpath:db/sql/005-saved-queries.sql`..`007-schedules.sql`, `011-notifications.sql`, and `012-schedule-locale.sql`. |
 | `nabeh.report.schedule.enabled` | `true` | Boolean | Admit due saved-query schedules. `false` stops new fires and keeps the definitions. Requires `nabeh.report.startup-fail-orphans=true`. |
 | `nabeh.report.schedule.tick` | `1m` | Duration | `15s..5m`. Delay between due sweeps. Nothing fires during startup. |
 | `nabeh.report.schedule.max-due-per-tick` | `10` | Integer | `1..100`. How many due favorites one sweep will claim. |
@@ -286,9 +296,7 @@ Notifications activate automatically when `nabeh.report.enabled=true`, with the 
 
 | Property | Default | Type | Description |
 |----------|---------|------|-------------|
-| `nabeh.guard.dml-intent-check-enabled` | `true` | Boolean | Reject mutative questions before any LLM call |
-| `nabeh.guard.lexicon` | `classpath:nabeh/dml-intent-lexicon.yaml` | String | YAML file of verbs, preambles, and nouns. `classpath:` and `file:` locations are accepted. This is the only place those words are defined |
-| `nabeh.guard.dml-intent-extra-phrases` | `[]` | List<String> | Extra phrases added on top of the lexicon. Arabic and English both match on letter boundaries |
+| `nabeh.guard.dml-intent-check-enabled` | `true` | Boolean | Reject mutative questions before any LLM call. Lexicons and extra phrases are configured via overlay `packs/{tag}/dml-intent-lexicon.yaml` files under `nabeh.i18n.locations` (see [i18n.md](i18n.md)). |
 
 ### Security (`Security`)
 
@@ -421,8 +429,13 @@ export NABEH_DATASOURCE_USERNAME="nabeh_reader"
 export NABEH_DATASOURCE_PASSWORD="super-secret-password"
 export NABEH_DATASOURCE_MAXIMUM_POOL_SIZE="8"
 
-# Semantic Layer & Pipeline
+# Semantic Layer, Pipeline & i18n
 export NABEH_SEMANTIC_FILES="file:/etc/nabeh/semantic.yaml"
+export NABEH_I18N_DEFAULT_LOCALE="en"
+export NABEH_I18N_ENABLED_LOCALES="en,ar"
+export NABEH_I18N_DATA_LANGUAGE="en"
+export NABEH_I18N_LOCATIONS="classpath:nabeh/i18n/,file:/etc/nabeh/i18n/"
+export NABEH_I18N_CACHE_TTL="1h"
 export NABEH_PIPELINE_FAST_MODE="true"
 export NABEH_QUERY_MAX_CONCURRENT_QUERIES="20"
 export NABEH_QUERY_COUNT_ON_TRUNCATE="true"
@@ -525,8 +538,13 @@ Every core component in Nabeh is registered with `@ConditionalOnMissingBean`, al
 | `NabehQueryCache` | `SemanticNabehQueryCache` (memory), `RedisNabehQueryCache`, or `PgVectorNabehQueryCache` | Declare a custom `NabehQueryCache` bean |
 | `NabehConversationMemory` | `InMemoryNabehConversationMemory`, `JdbcNabehConversationMemory`, or `RedisNabehConversationMemory` | Declare a bean and leave `nabeh.memory.store=memory` |
 | `PaginationCursorStore` | `InMemoryPaginationCursorStore`, `JdbcPaginationCursorStore`, or `RedisPaginationCursorStore` | Declare a bean and leave `nabeh.continuation.store=memory` (or `auto` with `nabeh.memory.store=memory`) |
-| `ContinuationIntentClassifier` | `ContinuationIntentClassifier` (`nabeh/continuation-lexicon.yaml` + `SemanticModel`) | Declare custom `ContinuationIntentClassifier` bean |
+| `ContinuationIntentClassifier` | `ContinuationIntentClassifier` (`LanguagePacks` + `SemanticModel`) | Declare custom `ContinuationIntentClassifier` bean (or extend phrases via `nabeh.i18n.locations` `packs/{tag}/continuation-lexicon.yaml`) |
 | `ContinuationService` | `ContinuationService` | Declare custom `ContinuationService` bean |
+| `LocaleRegistry` | `LocaleRegistry` (`nabeh.i18n.locations`) | Declare custom `LocaleRegistry` bean |
+| `IcuMessageFormatter` | `IcuMessageFormatter` (`DOUBLE_OPTIONAL`, `nu-latn`) | Declare custom `IcuMessageFormatter` bean |
+| `MessageCatalog` | `MessageCatalog` (`messages/{tag}.json`) | Declare custom `MessageCatalog` bean |
+| `LanguagePacks` | `LanguagePacks` (`packs/{tag}/...`) | Declare custom `LanguagePacks` bean |
+| `CallerLocaleResolver` | No-op in starter; `ServerCallerLocaleResolver` in `nabeh-server` | Declare a `CallerLocaleResolver` bean to supply `preferredLocale` on `/api/me` and fallback `notifyLocale` on schedules |
 | `nabehSchemaVectorStore` | `SimpleVectorStore` (memory) or `PgVectorStore`/`RedisVectorStore` when `nabeh.schema-linking.store=jdbc\|redis` | Declare a `VectorStore` bean named `nabehSchemaVectorStore` and leave `nabeh.schema-linking.store=memory` |
 | `NabehFeedbackRepository` | `InMemoryNabehFeedbackRepository`, `JdbcNabehFeedbackRepository`, or `RedisNabehFeedbackRepository` | Declare a bean and leave `nabeh.feedback.store=memory` |
 | `NabehCallerResolver` | `DefaultNabehCallerResolver` | Implement `NabehCallerResolver` (e.g., to extract multi-tenant `tenantId` claims or headers) |

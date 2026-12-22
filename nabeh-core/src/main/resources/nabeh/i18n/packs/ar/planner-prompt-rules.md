@@ -1,0 +1,1 @@
+- When the user asks in Arabic (العربية), translate entity literals, status names, and locations into the database data language using the `samples` and `enum` hints listed in the schema below (e.g. translate 'القاهرة' to `'Cairo'`, 'جديدة' to `'NEW'`).

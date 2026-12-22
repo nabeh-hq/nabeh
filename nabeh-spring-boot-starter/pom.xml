@@ -57,6 +57,12 @@
       <artifactId>jspecify</artifactId>
     </dependency>
 
+    <!-- Single authoritative ICU MessageFormat 1 formatter (DOUBLE_OPTIONAL + nu-latn) -->
+    <dependency>
+      <groupId>com.ibm.icu</groupId>
+      <artifactId>icu4j</artifactId>
+    </dependency>
+
     <!-- Optional Actuator integration for health indicator and metrics -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

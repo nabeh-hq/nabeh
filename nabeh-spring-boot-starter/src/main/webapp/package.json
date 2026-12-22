@@ -28,6 +28,8 @@
     "@angular/forms": "^20.1.0",
     "@angular/platform-browser": "^20.1.0",
     "@angular/router": "^20.1.0",
+    "@jsverse/transloco": "^8.4.1",
+    "@jsverse/transloco-messageformat": "^8.4.1",
     "@primeuix/themes": "^3.0.2",
     "primeicons": "^8.0.2",
     "primeng": "^20.4.0",

@@ -117,6 +117,17 @@
           <label for="schedule-notify-email">Email Notification</label>
         </div>
 
+        <label class="dialog-field">
+          {{ 'schedule.notifyLocale' | transloco }}
+          <p-select
+            [options]="notifyLocaleOptions()"
+            [(ngModel)]="notifyLocale"
+            optionLabel="label"
+            optionValue="value"
+            appendTo="body"
+            inputId="schedule-notify-locale" />
+        </label>
+
         @if (!notificationService.emailEnabled()) {
           <p class="dialog-note email-disabled-hint">Email notifications are not enabled on this server.</p>
         } @else if (allowCustomRecipient()) {

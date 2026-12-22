@@ -152,9 +152,9 @@ public final class NabehChatHistory {
                     && !properties.getContinuation().isSynthesizeAnswer()) {
                 int configuredMaxOffset = properties.getContinuation().getMaxOffset();
                 int maxOffset = configuredMaxOffset > 0 ? configuredMaxOffset : Integer.MAX_VALUE;
-                updatedAnswer = ContinuationAnswerFormatter.formatPageSummary(updated.language(), startOffset, spanRows,
-                        updated.totalRowCount(), updated.hasMore(), updated.capReached(), updated.reportRecommended(),
-                        maxOffset);
+                updatedAnswer = continuationService.formatMessage(updated.language(),
+                        ContinuationAnswerFormatter.pageSummary(startOffset, spanRows, updated.totalRowCount(),
+                                updated.hasMore(), updated.capReached(), updated.reportRecommended(), maxOffset));
             }
             return new TurnUpdate(updated, rows, ref.previewTruncated() || rows > existingRows, updatedAnswer);
         });

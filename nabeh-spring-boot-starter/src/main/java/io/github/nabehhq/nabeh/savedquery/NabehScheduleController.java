@@ -44,13 +44,19 @@ public class NabehScheduleController {
     }
 
     public record NotificationsBody(@Nullable Boolean emailEnabled, @Nullable List<String> events,
-            @Nullable String emailAddress) {
+            @Nullable String emailAddress, @Nullable String notifyLocale) {
+        public NotificationsBody(@Nullable Boolean emailEnabled, @Nullable List<String> events,
+                @Nullable String emailAddress) {
+            this(emailEnabled, events, emailAddress, null);
+        }
+
         ScheduleService.NotificationsWrite toWrite() {
-            return new ScheduleService.NotificationsWrite(emailEnabled, events, emailAddress);
+            return new ScheduleService.NotificationsWrite(emailEnabled, events, emailAddress, notifyLocale);
         }
     }
 
-    public record NotificationsView(boolean emailEnabled, List<String> events, @Nullable String emailAddress) {
+    public record NotificationsView(boolean emailEnabled, List<String> events, @Nullable String emailAddress,
+            @Nullable String notifyLocale) {
     }
 
     public record Body(@Nullable String name, @Nullable Boolean enabled, @Nullable String format, @Nullable String kind,
@@ -160,7 +166,8 @@ public class NabehScheduleController {
     private Item item(ScheduleRows.StoredSchedule row, CallerScope caller) {
         boolean mine = caller.actorId().equals(row.actorId());
         NotificationsView notifView = new NotificationsView(row.notifyEmailEnabled(),
-                NotificationService.parseEventTokens(row.notifyEvents()), mine ? row.notifyEmailAddress() : null);
+                NotificationService.parseEventTokens(row.notifyEvents()), mine ? row.notifyEmailAddress() : null,
+                row.notifyLocale());
         return new Item(row.scheduleId(), row.savedQueryId(), schedules.savedQueryName(row.savedQueryId()), row.name(),
                 row.format().id(), row.kind().name(), row.enabled(), row.paused(), row.pausedReason(), row.cron(),
                 row.runAt(), row.timezone(), schedules.summary(row), row.nextFireAt(), row.consecutiveFailures(),

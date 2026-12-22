@@ -1,14 +1,14 @@
-Report ready: ${scheduleName}
+${msgReadyHeading}
 
-Your scheduled report is ready to download.
-<#if savedQueryName?has_content>Saved query: ${savedQueryName}
-</#if>Format: ${formatLabel}
-Rows: ${rowCountFormatted}
-Size: ${byteSizeFormatted}
-Generated: ${generatedAtDisplay} (${timezone})
-Expires: ${expiresAtDisplay} (${timezone})
+${msgReadyLead}
+<#if savedQueryName?has_content>${msgQueryLabel}: ${savedQueryName}
+</#if>${msgFormatLabel}: ${formatLabel}
+${msgRowsLabel}: ${rowCountFormatted}
+${msgSizeLabel}: ${byteSizeFormatted}
+${msgGeneratedAtLabel}: ${generatedAtDisplay} (${timezone})
+${msgExpiresAtLabel}: ${expiresAtDisplay} (${timezone})
 
-Download Report: ${appBaseUrl}/?download=${reportId}
-Open Nabeh: ${appBaseUrl}/
+${msgDownloadReport}: ${appBaseUrl}/?download=${reportId}
+${msgOpenNabeh}: ${appBaseUrl}/
 
-Sign-in is required to download this report. This file expires on ${expiresAtDisplay} (${timezone}).
+${msgReadyFooter}

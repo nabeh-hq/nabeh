@@ -31,6 +31,7 @@ public class NabehProperties {
     private final Continuation continuation = new Continuation();
     private final Liquibase liquibase = new Liquibase();
     private final Otel otel = new Otel();
+    private final I18n i18n = new I18n();
 
     public boolean isEnabled() {
         return enabled;
@@ -126,5 +127,9 @@ public class NabehProperties {
 
     public Otel getOtel() {
         return otel;
+    }
+
+    public I18n getI18n() {
+        return i18n;
     }
 }

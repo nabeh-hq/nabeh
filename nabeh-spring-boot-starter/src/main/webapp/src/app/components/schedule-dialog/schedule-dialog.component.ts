@@ -1,6 +1,7 @@
 import { Component, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DatePickerModule } from 'primeng/datepicker';
@@ -9,6 +10,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { LayoutService } from '../../core/services/layout.service';
 import { SavedQueryService } from '../../core/services/saved-query.service';
 import { ScheduleService } from '../../core/services/schedule.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -39,7 +41,8 @@ const ZONE_CHOICES = [
     InputTextModule,
     SelectModule,
     SelectButtonModule,
-    ToggleSwitchModule
+    ToggleSwitchModule,
+    TranslocoPipe
   ],
   templateUrl: './schedule-dialog.component.html',
   styleUrls: ['./schedule-dialog.component.scss']
@@ -52,7 +55,9 @@ export class ScheduleDialogComponent {
 
   readonly savedQueryService = inject(SavedQueryService);
   readonly notificationService = inject(NotificationService);
+  readonly layout = inject(LayoutService);
   private readonly schedules = inject(ScheduleService);
+  private readonly transloco = inject(TranslocoService, { optional: true });
 
   readonly week = WEEK;
   readonly kindOptions = [
@@ -89,6 +94,7 @@ export class ScheduleDialogComponent {
   monthDays = Array.from({ length: 28 }, (_, index) => index + 1);
   notifyEmailEnabled = false;
   notifyEmailAddress = '';
+  notifyLocale = '';
   notifyEvents: ScheduleNotificationEvent[] = ['READY', 'FAILED', 'PAUSED'];
 
   constructor() {
@@ -121,6 +127,15 @@ export class ScheduleDialogComponent {
     return this.zones().map(zone => ({ label: zone, value: zone }));
   }
 
+  notifyLocaleOptions(): { label: string; value: string }[] {
+    const defaultLabel = this.transloco?.translate('schedule.notifyLocaleDefault');
+    const resolvedDefault = defaultLabel && defaultLabel !== 'schedule.notifyLocaleDefault' ? defaultLabel : 'Default';
+    return [
+      { label: resolvedDefault, value: '' },
+      ...this.layout.availableLocales().map(loc => ({ label: `${loc.nativeName} (${loc.tag})`, value: loc.tag }))
+    ];
+  }
+
   onNameInput(): void {
     this.nameTouched = true;
   }
@@ -143,7 +158,8 @@ export class ScheduleDialogComponent {
       body.notifications = {
         emailEnabled: this.notifyEmailEnabled,
         events: [...this.notifyEvents],
-        emailAddress: this.allowCustomRecipient() ? this.notifyEmailAddress.trim() : null
+        emailAddress: this.allowCustomRecipient() ? this.notifyEmailAddress.trim() : null,
+        notifyLocale: this.notifyLocale.trim() || null
       };
     }
     const request = existing
@@ -236,6 +252,7 @@ export class ScheduleDialogComponent {
     const notif = schedule?.notifications;
     this.notifyEmailEnabled = notif ? notif.emailEnabled : false;
     this.notifyEmailAddress = notif?.emailAddress ?? (this.resolvedEmail() ?? '');
+    this.notifyLocale = notif?.notifyLocale ?? '';
     this.notifyEvents = notif?.events ? [...notif.events] : ['READY', 'FAILED', 'PAUSED'];
     if (schedule?.kind === 'RECURRING' && schedule.cron) this.applyCron(schedule.cron);
     if (schedule?.kind === 'ONCE' && schedule.runAt) {

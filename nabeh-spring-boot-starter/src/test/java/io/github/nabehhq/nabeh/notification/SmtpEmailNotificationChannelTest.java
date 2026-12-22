@@ -31,7 +31,7 @@ class SmtpEmailNotificationChannelTest {
     private static ScheduleNotificationEvent readyEvent() {
         return new ScheduleNotificationEvent("sched-ready:rep-1", NotificationEventType.REPORT_READY, "tenant-1",
                 "alice", "sch-1", "sq-1", "تقرير المبيعات", "Sales Query", "rep-1", ReportFormat.CSV, 100L, 2048L,
-                "UTC", NOW, NOW.plusSeconds(86400), null, null, null);
+                "UTC", NOW, NOW.plusSeconds(86400), null, null, null, "en");
     }
 
     private static Notification.Email emailProps() {

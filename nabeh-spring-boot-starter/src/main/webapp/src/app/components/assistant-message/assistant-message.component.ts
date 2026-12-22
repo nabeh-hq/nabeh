@@ -1,6 +1,7 @@
 import { Component, Input, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from 'primeng/button';
 import { MenuModule } from 'primeng/menu';
 import { TextareaModule } from 'primeng/textarea';
@@ -12,6 +13,7 @@ import { ChatMessage, QueryResult } from '../../core/models/nabeh.models';
 import { ReportFormat } from '../../core/models/report.models';
 import { SavedQuery } from '../../core/models/saved-query.models';
 import { ChatService } from '../../core/services/chat.service';
+import { LayoutService } from '../../core/services/layout.service';
 import { SchemaService } from '../../core/services/schema.service';
 import { ReportService } from '../../core/services/report.service';
 import { SavedQueryService } from '../../core/services/saved-query.service';
@@ -20,6 +22,10 @@ import { ArabicDirective, isArabic } from '../../shared/directives/arabic.direct
 import { IconComponent } from '../icon/icon.component';
 
 type ResultTab = 'table' | 'sql' | 'trace';
+export interface FollowUpChipItem {
+  action: 'NEXT_PAGE' | 'EXPORT_REPORT';
+  label: string;
+}
 
 const STAGE_ORDER = ['INTERPRET', 'PLAN', 'GENERATE', 'VALIDATE', 'EXPLAIN', 'EXECUTE', 'ANSWER'];
 
@@ -32,6 +38,7 @@ const STAGE_ORDER = ['INTERPRET', 'PLAN', 'GENERATE', 'VALIDATE', 'EXPLAIN', 'EX
     ButtonModule,
     MenuModule,
     TextareaModule,
+    TranslocoPipe,
     SqlCardComponent,
     DataTableComponent,
     ScheduleDialogComponent,
@@ -44,9 +51,11 @@ const STAGE_ORDER = ['INTERPRET', 'PLAN', 'GENERATE', 'VALIDATE', 'EXPLAIN', 'EX
 export class AssistantMessageComponent {
   readonly reportService = inject(ReportService);
   readonly chatService = inject(ChatService);
+  readonly layout = inject(LayoutService);
   readonly savedQueryService = inject(SavedQueryService);
   readonly schemaService = inject(SchemaService);
   private readonly csvExport = inject(CsvExportService);
+  private readonly transloco = inject(TranslocoService, { optional: true });
 
   private readonly _message = signal<ChatMessage | undefined>(undefined);
   private readonly _isLatest = signal(false);
@@ -152,7 +161,7 @@ export class AssistantMessageComponent {
     return !!res?.pagination?.continuation && res.columns.length === 0 && res.rows.length === 0;
   }
 
-  readonly followUpChipsSignal = computed<string[]>(() => {
+  readonly followUpChipItems = computed<FollowUpChipItem[]>(() => {
     const msg = this._message();
     const res = msg?.result;
     const p = res?.pagination;
@@ -168,41 +177,45 @@ export class AssistantMessageComponent {
       return [];
     }
     const ar = this.isTurnArabic(msg, res);
+    const turnLang = res.language || (ar ? 'ar' : 'en');
+    const nextLabel = this.tLang(turnLang, 'common.nextPage', {}, ar ? 'التالي' : 'Next page');
+    const exportLabel = this.tLang(turnLang, 'common.exportFullReport', {}, ar ? 'تصدير التقرير الكامل' : 'Export full report');
     const exportAllowed =
       this.reportService.visible() && (!!(p.rootQuestion || msg.questionForFeedback) || !!p.reportCursor);
     const boundaryNotice = !!p.continuation && res.columns.length === 0 && res.rows.length === 0;
-    const chips: string[] = [];
+    const chips: FollowUpChipItem[] = [];
 
     if (boundaryNotice) {
       const recoverableAction =
         p.continuationAction === 'PREV_PAGE' ||
         p.continuationAction === 'GOTO_PAGE' ||
         p.continuationAction === 'SHOW_ALL';
-      const invalidPageNotice =
-        p.continuationAction === 'GOTO_PAGE' &&
-        (res.answer?.startsWith('Please specify a valid page number') ||
-          res.answer?.startsWith('يرجى إدخال رقم صفحة'));
+      const invalidPageNotice = p.boundaryCode === 'INVALID_NUMBER';
       if (recoverableAction && !!p.rootSql && !p.capReached && !invalidPageNotice) {
         const prior = this.findNearestPriorDataTurn(msg.id);
         const priorPag = prior?.result?.pagination;
         if (prior && !prior.cursorExpired && priorPag?.hasMore && !priorPag.capReached) {
-          chips.push(ar ? 'التالي' : 'Next page');
+          chips.push({ action: 'NEXT_PAGE', label: nextLabel });
         }
       }
       if ((p.capReached || p.reportRecommended) && exportAllowed) {
-        chips.push(ar ? 'تصدير التقرير الكامل' : 'Export full report');
+        chips.push({ action: 'EXPORT_REPORT', label: exportLabel });
       }
       return chips;
     }
 
     if (p.hasMore && !p.capReached) {
-      chips.push(ar ? 'التالي' : 'Next page');
+      chips.push({ action: 'NEXT_PAGE', label: nextLabel });
     }
     if ((p.capReached || p.reportRecommended) && exportAllowed) {
-      chips.push(ar ? 'تصدير التقرير الكامل' : 'Export full report');
+      chips.push({ action: 'EXPORT_REPORT', label: exportLabel });
     }
     return chips;
   });
+
+  readonly followUpChipsSignal = computed<string[]>(() =>
+    this.followUpChipItems().map(item => item.label)
+  );
 
   private findNearestPriorDataTurn(messageId: string): ChatMessage | null {
     const messages = this.chatService.messages();
@@ -347,17 +360,42 @@ export class AssistantMessageComponent {
     }
   }
 
-  sendFollowUpChip(chip: string): void {
-    if (chip === 'Export full report' || chip === 'تصدير التقرير الكامل') {
+  sendFollowUpChip(chip: string | FollowUpChipItem): void {
+    const item = typeof chip === 'string'
+      ? this.followUpChipItems().find(c => c.label === chip) ?? null
+      : chip;
+    if (item?.action === 'EXPORT_REPORT') {
       this.exportReport(this.preferredFormat());
       return;
     }
     const p = this.message.result?.pagination;
-    if (this.canPaginate && p?.nextCursor && (chip === 'Next page' || chip === 'التالي')) {
-      this.loadNextPage();
+    if (item?.action === 'NEXT_PAGE') {
+      if (this.canPaginate && p?.nextCursor) {
+        this.loadNextPage();
+        return;
+      }
+      this.chatService.submitQuestion(item.label);
       return;
     }
-    this.chatService.submitQuestion(chip);
+    this.chatService.submitQuestion(typeof chip === 'string' ? chip : chip.label);
+  }
+
+  errorMessage(err: { code: string; message: string; details?: Record<string, unknown> | null }): string {
+    if (!err.code) return err.message;
+    const key = `errors.${err.code}`;
+    return this.t(key, err.details ?? {}, err.message);
+  }
+
+  private t(key: string, params: Record<string, unknown>, fallback: string): string {
+    if (!this.transloco) return fallback;
+    const translated = this.transloco.translate(key, params);
+    return translated && translated !== key ? translated : fallback;
+  }
+
+  private tLang(lang: string, key: string, params: Record<string, unknown>, fallback: string): string {
+    if (!this.transloco) return fallback;
+    const translated = this.transloco.translate(key, params, lang);
+    return translated && translated !== key ? translated : fallback;
   }
 
   get errorKind(): 'rows' | 'retry' | 'empty' | 'generic' {
@@ -419,9 +457,10 @@ export class AssistantMessageComponent {
   }
 
   readonly exportItems = computed<MenuItem[]>(() => {
+    this.layout.locale();
     const available = this.reportService.availableFormats();
     const items: MenuItem[] = [{
-      label: 'Visible rows (CSV)',
+      label: this.t('common.visibleRowsCsv', {}, 'Visible rows (CSV)'),
       icon: 'pi pi-download',
       command: () => {
         const result = this.message.result;
@@ -430,14 +469,14 @@ export class AssistantMessageComponent {
     }];
     if (available.includes('csv')) {
       items.push({
-        label: 'Full report (CSV)',
+        label: this.t('common.fullReportCsv', {}, 'Full report (CSV)'),
         icon: 'pi pi-file',
         command: () => this.exportReport('csv')
       });
     }
     if (available.includes('xlsx')) {
       items.push({
-        label: 'Full report (XLSX)',
+        label: this.t('common.fullReportXlsx', {}, 'Full report (XLSX)'),
         icon: 'pi pi-file-excel',
         command: () => this.exportReport('xlsx')
       });

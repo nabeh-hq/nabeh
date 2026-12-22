@@ -157,7 +157,7 @@ class SchemaPromptRendererTest {
         assertThat(prompt).contains("#### Table: `orders`").contains("Description: Store orders")
                 .contains("Synonyms / Business names: sales, purchases").contains("- `id` (integer) [PK] - Order ID")
                 .contains("- `status` (varchar) - Status | Allowed values: [NEW, PAID]")
-                .contains("- `city` (varchar) - Destination | Sample English values: [\"Cairo\", \"Alexandria\"]")
+                .contains("- `city` (varchar) - Destination | Sample values (English): [\"Cairo\", \"Alexandria\"]")
                 .contains("- `amount` (decimal) - Amount | Unit: EGP").doesNotContain("secret_hash"); // Denied column
                                                                                                       // omitted
 
@@ -225,7 +225,7 @@ class SchemaPromptRendererTest {
         assertThat(prompt).contains("#### Table: `customers`");
 
         // Bridge table includes non-key column
-        assertThat(prompt).contains("- `city` (varchar) - City | Sample English values: [\"Cairo\"]");
+        assertThat(prompt).contains("- `city` (varchar) - City | Sample values (English): [\"Cairo\"]");
 
         // Denied column omitted
         assertThat(prompt).doesNotContain("password_hash");

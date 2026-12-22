@@ -28,6 +28,7 @@ import org.springframework.core.task.TaskExecutor;
 
 import io.github.nabehhq.nabeh.api.SemanticLayerException;
 import io.github.nabehhq.nabeh.cache.CacheIdentity;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.core.semantic.SemanticBusinessTerm;
 import io.github.nabehhq.nabeh.core.semantic.SemanticColumn;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
@@ -395,30 +396,27 @@ public class SchemaIndexCoordinator implements SmartLifecycle {
         return new SchemaLinkingHealth(status, docCount, fpTruncated, dims, storeScope, storeType);
     }
 
-    public static boolean containsArabicScript(SemanticModel model) {
+    public static boolean containsNonDefaultScript(SemanticModel model, LanguagePacks packs) {
+        var detector = packs.scriptDetector();
         for (SemanticTable t : model.tables()) {
-            if (hasArabic(t.description()))
+            if (detector.containsNonDefaultScript(t.description()))
                 return true;
             for (String s : t.synonyms())
-                if (hasArabic(s))
+                if (detector.containsNonDefaultScript(s))
                     return true;
             for (SemanticColumn c : t.columns()) {
-                if (hasArabic(c.description()))
+                if (detector.containsNonDefaultScript(c.description()))
                     return true;
             }
         }
         for (SemanticBusinessTerm term : model.businessTerms()) {
-            if (hasArabic(term.definition()))
+            if (detector.containsNonDefaultScript(term.definition()))
                 return true;
             for (String s : term.synonyms())
-                if (hasArabic(s))
+                if (detector.containsNonDefaultScript(s))
                     return true;
         }
         return false;
-    }
-
-    private static boolean hasArabic(String text) {
-        return text != null && text.codePoints().anyMatch(cp -> (cp >= 0x0600 && cp <= 0x06FF));
     }
 
     @Override

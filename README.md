@@ -544,6 +544,7 @@ curl -X POST http://localhost:8080/nabeh/api/ask/page \
 - [Quick Start Guide](docs/quickstart.md) — Local environment setup, prerequisites (JDK 25, Docker Compose, Ollama), pulling required local models, running `nabeh-server`, and troubleshooting.
 - [Semantic Layer Reference](docs/semantic-layer-reference.md) — YAML schema specification, joins, business glossary, and verified queries.
 - [Configuration Reference](docs/configuration.md) — All `nabeh.*` properties, multi-ChatModel disambiguation, and custom bean overrides.
+- [Internationalization & Language Packs](docs/i18n.md) — Shared ICU message catalog, `nabeh.i18n.*` configuration, locale resolution, `nu-latn` digit rules, and adding new language packs.
 - [Architecture & Pipeline](docs/architecture.md) — Insight, deterministic continuation, and asynchronous report execution flows, fast mode, AST validation, and UI structure.
 - [Report Generation](docs/reports.md) — Async CSV/XLSX exports, zero-LLM cursor handoff, admission and queueing, streaming limits, storage backends, and security model.
 - [Saved Queries (Favorites)](docs/saved-queries.md) — Durable SQL favorites, direct report replay, and cron-scheduled report runs.

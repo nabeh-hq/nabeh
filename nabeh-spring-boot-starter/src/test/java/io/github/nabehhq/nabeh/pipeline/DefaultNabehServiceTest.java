@@ -59,6 +59,8 @@ import io.github.nabehhq.nabeh.core.executor.ReadOnlyQueryExecutor;
 import io.github.nabehhq.nabeh.core.guard.DefaultExplainPlanAnalyzer;
 import io.github.nabehhq.nabeh.core.guard.ExplainPlanAnalyzer;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
 import io.github.nabehhq.nabeh.core.memory.ConversationTurn;
 import io.github.nabehhq.nabeh.core.memory.InMemoryNabehConversationMemory;
 import io.github.nabehhq.nabeh.core.semantic.SchemaPromptRenderer;
@@ -447,7 +449,7 @@ class DefaultNabehServiceTest {
         DefaultNabehService service = new DefaultNabehService(fakeModel, semanticModel, promptRenderer, sqlGuard,
                 executor, properties);
 
-        QueryResult result = service.ask(new AskRequest("Show all orders", null, null, true, Boolean.FALSE));
+        QueryResult result = service.ask(new AskRequest("Show all orders", null, null, true, Boolean.FALSE, null));
 
         assertThat(result.answer()).isNull();
         assertThat(summarizeCalls).hasValue(0);
@@ -1697,34 +1699,32 @@ class DefaultNabehServiceTest {
     }
 
     @Test
-    void customLexicon_replacesBuiltinWords() throws Exception {
-        Path lexicon = Files.createTempFile("dml-intent", ".yaml");
-        try {
-            Files.writeString(lexicon, """
-                    lookahead-tokens: 4
-                    english-mutative-verbs: [zap]
-                    english-ambiguous-verbs: []
-                    arabic-mutative-verbs: []
-                    preambles: [please]
-                    read-intent-nouns: []
-                    data-object-nouns: []
-                    """);
-            properties.getGuard().setLexicon(lexicon.toString());
-            AtomicInteger calls = new AtomicInteger();
-            DefaultNabehService service = new DefaultNabehService(countingModel(calls), semanticModel, promptRenderer,
-                    sqlGuard, executor, properties);
+    void customPackOverlay_addsDmlWordsAdditively() throws Exception {
+        Path overlay = Files.createTempDirectory("dml-pack-overlay");
+        Path enPack = overlay.resolve("packs/en");
+        Files.createDirectories(enPack);
+        Files.writeString(enPack.resolve("dml-intent-lexicon.yaml"), """
+                lookahead-tokens: 4
+                mutative-verbs: [zap]
+                preambles: [please]
+                """);
+        LocaleRegistry reg = LocaleRegistry.load(List.of(LocaleRegistry.DEFAULT_LOCATION, overlay.toUri().toString()),
+                "en", List.of("en", "ar"));
+        LanguagePacks packs = LanguagePacks.load(reg);
+        AtomicInteger calls = new AtomicInteger();
+        DefaultNabehService service = DefaultNabehService
+                .builder(countingModel(calls), semanticModel, promptRenderer, sqlGuard, executor, properties)
+                .languagePacks(packs).build();
 
-            assertThatThrownBy(() -> service.ask(new AskRequest("zap the archive")))
-                    .isInstanceOf(QuestionRejectedException.class)
-                    .hasFieldOrPropertyWithValue("errorCode", QuestionRejectedException.MUTATIVE_INTENT);
-            assertThat(calls).hasValue(0);
+        assertThatThrownBy(() -> service.ask(new AskRequest("zap the archive")))
+                .isInstanceOf(QuestionRejectedException.class)
+                .hasFieldOrPropertyWithValue("errorCode", QuestionRejectedException.MUTATIVE_INTENT);
+        assertThat(calls).hasValue(0);
 
-            QueryResult result = service.ask(new AskRequest("delete all customers"));
-            assertThat(calls.get()).isGreaterThan(0);
-            assertThat(result.sql()).containsIgnoringCase("SELECT");
-        } finally {
-            Files.deleteIfExists(lexicon);
-        }
+        assertThatThrownBy(() -> service.ask(new AskRequest("delete all customers")))
+                .isInstanceOf(QuestionRejectedException.class)
+                .hasFieldOrPropertyWithValue("errorCode", QuestionRejectedException.MUTATIVE_INTENT);
+        assertThat(calls).hasValue(0);
     }
 
     private ReadOnlyQueryExecutor countingExecutor(AtomicInteger executions) {

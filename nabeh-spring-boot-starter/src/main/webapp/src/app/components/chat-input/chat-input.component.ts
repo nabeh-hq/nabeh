@@ -1,21 +1,24 @@
 import { Component, ElementRef, HostListener, afterRenderEffect, inject, untracked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TextareaModule } from 'primeng/textarea';
 import { ChatService } from '../../core/services/chat.service';
+import { LayoutService } from '../../core/services/layout.service';
 import { isArabic } from '../../shared/directives/arabic.directive';
 
 @Component({
   selector: 'nabeh-chat-input',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, CheckboxModule, TextareaModule],
+  imports: [CommonModule, FormsModule, ButtonModule, CheckboxModule, TextareaModule, TranslocoPipe],
   templateUrl: './chat-input.component.html',
   styleUrls: ['./chat-input.component.scss']
 })
 export class ChatInputComponent {
   readonly chatService = inject(ChatService);
+  readonly layout = inject(LayoutService);
   readonly isStreaming = this.chatService.isStreaming;
   settingsOpen = false;
 

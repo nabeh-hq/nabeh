@@ -23,7 +23,7 @@ class NotificationEmailRendererTest {
         ScheduleNotificationEvent ready = new ScheduleNotificationEvent("sched-ready:rep-7f8a",
                 NotificationEventType.REPORT_READY, "tenant-1", "alice", "sch-1", "sq-1",
                 "<script>alert(1)</script> & تقرير المبيعات", "Sales \"Q4\" <Report>", "rep-7f8a", ReportFormat.XLSX,
-                142_810L, 19_293_798L, "Africa/Cairo", OCCURRED, EXPIRES, null, null, null);
+                142_810L, 19_293_798L, "Africa/Cairo", OCCURRED, EXPIRES, null, null, null, "en");
 
         RenderedEmail readyMail = renderer.render(ready);
         assertThat(readyMail.subject()).startsWith("[Nabeh] Report ready: ").contains("(XLSX)");
@@ -37,7 +37,7 @@ class NotificationEmailRendererTest {
         ScheduleNotificationEvent failed = new ScheduleNotificationEvent("sched-failed:rep-9b",
                 NotificationEventType.REPORT_FAILED, "tenant-1", "alice", "sch-1", "sq-1", "Daily Export", "Orders SQL",
                 "rep-9b", ReportFormat.CSV, null, null, "UTC", OCCURRED, null, "QUERY_FAILED",
-                "Execution <timed out> & aborted", null);
+                "Execution <timed out> & aborted", null, "en");
         RenderedEmail failedMail = renderer.render(failed);
         assertThat(failedMail.subject()).isEqualTo("[Nabeh] Scheduled report failed: Daily Export");
         assertThat(failedMail.htmlBody()).contains("QUERY_FAILED").contains("Execution &lt;timed out&gt; &amp; aborted")
@@ -48,7 +48,7 @@ class NotificationEmailRendererTest {
         ScheduleNotificationEvent paused = new ScheduleNotificationEvent("sched-paused:sch-1:CONSECUTIVE_FAILURES:sr-1",
                 NotificationEventType.SCHEDULE_PAUSED, "tenant-1", "alice", "sch-1", "sq-1", "Daily Export",
                 "Orders SQL", null, ReportFormat.CSV, null, null, "UTC", OCCURRED, null, "SQL_SCHEMA_MISMATCH",
-                "Column missing", "CONSECUTIVE_FAILURES");
+                "Column missing", "CONSECUTIVE_FAILURES", "en");
         RenderedEmail pausedMail = renderer.render(paused);
         assertThat(pausedMail.subject()).isEqualTo("[Nabeh] Schedule paused: Daily Export");
         assertThat(pausedMail.htmlBody()).contains("CONSECUTIVE_FAILURES").contains("SQL_SCHEMA_MISMATCH")
@@ -60,13 +60,26 @@ class NotificationEmailRendererTest {
     void sanitizesControlCharsInSubjectAndValidatesReportId() {
         ScheduleNotificationEvent crlfName = new ScheduleNotificationEvent("sched-failed:rep-1",
                 NotificationEventType.REPORT_FAILED, "", "alice", "sch-1", "sq-1", "Name\r\nBcc: evil@attacker.com",
-                null, "rep-1", ReportFormat.CSV, null, null, "UTC", OCCURRED, null, "QUERY_FAILED", "Failed", null);
+                null, "rep-1", ReportFormat.CSV, null, null, "UTC", OCCURRED, null, "QUERY_FAILED", "Failed", null,
+                "en");
         RenderedEmail mail = renderer.render(crlfName);
         assertThat(mail.subject()).doesNotContain("\r").doesNotContain("\n");
 
         ScheduleNotificationEvent badId = new ScheduleNotificationEvent("sched-ready:bad",
                 NotificationEventType.REPORT_READY, "", "alice", "sch-1", "sq-1", "Name", null,
-                "rep-1\" onclick=\"evil()", ReportFormat.CSV, 1L, 10L, "UTC", OCCURRED, EXPIRES, null, null, null);
+                "rep-1\" onclick=\"evil()", ReportFormat.CSV, 1L, 10L, "UTC", OCCURRED, EXPIRES, null, null, null,
+                "en");
         assertThatThrownBy(() -> renderer.render(badId)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rendersArabicRtlEmailWithLatinDigits() {
+        ScheduleNotificationEvent readyAr = new ScheduleNotificationEvent("sched-ready:rep-ar",
+                NotificationEventType.REPORT_READY, "tenant-1", "alice", "sch-ar", "sq-1", "تقرير المبيعات", null,
+                "rep-ar", ReportFormat.CSV, 11L, 2048L, "Africa/Cairo", OCCURRED, EXPIRES, null, null, null, "ar");
+        RenderedEmail mail = renderer.render(readyAr);
+        assertThat(mail.subject()).contains("التقرير جاهز").contains("(CSV)");
+        assertThat(mail.htmlBody()).contains("lang=\"ar\"").contains("dir=\"rtl\"").contains("align=\"left\"")
+                .contains(">11<").doesNotContain("١١");
     }
 }

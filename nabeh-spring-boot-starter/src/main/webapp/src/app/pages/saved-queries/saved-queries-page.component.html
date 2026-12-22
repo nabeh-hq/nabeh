@@ -2,34 +2,34 @@
   <header class="nb-page-head">
     <div class="nb-page-titles">
       <h1 id="saved-heading">
-        <span>Saved queries</span>
+        <span>{{ 'saved.heading' | transloco }}</span>
         <span class="nb-pill acc nb-num" aria-live="polite">{{ savedQueryService.total() }}</span>
         @if (savedQueryService.sharedDeployment()) {
           <span
             class="nb-pill"
-            pTooltip="Saved queries are visible to everyone on this deployment; only creators can edit or delete."
+            [pTooltip]="'saved.sharedTooltip' | transloco"
             tooltipPosition="bottom">
             <nabeh-icon name="users"></nabeh-icon>
-            Shared library
+            {{ 'saved.sharedLibrary' | transloco }}
           </span>
         }
       </h1>
-      <p>Reusable SQL favorites that run directly against live data as full exports — no LLM call.</p>
+      <p>{{ 'saved.subtitle' | transloco }}</p>
     </div>
 
     <div class="nb-head-actions">
-      <div class="nb-seg" role="group" aria-label="Layout mode">
+      <div class="nb-seg" role="group" [attr.aria-label]="'saved.layoutModeAria' | transloco">
         <button
           type="button"
           [attr.aria-pressed]="layoutMode() === 'workbench'"
           (click)="layoutMode.set('workbench')">
-          Workbench
+          {{ 'saved.workbench' | transloco }}
         </button>
         <button
           type="button"
           [attr.aria-pressed]="layoutMode() === 'gallery'"
           (click)="layoutMode.set('gallery')">
-          Gallery
+          {{ 'saved.gallery' | transloco }}
         </button>
       </div>
 
@@ -37,25 +37,25 @@
         id="sq-sort"
         name="sqSort"
         class="nb-select"
-        aria-label="Sort saved queries"
+        [attr.aria-label]="'saved.sortAria' | transloco"
         [ngModel]="savedQueryService.sort()"
         (ngModelChange)="onSortChange($event)">
-        <option value="lastUsedAt:desc">Sort: Recently used</option>
-        <option value="createdAt:desc">Sort: Newest created</option>
-        <option value="createdAt:asc">Sort: Oldest created</option>
-        <option value="updatedAt:desc">Sort: Recently updated</option>
-        <option value="lastRunAt:desc">Sort: Last run</option>
-        <option value="name:asc">Sort: Name A–Z</option>
+        <option value="lastUsedAt:desc">{{ 'saved.sortLastUsed' | transloco }}</option>
+        <option value="createdAt:desc">{{ 'saved.sortCreatedDesc' | transloco }}</option>
+        <option value="createdAt:asc">{{ 'saved.sortCreatedAsc' | transloco }}</option>
+        <option value="updatedAt:desc">{{ 'saved.sortUpdatedDesc' | transloco }}</option>
+        <option value="lastRunAt:desc">{{ 'saved.sortLastRunDesc' | transloco }}</option>
+        <option value="name:asc">{{ 'saved.sortNameAsc' | transloco }}</option>
         @if (savedQueryService.scheduling()) {
-          <option value="scheduleCount:desc">Sort: Most scheduled</option>
+          <option value="scheduleCount:desc">{{ 'saved.sortScheduleCount' | transloco }}</option>
         }
       </select>
 
       <button
         type="button"
         class="nb-btn icon-only"
-        aria-label="Refresh saved queries"
-        pTooltip="Refresh"
+        [attr.aria-label]="'saved.refreshAria' | transloco"
+        [pTooltip]="'saved.refresh' | transloco"
         tooltipPosition="bottom"
         [disabled]="savedQueryService.loading()"
         (click)="refresh()">
@@ -66,45 +66,45 @@
 
   @if (savedQueryService.pinnedId(); as pinned) {
     <div class="nb-scope-banner" role="status">
-      <span class="nb-pill acc">Pinned query</span>
-      <span>Showing only saved query <code>{{ pinned }}</code> opened from another page.</span>
-      <button type="button" class="nb-btn link" (click)="clearPinned()">Show all</button>
+      <span class="nb-pill acc">{{ 'saved.pinnedQuery' | transloco }}</span>
+      <span>{{ 'saved.pinnedBanner' | transloco: { id: pinned } }}</span>
+      <button type="button" class="nb-btn link" (click)="clearPinned()">{{ 'saved.showAll' | transloco }}</button>
     </div>
   }
 
   @if (savedQueryService.notFoundId()) {
     <div class="nb-scope-banner warn" role="status">
-      <span class="nb-pill warn">Unavailable</span>
-      <span>That saved query no longer exists — it may have been deleted.</span>
-      <button type="button" class="nb-btn link" (click)="savedQueryService.clearNotFound()">Dismiss</button>
+      <span class="nb-pill warn">{{ 'saved.unavailable' | transloco }}</span>
+      <span>{{ 'saved.unavailableBanner' | transloco }}</span>
+      <button type="button" class="nb-btn link" (click)="savedQueryService.clearNotFound()">{{ 'saved.dismiss' | transloco }}</button>
     </div>
   }
 
   @if (savedQueryService.loadError() && savedQueryService.items().length === 0) {
     <p-message severity="error" icon="pi pi-exclamation-circle" styleClass="page-message">
-      Saved queries could not be loaded.
+      {{ 'saved.loadError' | transloco }}
     </p-message>
     <div>
-      <button type="button" class="nb-btn" (click)="refresh()">Try again</button>
+      <button type="button" class="nb-btn" (click)="refresh()">{{ 'saved.tryAgain' | transloco }}</button>
     </div>
   } @else {
-    <search class="nb-filter-dock" aria-label="Filter saved queries">
+    <search class="nb-filter-dock" [attr.aria-label]="'saved.filterAria' | transloco">
       <!-- Row A: Composable Scope Pills + Match Readout -->
       <div class="nb-fd-scope-row">
-        <div class="nb-fd-facets" role="group" aria-label="Quick views">
+        <div class="nb-fd-facets" role="group" [attr.aria-label]="'saved.quickViewsAria' | transloco">
           <button
             type="button"
             class="nb-fd-facet"
             [attr.aria-pressed]="isAllQuickActive()"
             (click)="toggleQuickScope('all')">
-            <span>All</span>
+            <span>{{ 'saved.all' | transloco }}</span>
           </button>
           <button
             type="button"
             class="nb-fd-facet"
             [attr.aria-pressed]="isMineQuickActive()"
             (click)="toggleQuickScope('mine')">
-            <span>Mine</span>
+            <span>{{ 'saved.mine' | transloco }}</span>
           </button>
           @if (savedQueryService.scheduling()) {
             <button
@@ -112,7 +112,7 @@
               class="nb-fd-facet"
               [attr.aria-pressed]="isScheduledQuickActive()"
               (click)="toggleQuickScope('scheduled')">
-              <span>Scheduled</span>
+              <span>{{ 'saved.scheduled' | transloco }}</span>
             </button>
           }
           <button
@@ -120,7 +120,7 @@
             class="nb-fd-facet warn-facet"
             [attr.aria-pressed]="isAttentionQuickActive()"
             (click)="toggleQuickScope('attention')">
-            <span>Needs attention</span>
+            <span>{{ 'saved.needsAttention' | transloco }}</span>
             @if (savedQueryService.attentionCount() > 0) {
               <span class="nb-fd-facet-count nb-num">{{ savedQueryService.attentionCount() }}</span>
             }
@@ -133,12 +133,12 @@
       <div class="nb-fd-controls-grid sq-grid">
         <div class="nb-fd-search" [class.has-value]="savedQueryService.filter().length > 0">
           <nabeh-icon name="search"></nabeh-icon>
-          <label class="nb-sr-only" for="sq-q">Search saved queries</label>
+          <label class="nb-sr-only" for="sq-q">{{ 'saved.searchLabel' | transloco }}</label>
           <input
             #searchInput
             id="sq-q"
             type="search"
-            placeholder="Search name, SQL, or creator…"
+            [placeholder]="'saved.searchPlaceholder' | transloco"
             dir="auto"
             autocomplete="off"
             autocorrect="off"
@@ -153,7 +153,7 @@
             <button
               type="button"
               class="nb-fd-search-clear"
-              aria-label="Clear search"
+              [attr.aria-label]="'saved.clearSearch' | transloco"
               (click)="clearSearch()">
               &times;
             </button>
@@ -203,7 +203,7 @@
           aria-controls="sq-filter-drawer"
           (click)="openFilterDrawer()">
           <nabeh-icon name="filter"></nabeh-icon>
-          <span>All filters</span>
+          <span>{{ 'saved.allFilters' | transloco }}</span>
           @if (savedQueryService.activeFilterCount() > 0) {
             <span class="nb-fd-drawer-badge nb-num">{{ savedQueryService.activeFilterCount() }}</span>
           }
@@ -219,7 +219,7 @@
                 <button
                   type="button"
                   class="nb-fd-chip-edit"
-                  [title]="'Edit ' + chip.k + ' filter'"
+                  [title]="'saved.editFilterTitle' | transloco: { key: chip.k }"
                   (click)="editChip(chip.target)">
                   <span class="nb-fd-chip-key">{{ chip.k }}:</span>
                   <span>{{ chip.v }}</span>
@@ -227,7 +227,7 @@
                 <button
                   type="button"
                   class="nb-fd-chip-rm"
-                  [attr.aria-label]="'Remove ' + chip.k + ' filter'"
+                  [attr.aria-label]="'saved.removeFilterAria' | transloco: { key: chip.k }"
                   (click)="clearChip(chip.key)">
                   &times;
                 </button>
@@ -235,7 +235,7 @@
             }
           </div>
           <div class="nb-fd-chips-meta">
-            <button type="button" class="nb-btn sm ghost" (click)="savedQueryService.resetFilters()">Clear all</button>
+            <button type="button" class="nb-btn sm ghost" (click)="savedQueryService.resetFilters()">{{ 'saved.clearAll' | transloco }}</button>
           </div>
         </div>
       }
@@ -244,21 +244,15 @@
     @if (savedQueryService.loading() && savedQueryService.items().length === 0) {
       <div class="nb-empty-panel">
         <i class="pi pi-spin pi-spinner" style="font-size: 1.5rem; color: var(--nb-primary)"></i>
-        <strong>Loading saved queries…</strong>
+        <strong>{{ 'saved.loading' | transloco }}</strong>
       </div>
     } @else if (savedQueryService.items().length === 0) {
       <div class="nb-empty-panel">
         <nabeh-icon name="star"></nabeh-icon>
-        <strong>{{ activeChips().length > 0 ? 'No saved queries match these filters' : 'No saved queries yet' }}</strong>
-        <span>
-          {{
-            activeChips().length > 0
-              ? 'Clear or adjust one of the active filters above.'
-              : 'Ask a question in Chat, then star the generated SQL card to save it here.'
-          }}
-        </span>
+        <strong>{{ (activeChips().length > 0 ? 'saved.emptyFilteredTitle' : 'saved.emptyTitle') | transloco }}</strong>
+        <span>{{ (activeChips().length > 0 ? 'saved.emptyFilteredHint' : 'saved.emptyHint') | transloco }}</span>
         @if (activeChips().length > 0) {
-          <button type="button" class="nb-btn sm soft" (click)="savedQueryService.resetFilters()">Clear all filters</button>
+          <button type="button" class="nb-btn sm soft" (click)="savedQueryService.resetFilters()">{{ 'saved.clearAllFilters' | transloco }}</button>
         }
       </div>
     } @else if (layoutMode() === 'gallery') {
@@ -281,22 +275,22 @@
             </header>
 
             <div class="sq-gal-meta">
-              <span>{{ q.mine ? 'You' : q.createdBy }}</span>
-              <span>· Created {{ timeAgo(q.createdAt) }}</span>
+              <span>{{ q.mine ? ('saved.you' | transloco) : q.createdBy }}</span>
+              <span>{{ 'saved.createdAgo' | transloco: { time: timeAgo(q.createdAt) } }}</span>
               @if (q.scheduleCount > 0) {
-                <span class="nb-pill acc">{{ q.scheduleCount }} {{ q.scheduleCount === 1 ? 'schedule' : 'schedules' }}</span>
+                <span class="nb-pill acc">{{ 'saved.scheduleCount' | transloco: { count: q.scheduleCount } }}</span>
               } @else {
-                <span>· Manual</span>
+                <span>· {{ 'saved.manual' | transloco }}</span>
               }
               @if (needsAttention(q)) {
-                <span class="nb-pill err">Needs attention</span>
+                <span class="nb-pill err">{{ 'saved.needsAttention' | transloco }}</span>
               }
             </div>
 
             @if (q.sqlRedacted) {
               <div class="sq-gal-redacted-box">
                 <nabeh-icon name="lock"></nabeh-icon>
-                <span>SQL redacted by column policy</span>
+                <span>{{ 'saved.sqlRedactedBox' | transloco }}</span>
               </div>
             } @else {
               <div class="sq-gal-sql-box">
@@ -306,12 +300,12 @@
 
             <footer class="sq-gal-foot">
               <button type="button" class="nb-btn sm" (click)="inspectFromGallery(q)">
-                Inspect<span class="nb-sr-only"> {{ q.name }}</span>
+                {{ 'saved.inspect' | transloco }}<span class="nb-sr-only"> {{ q.name }}</span>
               </button>
               <div class="sq-gal-foot-end">
                 @if (q.mine) {
                   <button type="button" class="nb-btn sm ghost" (click)="openEdit(q)">
-                    Edit<span class="nb-sr-only"> {{ q.name }}</span>
+                    {{ 'saved.edit' | transloco }}<span class="nb-sr-only"> {{ q.name }}</span>
                   </button>
                 }
                 <button
@@ -319,7 +313,7 @@
                   class="nb-btn sm primary"
                   [disabled]="!savedQueryService.canRun() || !q.sql"
                   (click)="openRun(q)">
-                  Run<span class="nb-sr-only"> {{ q.name }}</span>
+                  {{ 'saved.run' | transloco }}<span class="nb-sr-only"> {{ q.name }}</span>
                 </button>
               </div>
             </footer>
@@ -341,7 +335,7 @@
     } @else {
       <div class="sq-workbench">
         <div class="sq-list-card nb-paginator-card">
-          <div class="sq-list-items" role="group" aria-label="Saved queries list">
+          <div class="sq-list-items" role="group" [attr.aria-label]="'saved.listAria' | transloco">
             @for (q of savedQueryService.items(); track q.savedQueryId) {
               @let selected = selectedQuery()?.savedQueryId === q.savedQueryId;
               <button
@@ -357,15 +351,15 @@
                 </div>
                 <span class="sq-item-sql">{{ sqlTeaser(q) }}</span>
                 <div class="sq-item-meta">
-                  <span>{{ q.mine ? 'You' : q.createdBy }}</span>
+                  <span>{{ q.mine ? ('saved.you' | transloco) : q.createdBy }}</span>
                   <span>· {{ timeAgo(q.createdAt) }}</span>
                   @if (q.scheduleCount > 0) {
-                    <span class="nb-pill acc">{{ q.scheduleCount }} sched</span>
+                    <span class="nb-pill acc">{{ 'saved.scheduleCountShort' | transloco: { count: q.scheduleCount } }}</span>
                   } @else {
-                    <span>Manual</span>
+                    <span>{{ 'saved.manual' | transloco }}</span>
                   }
                   @if (needsAttention(q)) {
-                    <span class="nb-pill err">Attention</span>
+                    <span class="nb-pill err">{{ 'saved.attention' | transloco }}</span>
                   }
                 </div>
               </button>
@@ -384,16 +378,16 @@
         </div>
 
         @if (selectedQuery(); as sel) {
-          <article class="sq-inspector-card" aria-label="Selected query inspector">
+          <article class="sq-inspector-card" [attr.aria-label]="'saved.inspectorAria' | transloco">
             <div class="sq-insp-head">
               <div class="sq-insp-title-block">
                 <h2 dir="auto">{{ sel.name }}</h2>
                 <div class="sq-insp-submeta">
                   <span class="nb-pill" [class.acc]="sel.mine">
-                    {{ sel.mine ? 'Created by you' : 'Created by ' + sel.createdBy }}
+                    {{ sel.mine ? ('saved.createdByYou' | transloco) : ('saved.createdBy' | transloco: { creator: sel.createdBy }) }}
                   </span>
                   <code class="sq-mono">{{ sel.savedQueryId }}</code>
-                  <span>· {{ sel.scheduleCount }} {{ sel.scheduleCount === 1 ? 'schedule' : 'schedules' }}</span>
+                  <span>· {{ 'saved.scheduleCount' | transloco: { count: sel.scheduleCount } }}</span>
                 </div>
               </div>
 
@@ -404,18 +398,18 @@
                   [disabled]="!savedQueryService.canRun() || !sel.sql"
                   (click)="openRun(sel)">
                   <nabeh-icon name="play"></nabeh-icon>
-                  <span>Run export</span>
+                  <span>{{ 'saved.runExport' | transloco }}</span>
                 </button>
                 @if (sel.mine && savedQueryService.scheduling()) {
-                  <button type="button" class="nb-btn" (click)="openSchedule(sel)">+ Schedule</button>
+                  <button type="button" class="nb-btn" (click)="openSchedule(sel)">{{ 'saved.addScheduleBtn' | transloco }}</button>
                 }
                 @if (sel.mine) {
-                  <button type="button" class="nb-btn" (click)="openEdit(sel)">Edit</button>
+                  <button type="button" class="nb-btn" (click)="openEdit(sel)">{{ 'saved.edit' | transloco }}</button>
                   <button
                     type="button"
                     class="nb-btn icon-only danger"
-                    aria-label="Delete saved query"
-                    pTooltip="Delete"
+                    [attr.aria-label]="'saved.deleteAria' | transloco"
+                    [pTooltip]="'saved.delete' | transloco"
                     tooltipPosition="top"
                     (click)="confirmDelete(sel)">
                     <nabeh-icon name="trash"></nabeh-icon>
@@ -427,11 +421,11 @@
             @if (needsAttention(sel)) {
               <div class="sq-diag-banner" role="alert">
                 <span>
-                  <strong>Needs attention:</strong>
+                  <strong>{{ 'saved.needsAttentionLabel' | transloco }}</strong>
                   {{ sel.lastErrorMessage || sel.lastErrorCode }}
                 </span>
                 @if (sel.mine) {
-                  <button type="button" class="nb-btn sm" (click)="openEdit(sel)">Fix SQL</button>
+                  <button type="button" class="nb-btn sm" (click)="openEdit(sel)">{{ 'saved.fixSql' | transloco }}</button>
                 }
               </div>
             }
@@ -440,16 +434,16 @@
               <div class="sq-redacted-panel">
                 <nabeh-icon name="lock"></nabeh-icon>
                 <span>
-                  <strong>SQL redacted.</strong>
-                  This query references a restricted column under current semantic policy; only the creator (<strong>{{ sel.createdBy }}</strong>) can view or repair it.
+                  <strong>{{ 'saved.sqlRedactedTitle' | transloco }}</strong>
+                  {{ 'saved.sqlRedactedBody' | transloco: { creator: sel.createdBy } }}
                 </span>
               </div>
             } @else {
               <div class="sq-sql-panel">
                 <div class="sq-sql-bar">
-                  <span class="sq-mono">SQL · {{ schemaService.dialect() || 'read-only' }} (guarded)</span>
+                  <span class="sq-mono">{{ 'saved.sqlBar' | transloco: { dialect: schemaService.dialect() || 'read-only' } }}</span>
                   <button type="button" class="nb-btn sm ghost" (click)="copySql(sel)">
-                    {{ copiedSql() ? 'Copied ✓' : 'Copy SQL' }}
+                    {{ (copiedSql() ? 'saved.copied' : 'saved.copySql') | transloco }}
                   </button>
                 </div>
                 <pre class="sq-sql-code">@for (tok of selectedSqlTokens(); track $index) {<span [class]="tok.kind ? 'sql-' + tok.kind : ''">{{ tok.text }}</span>}</pre>
@@ -458,33 +452,33 @@
 
             <div class="sq-telemetry-strip">
               <div class="sq-tele-tile">
-                <span class="lbl">Created</span>
+                <span class="lbl">{{ 'saved.created' | transloco }}</span>
                 <strong class="nb-num">{{ formatDate(sel.createdAt) }}</strong>
               </div>
               <div class="sq-tele-tile">
-                <span class="lbl">Last updated</span>
+                <span class="lbl">{{ 'saved.lastUpdated' | transloco }}</span>
                 <strong class="nb-num">{{ formatDate(sel.updatedAt) }}</strong>
               </div>
               <div class="sq-tele-tile">
-                <span class="lbl">Default format</span>
+                <span class="lbl">{{ 'saved.defaultFormat' | transloco }}</span>
                 <strong>{{ sel.format.toUpperCase() }}</strong>
               </div>
               <div class="sq-tele-tile">
-                <span class="lbl">Last run</span>
+                <span class="lbl">{{ 'saved.lastRun' | transloco }}</span>
                 @if (sel.lastRunAt) {
                   <strong>
                     {{ sel.lastRunStatus || '—' }} · {{ timeAgo(sel.lastRunAt) }}
                     @if (!sel.runnerIsCaller && sel.lastRunBy) {
-                      by {{ sel.lastRunBy }}
+                      {{ 'saved.byRunner' | transloco: { runner: sel.lastRunBy } }}
                     }
                   </strong>
                   @if (sel.lastReportId && reportService.visible()) {
                     <button type="button" class="nb-btn link sq-inline-link" (click)="inspectReport(sel.lastReportId)">
-                      Inspect report &rarr;
+                      {{ 'saved.inspectReport' | transloco }}
                     </button>
                   }
                 } @else {
-                  <strong class="sq-muted-val">Never run</strong>
+                  <strong class="sq-muted-val">{{ 'saved.neverRun' | transloco }}</strong>
                 }
               </div>
             </div>
@@ -493,19 +487,19 @@
               @if (savedQueryService.scheduling()) {
                 <section class="sq-ctx-card">
                   <div class="sq-ctx-head">
-                    <span>Schedules ({{ sel.scheduleCount }})</span>
+                    <span>{{ 'saved.schedulesCountTitle' | transloco: { count: sel.scheduleCount } }}</span>
                     <div class="sq-ctx-links">
                       @if (sel.mine) {
-                        <button type="button" class="nb-btn link sq-inline-link" (click)="openSchedule(sel)">+ Add</button>
+                        <button type="button" class="nb-btn link sq-inline-link" (click)="openSchedule(sel)">{{ 'saved.add' | transloco }}</button>
                       }
                       @if (sel.scheduleCount > 0) {
-                        <button type="button" class="nb-btn link sq-inline-link" (click)="openSchedules(sel)">View all &rarr;</button>
+                        <button type="button" class="nb-btn link sq-inline-link" (click)="openSchedules(sel)">{{ 'saved.viewAll' | transloco }}</button>
                       }
                     </div>
                   </div>
                   @if (linkedSchedules().length === 0) {
                     <span class="sq-ctx-empty">
-                      {{ sel.scheduleCount === 0 ? 'Manual runs only — no clocks configured.' : 'Loading schedules…' }}
+                      {{ (sel.scheduleCount === 0 ? 'saved.manualOnlyNote' : 'saved.loadingSchedules') | transloco }}
                     </span>
                   } @else {
                     @for (sch of linkedSchedules(); track sch.scheduleId) {
@@ -524,16 +518,16 @@
               @if (reportService.visible()) {
                 <section class="sq-ctx-card">
                   <div class="sq-ctx-head">
-                    <span>Generated reports ({{ linkedReports().length }})</span>
+                    <span>{{ 'saved.generatedReportsTitle' | transloco: { count: linkedReports().length } }}</span>
                     @if (linkedReports().length > 0) {
                       <button type="button" class="nb-btn link sq-inline-link" (click)="openReportsForQuery(sel)">
-                        View in Reports &rarr;
+                        {{ 'saved.viewInReports' | transloco }}
                       </button>
                     }
                   </div>
                   @if (linkedReports().length === 0) {
                     <span class="sq-ctx-empty">
-                      {{ linkedLoading() ? 'Loading recent runs…' : 'No generated report files yet.' }}
+                      {{ (linkedLoading() ? 'saved.loadingReports' : 'saved.noReportsYet') | transloco }}
                     </span>
                   } @else {
                     @for (rep of linkedReports(); track rep.reportId) {
@@ -545,7 +539,7 @@
                           <div class="sq-ctx-sub">{{ rep.origin || 'SAVED' }} · {{ timeAgo(rep.createdAt) }}</div>
                         </div>
                         @if (isReportReadyAndFresh(rep)) {
-                          <button type="button" class="nb-btn sm soft" (click)="downloadReport(rep)">Download</button>
+                          <button type="button" class="nb-btn sm soft" (click)="downloadReport(rep)">{{ 'saved.download' | transloco }}</button>
                         } @else {
                           <span class="nb-pill" [class.acc]="isActiveReportItem(rep)" [class.err]="rep.status === 'FAILED'">
                             {{ rep.status }}
@@ -570,17 +564,17 @@
   id="sq-created-pop"
   [attr.popover]="'auto'"
   class="nb-qpop"
-  aria-label="Filter saved queries by created time"
+  [attr.aria-label]="'saved.createdTime' | transloco"
   (beforetoggle)="onPopBeforeToggle($event, createdPop, 'sq-created-btn')"
   (toggle)="onPopToggle($event, 'created')">
   <div class="nb-qpop-head">
-    <strong>Created time</strong>
+    <strong>{{ 'saved.createdTime' | transloco }}</strong>
     <button type="button" class="nb-btn sm ghost" (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
-      Done
+      {{ 'saved.done' | transloco }}
     </button>
   </div>
   <fieldset class="nb-fieldset">
-    <legend class="nb-sr-only">Quick date presets</legend>
+    <legend class="nb-sr-only">{{ 'saved.quickDatePresets' | transloco }}</legend>
     <div class="nb-pill-radios cols-2">
       @for (opt of timePresetOptions; track opt.value) {
         <div class="nb-pill-radio">
@@ -596,10 +590,10 @@
       }
     </div>
   </fieldset>
-  <div class="nb-date-divider">Custom range</div>
+  <div class="nb-date-divider">{{ 'saved.customRange' | transloco }}</div>
   <div class="nb-date-stack">
     <div class="nb-field-group">
-      <label for="sq-pop-created-from">From</label>
+      <label for="sq-pop-created-from">{{ 'saved.from' | transloco }}</label>
       <input
         id="sq-pop-created-from"
         class="nb-input"
@@ -610,7 +604,7 @@
         (ngModelChange)="onDateFieldChange('created', 'from', $event)" />
     </div>
     <div class="nb-field-group">
-      <label for="sq-pop-created-to">To</label>
+      <label for="sq-pop-created-to">{{ 'saved.to' | transloco }}</label>
       <input
         id="sq-pop-created-to"
         class="nb-input"
@@ -622,20 +616,20 @@
     </div>
     @if (createdRangeInvalid()) {
       <div class="nb-range-error" id="sq-pop-created-err" role="alert">
-        <span>Start time must be before end time.</span>
-        <button type="button" class="nb-btn sm" (click)="swapDateRange('created')">Swap</button>
+        <span>{{ 'saved.rangeInvalid' | transloco }}</span>
+        <button type="button" class="nb-btn sm" (click)="swapDateRange('created')">{{ 'saved.swap' | transloco }}</button>
       </div>
     }
   </div>
   <div class="nb-qpop-foot">
     @if (savedQueryService.createdActive()) {
-      <button type="button" class="nb-btn sm ghost" (click)="clearCreatedRange()">Clear range</button>
+      <button type="button" class="nb-btn sm ghost" (click)="clearCreatedRange()">{{ 'saved.clearRange' | transloco }}</button>
     }
     <button
       type="button"
       class="nb-btn sm primary"
       (click)="closePop('created', createdPop, createdTriggerRef()?.nativeElement)">
-      Apply
+      {{ 'saved.apply' | transloco }}
     </button>
   </div>
 </div>
@@ -646,17 +640,17 @@
   id="sq-format-pop"
   [attr.popover]="'auto'"
   class="nb-qpop compact-pop"
-  aria-label="Filter saved queries by default format"
+  [attr.aria-label]="'saved.defaultFormat' | transloco"
   (beforetoggle)="onPopBeforeToggle($event, formatPop, 'sq-format-btn')"
   (toggle)="onPopToggle($event, 'format')">
   <div class="nb-qpop-head">
-    <strong>Default format</strong>
+    <strong>{{ 'saved.defaultFormat' | transloco }}</strong>
     <button type="button" class="nb-btn sm ghost" (click)="closePop('format', formatPop, formatTriggerRef()?.nativeElement)">
-      Done
+      {{ 'saved.done' | transloco }}
     </button>
   </div>
   <fieldset class="nb-fieldset">
-    <legend class="nb-sr-only">Select format</legend>
+    <legend class="nb-sr-only">{{ 'saved.selectFormat' | transloco }}</legend>
     <div class="nb-radio-list">
       @for (opt of formatPopOptions; track opt.value) {
         <div class="nb-radio-row">
@@ -686,15 +680,15 @@
   (close)="onFilterDrawerClose()">
   <div class="nb-dialog-head">
     <div class="nb-dialog-head-title">
-      <h2 id="sq-fdrawer-title">Filter saved queries</h2>
+      <h2 id="sq-fdrawer-title">{{ 'saved.filterDialogTitle' | transloco }}</h2>
       @if (savedQueryService.activeFilterCount() > 0) {
-        <span class="nb-pill acc nb-num" dir="ltr">{{ savedQueryService.activeFilterCount() }} active</span>
+        <span class="nb-pill acc nb-num" dir="ltr">{{ 'saved.activeCount' | transloco: { count: savedQueryService.activeFilterCount() } }}</span>
       }
     </div>
     <button
       type="button"
       class="nb-btn icon-only round ghost"
-      aria-label="Close filters"
+      [attr.aria-label]="'saved.closeFilters' | transloco"
       (click)="closeFilterDrawer()">
       &times;
     </button>
@@ -705,7 +699,7 @@
       class="nb-filter-section"
       id="sq-sec-owner"
       [class.flash-focus]="flashedSectionId() === 'sq-sec-owner'">
-      <legend>Ownership &amp; Creator</legend>
+      <legend>{{ 'saved.ownershipLegend' | transloco }}</legend>
       <div class="nb-pill-radios equal-grid">
         @for (opt of ownershipOptions; track opt.value) {
           <div class="nb-pill-radio">
@@ -721,13 +715,13 @@
         }
       </div>
       <div class="nb-field-group">
-        <label for="sq-drw-creator">Specific creator</label>
+        <label for="sq-drw-creator">{{ 'saved.specificCreator' | transloco }}</label>
         <select
           id="sq-drw-creator"
           class="nb-select"
           [ngModel]="savedQueryService.creator()"
           (ngModelChange)="onCreatorChange($event)">
-          <option value="all">All creators</option>
+          <option value="all">{{ 'saved.allCreators' | transloco }}</option>
           @for (actor of savedQueryService.creators(); track actor) {
             <option [value]="actor">{{ actor }}</option>
           }
@@ -739,7 +733,7 @@
       class="nb-filter-section"
       id="sq-sec-format"
       [class.flash-focus]="flashedSectionId() === 'sq-sec-format'">
-      <legend>Default format</legend>
+      <legend>{{ 'saved.defaultFormat' | transloco }}</legend>
       <div class="nb-pill-radios equal-grid">
         @for (opt of formatDrawerOptions; track opt.value) {
           <div class="nb-pill-radio">
@@ -761,7 +755,7 @@
         class="nb-filter-section"
         id="sq-sec-scheduled"
         [class.flash-focus]="flashedSectionId() === 'sq-sec-scheduled'">
-        <legend>Scheduling</legend>
+        <legend>{{ 'saved.schedulingLegend' | transloco }}</legend>
         <div class="nb-pill-radios equal-grid">
           @for (opt of scheduledOptions; track opt.value) {
             <div class="nb-pill-radio">
@@ -783,7 +777,7 @@
       class="nb-filter-section"
       id="sq-sec-runStatus"
       [class.flash-focus]="flashedSectionId() === 'sq-sec-runStatus'">
-      <legend>Last run health</legend>
+      <legend>{{ 'saved.lastRunHealth' | transloco }}</legend>
       <div class="nb-pill-radios cols-2">
         @for (opt of runStatusOptions; track opt.value) {
           <div class="nb-pill-radio" [class.start-align]="opt.value === 'ATTENTION' && savedQueryService.attentionCount() > 0">
@@ -814,7 +808,7 @@
       class="nb-filter-section"
       id="sq-sec-redacted"
       [class.flash-focus]="flashedSectionId() === 'sq-sec-redacted'">
-      <legend>SQL access policy</legend>
+      <legend>{{ 'saved.sqlAccessPolicy' | transloco }}</legend>
       <div class="nb-pill-radios equal-grid">
         @for (opt of redactedOptions; track opt.value) {
           <div class="nb-pill-radio">
@@ -832,7 +826,7 @@
     </fieldset>
 
     <div class="nb-filter-section" id="sq-sec-dates">
-      <span class="nb-section-eyebrow">Date &amp; time ranges</span>
+      <span class="nb-section-eyebrow">{{ 'saved.dateRanges' | transloco }}</span>
 
       <details
         class="nb-filter-accordion"
@@ -840,10 +834,10 @@
         open
         [class.flash-focus]="flashedSectionId() === 'sq-acc-created'">
         <summary>
-          <span>Created time</span>
+          <span>{{ 'saved.createdTime' | transloco }}</span>
           <span class="nb-acc-end">
             @if (savedQueryService.createdActive()) {
-              <span class="nb-pill acc">Active</span>
+              <span class="nb-pill acc">{{ 'saved.active' | transloco }}</span>
             }
             <nabeh-icon name="chevron-down" class="nb-acc-chev"></nabeh-icon>
           </span>
@@ -865,7 +859,7 @@
           </div>
           <div class="nb-date-stack">
             <div class="nb-field-group">
-              <label for="sq-drw-created-from">From</label>
+              <label for="sq-drw-created-from">{{ 'saved.from' | transloco }}</label>
               <input
                 id="sq-drw-created-from"
                 class="nb-input"
@@ -876,7 +870,7 @@
                 (ngModelChange)="onDateFieldChange('created', 'from', $event)" />
             </div>
             <div class="nb-field-group">
-              <label for="sq-drw-created-to">To</label>
+              <label for="sq-drw-created-to">{{ 'saved.to' | transloco }}</label>
               <input
                 id="sq-drw-created-to"
                 class="nb-input"
@@ -888,8 +882,8 @@
             </div>
             @if (createdRangeInvalid()) {
               <div class="nb-range-error" id="sq-drw-created-err" role="alert">
-                <span>Start time must be before end time.</span>
-                <button type="button" class="nb-btn sm" (click)="swapDateRange('created')">Swap</button>
+                <span>{{ 'saved.rangeInvalid' | transloco }}</span>
+                <button type="button" class="nb-btn sm" (click)="swapDateRange('created')">{{ 'saved.swap' | transloco }}</button>
               </div>
             }
           </div>
@@ -901,10 +895,10 @@
         id="sq-acc-updated"
         [class.flash-focus]="flashedSectionId() === 'sq-acc-updated'">
         <summary>
-          <span>Last updated</span>
+          <span>{{ 'saved.lastUpdated' | transloco }}</span>
           <span class="nb-acc-end">
             @if (savedQueryService.updatedActive()) {
-              <span class="nb-pill acc">Active</span>
+              <span class="nb-pill acc">{{ 'saved.active' | transloco }}</span>
             }
             <nabeh-icon name="chevron-down" class="nb-acc-chev"></nabeh-icon>
           </span>
@@ -926,7 +920,7 @@
           </div>
           <div class="nb-date-stack">
             <div class="nb-field-group">
-              <label for="sq-drw-updated-from">Updated from</label>
+              <label for="sq-drw-updated-from">{{ 'saved.updatedFrom' | transloco }}</label>
               <input
                 id="sq-drw-updated-from"
                 class="nb-input"
@@ -937,7 +931,7 @@
                 (ngModelChange)="onDateFieldChange('updated', 'from', $event)" />
             </div>
             <div class="nb-field-group">
-              <label for="sq-drw-updated-to">Updated to</label>
+              <label for="sq-drw-updated-to">{{ 'saved.updatedTo' | transloco }}</label>
               <input
                 id="sq-drw-updated-to"
                 class="nb-input"
@@ -949,8 +943,8 @@
             </div>
             @if (updatedRangeInvalid()) {
               <div class="nb-range-error" id="sq-drw-updated-err" role="alert">
-                <span>Start time must be before end time.</span>
-                <button type="button" class="nb-btn sm" (click)="swapDateRange('updated')">Swap</button>
+                <span>{{ 'saved.rangeInvalid' | transloco }}</span>
+                <button type="button" class="nb-btn sm" (click)="swapDateRange('updated')">{{ 'saved.swap' | transloco }}</button>
               </div>
             }
           </div>
@@ -962,10 +956,10 @@
         id="sq-acc-lastrun"
         [class.flash-focus]="flashedSectionId() === 'sq-acc-lastrun'">
         <summary>
-          <span>Last run time</span>
+          <span>{{ 'saved.lastRunTime' | transloco }}</span>
           <span class="nb-acc-end">
             @if (savedQueryService.lastRunActive()) {
-              <span class="nb-pill acc">Active</span>
+              <span class="nb-pill acc">{{ 'saved.active' | transloco }}</span>
             }
             <nabeh-icon name="chevron-down" class="nb-acc-chev"></nabeh-icon>
           </span>
@@ -987,7 +981,7 @@
           </div>
           <div class="nb-date-stack">
             <div class="nb-field-group">
-              <label for="sq-drw-lastrun-from">Last run from</label>
+              <label for="sq-drw-lastrun-from">{{ 'saved.lastRunFrom' | transloco }}</label>
               <input
                 id="sq-drw-lastrun-from"
                 class="nb-input"
@@ -998,7 +992,7 @@
                 (ngModelChange)="onDateFieldChange('lastRun', 'from', $event)" />
             </div>
             <div class="nb-field-group">
-              <label for="sq-drw-lastrun-to">Last run to</label>
+              <label for="sq-drw-lastrun-to">{{ 'saved.lastRunTo' | transloco }}</label>
               <input
                 id="sq-drw-lastrun-to"
                 class="nb-input"
@@ -1010,8 +1004,8 @@
             </div>
             @if (lastRunRangeInvalid()) {
               <div class="nb-range-error" id="sq-drw-lastrun-err" role="alert">
-                <span>Start time must be before end time.</span>
-                <button type="button" class="nb-btn sm" (click)="swapDateRange('lastRun')">Swap</button>
+                <span>{{ 'saved.rangeInvalid' | transloco }}</span>
+                <button type="button" class="nb-btn sm" (click)="swapDateRange('lastRun')">{{ 'saved.swap' | transloco }}</button>
               </div>
             }
           </div>
@@ -1026,7 +1020,7 @@
       class="nb-btn ghost"
       [disabled]="!hasAnyFilterOrSearch()"
       (click)="savedQueryService.resetFilters()">
-      Reset all
+      {{ 'saved.resetAll' | transloco }}
     </button>
     <button type="button" class="nb-btn primary" (click)="closeFilterDrawer()">
       {{ drawerApplyLabel() }}
@@ -1036,7 +1030,7 @@
 
 <!-- Run dialog -->
 <p-dialog
-  header="Run saved query"
+  [header]="'saved.runDialogTitle' | transloco"
   [visible]="runDialogVisible()"
   (visibleChange)="runDialogVisible.set($event)"
   [modal]="true"
@@ -1049,7 +1043,7 @@
     <p class="sq-run-target" dir="auto">{{ runTarget.name }}</p>
   }
   <div class="sq-dialog-field">
-    <label for="sq-run-format">Format</label>
+    <label for="sq-run-format">{{ 'saved.format' | transloco }}</label>
     <p-select
       inputId="sq-run-format"
       [options]="formatOptions()"
@@ -1061,17 +1055,17 @@
   </div>
   <p class="sq-dialog-note">
     <i class="pi pi-info-circle"></i>
-    Saved queries run against live data.
+    {{ 'saved.liveDataNote' | transloco }}
   </p>
   <ng-template pTemplate="footer">
-    <p-button label="Cancel" styleClass="p-button-text" (onClick)="runDialogVisible.set(false)" />
-    <p-button label="Run" icon="pi pi-play" (onClick)="confirmRun()" />
+    <p-button [label]="'common.cancel' | transloco" styleClass="p-button-text" (onClick)="runDialogVisible.set(false)" />
+    <p-button [label]="'saved.run' | transloco" icon="pi pi-play" (onClick)="confirmRun()" />
   </ng-template>
 </p-dialog>
 
 <!-- Edit dialog with Live Syntax-Highlighted SQL Editor -->
 <p-dialog
-  header="Edit saved query"
+  [header]="'saved.editDialogTitle' | transloco"
   [visible]="editDialogVisible()"
   (visibleChange)="editDialogVisible.set($event)"
   [modal]="true"
@@ -1081,11 +1075,11 @@
   styleClass="saved-query-dialog"
   [style]="{ width: 'min(700px, 95vw)' }">
   <div class="sq-dialog-field">
-    <label for="sq-edit-name">Name</label>
+    <label for="sq-edit-name">{{ 'saved.name' | transloco }}</label>
     <input id="sq-edit-name" pInputText [(ngModel)]="editName" maxlength="120" dir="auto" autocomplete="off" />
   </div>
   <div class="sq-dialog-field">
-    <label for="sq-edit-format">Default manual run format</label>
+    <label for="sq-edit-format">{{ 'saved.defaultManualFormat' | transloco }}</label>
     <p-select
       inputId="sq-edit-format"
       [options]="formatOptions()"
@@ -1096,11 +1090,11 @@
       [fluid]="true" />
   </div>
   <div class="sq-dialog-field">
-    <label for="sq-edit-sql">SQL Statement</label>
+    <label for="sq-edit-sql">{{ 'saved.sqlStatement' | transloco }}</label>
     <div class="sq-sql-editor">
       <div class="sq-sql-editor-bar">
-        <span class="sq-mono">SQL · {{ schemaService.dialect() || 'read-only' }} (live highlighted)</span>
-        <span class="nb-num">{{ editSqlLineCount() }} {{ editSqlLineCount() === 1 ? 'line' : 'lines' }}</span>
+        <span class="sq-mono">{{ 'saved.sqlEditorBar' | transloco: { dialect: schemaService.dialect() || 'read-only' } }}</span>
+        <span class="nb-num">{{ 'saved.lines' | transloco: { count: editSqlLineCount() } }}</span>
       </div>
       <div class="sq-sql-editor-scroll">
         <div class="sq-sql-editor-gutter" aria-hidden="true">{{ editSqlLineNumbers() }}</div>
@@ -1131,8 +1125,8 @@
     </ul>
   }
   <ng-template pTemplate="footer">
-    <p-button label="Cancel" styleClass="p-button-text" [disabled]="isSaving()" (onClick)="editDialogVisible.set(false)" />
-    <p-button label="Save" [loading]="isSaving()" [disabled]="!editName.trim()" (onClick)="saveEdit()" />
+    <p-button [label]="'common.cancel' | transloco" styleClass="p-button-text" [disabled]="isSaving()" (onClick)="editDialogVisible.set(false)" />
+    <p-button [label]="'common.save' | transloco" [loading]="isSaving()" [disabled]="!editName.trim()" (onClick)="saveEdit()" />
   </ng-template>
 </p-dialog>
 

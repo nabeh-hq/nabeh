@@ -95,8 +95,9 @@ class AskAuditPipelineTest {
     void twoAsksInOneSessionStayOrderedAndClearingMemoryKeepsThem() throws Exception {
         DefaultNabehService service = service();
         CallerScope scope = new CallerScope("admin");
-        service.ask(new AskRequest("first question", "Africa/Cairo", "conv-1", false, Boolean.FALSE), scope, event -> {
-        }, QueryCancellation.noop(), AskOrigin.REST);
+        service.ask(new AskRequest("first question", "Africa/Cairo", "conv-1", false, Boolean.FALSE, null), scope,
+                event -> {
+                }, QueryCancellation.noop(), AskOrigin.REST);
         Thread.sleep(5);
         service.ask(new AskRequest("second question", "Africa/Cairo", "conv-1"), scope, event -> {
         }, QueryCancellation.noop(), AskOrigin.MCP);

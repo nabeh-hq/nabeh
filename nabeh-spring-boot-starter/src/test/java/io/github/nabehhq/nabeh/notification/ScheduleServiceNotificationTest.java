@@ -23,6 +23,7 @@ import io.github.nabehhq.nabeh.api.ReportStatus;
 import io.github.nabehhq.nabeh.api.SavedQuery;
 import io.github.nabehhq.nabeh.api.ScheduleKind;
 import io.github.nabehhq.nabeh.api.SqlViolation;
+import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
 import io.github.nabehhq.nabeh.notification.repository.InMemoryNotificationDeliveryRepository;
 import io.github.nabehhq.nabeh.notification.repository.InMemoryNotificationRepository;
 import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRecord;
@@ -94,8 +95,8 @@ class ScheduleServiceNotificationTest {
     void readyForOnceAndRecurringEmitsIdempotentInAppAndEmailNotifications() {
         ScheduleRows.StoredSchedule once = new ScheduleRows.StoredSchedule("sch-once", "sq-1", "tenant-1", "alice",
                 "One-shot", ReportFormat.CSV, ScheduleKind.ONCE, null, NOW.plusSeconds(60), "k1", "UTC", true,
-                NOW.plusSeconds(60), 0, null, null, null, null, NOW, NOW, true, "READY,FAILED,PAUSED",
-                "alice@corp.com");
+                NOW.plusSeconds(60), 0, null, null, null, null, NOW, NOW, true, "READY,FAILED,PAUSED", "alice@corp.com",
+                null);
         schedules.insert(once);
         schedules.insertRun(new ScheduleRows.ScheduleRunRow("sr-once", "sch-once", "sq-1", "tenant-1", "alice", NOW,
                 NOW, "ADMITTED", "rep-once", null, null));
@@ -122,7 +123,7 @@ class ScheduleServiceNotificationTest {
         ScheduleRows.StoredSchedule once = new ScheduleRows.StoredSchedule("sch-once-rej", "sq-1", "tenant-1", "alice",
                 "Once Reject", ReportFormat.CSV, ScheduleKind.ONCE, null, NOW.minusSeconds(10), "ko", "UTC", true,
                 NOW.minusSeconds(10), 0, null, null, null, null, NOW, NOW, true, "READY,FAILED,PAUSED",
-                "alice@corp.com");
+                "alice@corp.com", null);
         schedules.insert(once);
         doThrow(new GuardRejectedException("QUERY_REJECTED", "Rejected",
                 List.of(new SqlViolation("BAD_SQL", "Rejected", null)))).when(planner).validate(any(), any(), any());
@@ -138,7 +139,8 @@ class ScheduleServiceNotificationTest {
         // to REPORT_FAILED
         ScheduleRows.StoredSchedule onlyFailed = new ScheduleRows.StoredSchedule("sch-fail-only", "sq-1", "tenant-1",
                 "alice", "Fail Only", ReportFormat.CSV, ScheduleKind.ONCE, null, NOW.minusSeconds(10), "kf", "UTC",
-                true, NOW.minusSeconds(10), 0, null, null, null, null, NOW, NOW, true, "FAILED", "alice@corp.com");
+                true, NOW.minusSeconds(10), 0, null, null, null, null, NOW, NOW, true, "FAILED", "alice@corp.com",
+                null);
         schedules.insert(onlyFailed);
         scheduleService.tick(NOW);
 
@@ -155,7 +157,7 @@ class ScheduleServiceNotificationTest {
         // Resume-then-pause in the exact same instant (NOW) produces a distinct notification via runId
         schedules.replace(new ScheduleRows.StoredSchedule("sch-once-rej", "sq-1", "tenant-1", "alice", "Once Reject",
                 ReportFormat.CSV, ScheduleKind.ONCE, null, NOW.minusSeconds(1), "ko", "UTC", true, NOW.minusSeconds(1),
-                0, null, null, null, null, NOW, NOW, true, "READY,FAILED,PAUSED", "alice@corp.com"));
+                0, null, null, null, null, NOW, NOW, true, "READY,FAILED,PAUSED", "alice@corp.com", null));
         scheduleService.tick(NOW);
         assertThat(inbox.list("tenant-1", "alice", false, 0, 10, NOW).stream()
                 .filter(n -> "sch-once-rej".equals(n.scheduleId())).count()).isEqualTo(2);
@@ -186,7 +188,7 @@ class ScheduleServiceNotificationTest {
                 NOW, NOW.plusSeconds(3600)));
 
         SavedQueryService favService = new SavedQueryService(savedQueries, planner, generation, properties, callers,
-                mock(io.github.nabehhq.nabeh.core.semantic.SemanticModel.class), schedules);
+                mock(SemanticModel.class), schedules);
         favService.delete("sq-1", new MockHttpServletRequest());
 
         assertThat(deliveries.findById("ndl-pending")).isEmpty();
@@ -299,8 +301,8 @@ class ScheduleServiceNotificationTest {
     void invalidCronPauseRespectsEmailSubscriptionWhileStillRecordingInApp() {
         ScheduleRows.StoredSchedule badCronReadyOnly = new ScheduleRows.StoredSchedule("sch-bad-cron", "sq-1",
                 "tenant-1", "alice", "Bad Cron", ReportFormat.CSV, ScheduleKind.RECURRING, "not a cron", null, "k-bad",
-                "UTC", true, NOW.minusSeconds(10), 0, null, null, null, null, NOW, NOW, true, "READY",
-                "alice@corp.com");
+                "UTC", true, NOW.minusSeconds(10), 0, null, null, null, null, NOW, NOW, true, "READY", "alice@corp.com",
+                null);
         schedules.insert(badCronReadyOnly);
 
         scheduleService.tick(NOW);
