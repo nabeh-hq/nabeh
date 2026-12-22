@@ -1,7 +1,6 @@
 package io.github.nabehhq.nabeh.core.continuation;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -9,14 +8,15 @@ import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.core.semantic.SemanticBusinessTerm;
 import io.github.nabehhq.nabeh.core.semantic.SemanticColumn;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
 import io.github.nabehhq.nabeh.core.semantic.SemanticTable;
 
 /**
- * Classifies short bilingual (English & Arabic) chat utterances as pure continuation/pagination commands using a
- * zero-residual-token grammar and schema-entity disqualifier. Any analytical question or ambiguous phrase returns
+ * Classifies short chat utterances as pure continuation/pagination commands using merged {@link LanguagePacks} lists, a
+ * zero-residual-token grammar, and a schema-entity disqualifier. Any analytical question or ambiguous phrase returns
  * {@link ContinuationIntent#NONE} so it flows normally to the Text-to-SQL planner.
  */
 public final class ContinuationIntentClassifier {
@@ -24,45 +24,41 @@ public final class ContinuationIntentClassifier {
     private static final int MAX_NEXT_N = 100_000;
     private static final int MAX_GOTO_PAGE = 10_000;
 
-    private static final Set<String> PROTECTED_NAVIGATION_WORDS = Set.of("more", "next", "continue", "previous", "prev",
-            "page", "المزيد", "التالي", "السابق", "كمل", "صفحه");
-
     private final ContinuationLexicon lexicon;
-    private final List<List<String>> extraPhrases;
+    private final LanguagePacks packs;
     private final Set<String> schemaEntityTokens;
     private final List<List<String>> schemaEntityPhrases;
 
     public ContinuationIntentClassifier() {
-        this(ContinuationLexicon.loadDefault(), List.of(), null);
+        this(LanguagePacks.loadDefault(), null);
     }
 
-    public ContinuationIntentClassifier(ContinuationLexicon lexicon, Collection<String> extraPhrases,
-            @Nullable SemanticModel semanticModel) {
-        this.lexicon = lexicon != null ? lexicon : ContinuationLexicon.loadDefault();
-        if (extraPhrases == null || extraPhrases.isEmpty()) {
-            this.extraPhrases = List.of();
-        } else {
-            this.extraPhrases = extraPhrases
-                    .stream().filter(p -> p != null && !p.isBlank()).map(p -> ContinuationTextNormalizer
-                            .tokenize(ContinuationTextNormalizer.normalize(p), this.lexicon.commandTokens()))
-                    .filter(tokens -> !tokens.isEmpty()).toList();
-        }
-        Set<String> protectedWords = new HashSet<>(PROTECTED_NAVIGATION_WORDS);
-        protectedWords.addAll(this.lexicon.grammarTokens());
+    public ContinuationIntentClassifier(LanguagePacks packs, @Nullable SemanticModel semanticModel) {
+        this(ContinuationLexicon.fromPacks(Objects.requireNonNull(packs, "packs must not be null")), semanticModel);
+    }
+
+    public ContinuationIntentClassifier(ContinuationLexicon lexicon, @Nullable SemanticModel semanticModel) {
+        this.lexicon = Objects.requireNonNull(lexicon, "lexicon must not be null");
+        this.packs = lexicon.packs();
+        Set<String> protectedWords = new HashSet<>(this.lexicon.grammarTokens());
         Set<String> tokens = new HashSet<>();
         List<List<String>> phrases = new ArrayList<>();
-        populateSchemaEntities(semanticModel, protectedWords, tokens, phrases);
+        populateSchemaEntities(semanticModel, protectedWords, tokens, phrases, this.packs);
         this.schemaEntityTokens = Set.copyOf(tokens);
         this.schemaEntityPhrases = List.copyOf(phrases);
     }
 
     public ContinuationIntent classify(@Nullable String utterance) {
+        return classify(utterance, null);
+    }
+
+    public ContinuationIntent classify(@Nullable String utterance, @Nullable String requestedLocale) {
         if (utterance == null || utterance.isBlank()) {
             return ContinuationIntent.NONE;
         }
         String trimmed = utterance.trim();
 
-        // 1. Raw symbol shortcuts before punctuation stripping
+        // 1. Raw symbol shortcuts preserve detectedLanguage=null so callers inherit the prior turn language.
         if (lexicon.symbolsNext().contains(trimmed)) {
             return new ContinuationIntent(ContinuationAction.NEXT_PAGE, null, null, null, trimmed);
         }
@@ -70,21 +66,14 @@ public final class ContinuationIntentClassifier {
             return new ContinuationIntent(ContinuationAction.PREV_PAGE, null, null, null, trimmed);
         }
 
-        String lang = ContinuationTextNormalizer.containsArabicScript(trimmed) ? "ar" : "en";
-        String normalized = ContinuationTextNormalizer.normalize(trimmed);
-        List<String> tokens = ContinuationTextNormalizer.tokenize(normalized, lexicon.commandTokens());
+        String lang = packs.detectLanguage(trimmed, requestedLocale);
+        String normalized = ContinuationTextNormalizer.normalize(trimmed, packs);
+        List<String> tokens = ContinuationTextNormalizer.tokenize(normalized, lexicon.commandTokens(), packs);
         if (tokens.isEmpty() || tokens.size() > lexicon.maxTokens()) {
             return ContinuationIntent.NONE;
         }
 
-        // 2. Explicit operator-configured extra phrases (exact token sequence match)
-        for (List<String> extra : extraPhrases) {
-            if (tokens.equals(extra)) {
-                return new ContinuationIntent(ContinuationAction.NEXT_PAGE, null, null, lang, String.join(" ", extra));
-            }
-        }
-
-        // 3. Hard disqualifiers (schema entities + comparative/analytical nouns)
+        // 2. Hard disqualifiers (schema entities + comparative/analytical nouns)
         for (String token : tokens) {
             if (lexicon.disqualifierNouns().contains(token) || schemaEntityTokens.contains(token)) {
                 return ContinuationIntent.NONE;
@@ -96,7 +85,7 @@ public final class ContinuationIntentClassifier {
             }
         }
 
-        // 4. Strip leading preambles and trailing polite-tails, backing off if a preamble starts a multi-word command
+        // 3. Strip leading preambles and trailing polite-tails, backing off if a preamble starts a multi-word command
         int start = 0;
         while (start < tokens.size() && lexicon.preambles().contains(tokens.get(start))) {
             start++;
@@ -116,31 +105,26 @@ public final class ContinuationIntentClassifier {
     private ContinuationIntent parseCommand(List<String> core, String lang) {
         String joined = String.join(" ", core);
 
-        // Check GOTO_PAGE first ("first page", "الصفحة الأولى", "page 3", "start over")
         ContinuationIntent gotoIntent = parseGotoPage(core, lang, joined);
         if (gotoIntent != null) {
             return gotoIntent;
         }
 
-        // Check NEXT_N (Guardrail #1: at least one NEXT_KEYWORD is strictly required)
         ContinuationIntent nextN = parseNextN(core, lang, joined);
         if (nextN != null) {
             return nextN;
         }
 
-        // Check PREV_PAGE
         ContinuationIntent prev = parsePrevPage(core, lang, joined);
         if (prev != null) {
             return prev;
         }
 
-        // Check SHOW_ALL
         ContinuationIntent showAll = parseShowAll(core, lang, joined);
         if (showAll != null) {
             return showAll;
         }
 
-        // Check NEXT_PAGE
         ContinuationIntent next = parseNextPage(core, lang, joined);
         if (next != null) {
             return next;
@@ -150,7 +134,6 @@ public final class ContinuationIntentClassifier {
     }
 
     private @Nullable ContinuationIntent parseNextPage(List<String> core, String lang, String joined) {
-        // Multiword phrase prefix + [LINKER]* + [target_noun]*
         for (List<String> phrase : lexicon.nextMultiwordPhrases()) {
             if (startsWith(core, 0, phrase)) {
                 int idx = skipLinkersAndTargetNouns(core, phrase.size());
@@ -159,14 +142,12 @@ public final class ContinuationIntentClassifier {
                 }
             }
         }
-        // NEXT_KEYWORD [LINKER]* [target_noun]*
         if (lexicon.nextKeywords().contains(core.get(0))) {
             int idx = skipLinkersAndTargetNouns(core, 1);
             if (idx == core.size()) {
                 return new ContinuationIntent(ContinuationAction.NEXT_PAGE, null, null, lang, joined);
             }
         }
-        // target_noun NEXT_KEYWORD (e.g. "الصفحة التالية", "النتائج التالية")
         if (core.size() == 2 && isTargetNoun(core.get(0)) && lexicon.nextKeywords().contains(core.get(1))) {
             return new ContinuationIntent(ContinuationAction.NEXT_PAGE, null, null, lang, joined);
         }
@@ -174,7 +155,6 @@ public final class ContinuationIntentClassifier {
     }
 
     private @Nullable ContinuationIntent parseNextN(List<String> core, String lang, String joined) {
-        // Pattern 1: NEXT_KEYWORD NUMBER [NEXT_KEYWORD]? [target_noun]*
         if (core.size() >= 2 && lexicon.nextKeywords().contains(core.get(0))) {
             Integer n = parseIntegerToken(core.get(1));
             if (n != null) {
@@ -190,7 +170,6 @@ public final class ContinuationIntentClassifier {
                 }
             }
         }
-        // Pattern 2: NUMBER NEXT_KEYWORD [target_noun]*
         if (core.size() >= 2) {
             Integer n = parseIntegerToken(core.get(0));
             if (n != null && lexicon.nextKeywords().contains(core.get(1))) {
@@ -203,7 +182,6 @@ public final class ContinuationIntentClassifier {
                 }
             }
         }
-        // Pattern 3: NEXT_KEYWORD [target_noun]+ NUMBER (e.g. "التالي 50" or "التالي الصفوف 50")
         if (core.size() >= 3 && lexicon.nextKeywords().contains(core.get(0))) {
             int idx = 1;
             while (idx < core.size() - 1 && isTargetNoun(core.get(idx))) {
@@ -386,33 +364,33 @@ public final class ContinuationIntentClassifier {
     }
 
     private static void populateSchemaEntities(@Nullable SemanticModel model, Set<String> protectedWords,
-            Set<String> targetTokens, List<List<String>> targetPhrases) {
+            Set<String> targetTokens, List<List<String>> targetPhrases, LanguagePacks packs) {
         if (model == null) {
             return;
         }
         for (SemanticTable table : model.tables()) {
-            addEntityToken(table.name(), protectedWords, targetTokens, targetPhrases);
+            addEntityToken(table.name(), protectedWords, targetTokens, targetPhrases, packs);
             for (String syn : table.synonyms()) {
-                addEntityToken(syn, protectedWords, targetTokens, targetPhrases);
+                addEntityToken(syn, protectedWords, targetTokens, targetPhrases, packs);
             }
             for (SemanticColumn col : table.columns()) {
-                addEntityToken(col.name(), protectedWords, targetTokens, targetPhrases);
+                addEntityToken(col.name(), protectedWords, targetTokens, targetPhrases, packs);
             }
         }
         for (SemanticBusinessTerm term : model.businessTerms()) {
-            addEntityToken(term.term(), protectedWords, targetTokens, targetPhrases);
+            addEntityToken(term.term(), protectedWords, targetTokens, targetPhrases, packs);
             for (String syn : term.synonyms()) {
-                addEntityToken(syn, protectedWords, targetTokens, targetPhrases);
+                addEntityToken(syn, protectedWords, targetTokens, targetPhrases, packs);
             }
         }
     }
 
     private static void addEntityToken(@Nullable String raw, Set<String> protectedWords, Set<String> targetTokens,
-            List<List<String>> targetPhrases) {
+            List<List<String>> targetPhrases, LanguagePacks packs) {
         if (raw == null || raw.isBlank()) {
             return;
         }
-        String norm = ContinuationTextNormalizer.normalize(raw);
+        String norm = ContinuationTextNormalizer.normalize(raw, packs);
         List<String> parts = new ArrayList<>();
         for (String part : norm.split("\\s+")) {
             if (!part.isEmpty()) {

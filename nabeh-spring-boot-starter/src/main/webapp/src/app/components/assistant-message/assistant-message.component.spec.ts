@@ -3,6 +3,8 @@ import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
+import { provideTransloco, TranslocoService } from '@jsverse/transloco';
+import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
 import { MessageService } from 'primeng/api';
 import { AssistantMessageComponent } from './assistant-message.component';
 import { ScheduleDialogComponent } from '../schedule-dialog/schedule-dialog.component';
@@ -64,9 +66,17 @@ describe('AssistantMessageComponent Save and Schedule default titles', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideAnimationsAsync(),
+        provideTransloco({ config: { availableLangs: ['en', 'ar'], defaultLang: 'en', fallbackLang: 'en' } }),
+        provideTranslocoMessageformat(),
         MessageService
       ]
     }).compileComponents();
+
+    const transloco = TestBed.inject(TranslocoService);
+    const enCatalog = await (await fetch('/i18n/en.json')).json();
+    const arCatalog = await (await fetch('/i18n/ar.json')).json();
+    transloco.setTranslation(enCatalog, 'en');
+    transloco.setTranslation(arCatalog, 'ar');
 
     api = TestBed.inject(ApiService);
     chatService = TestBed.inject(ChatService);
@@ -193,9 +203,17 @@ describe('ScheduleDialogComponent default name behavior', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideAnimationsAsync(),
+        provideTransloco({ config: { availableLangs: ['en', 'ar'], defaultLang: 'en', fallbackLang: 'en' } }),
+        provideTranslocoMessageformat(),
         MessageService
       ]
     }).compileComponents();
+
+    const transloco = TestBed.inject(TranslocoService);
+    const enCatalog = await (await fetch('/i18n/en.json')).json();
+    const arCatalog = await (await fetch('/i18n/ar.json')).json();
+    transloco.setTranslation(enCatalog, 'en');
+    transloco.setTranslation(arCatalog, 'ar');
 
     api = TestBed.inject(ApiService);
     savedQueryService = TestBed.inject(SavedQueryService);
@@ -322,7 +340,9 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
         explicitRowLimit: false,
         reportCursor: 'v1.rep-1',
         capReached: false,
-        reportRecommended: false
+        reportRecommended: false,
+        deterministicSummary: true,
+        maxOffset: 10
       }
     },
     ...overrides
@@ -335,9 +355,17 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
         provideHttpClient(),
         provideHttpClientTesting(),
         provideAnimationsAsync(),
+        provideTransloco({ config: { availableLangs: ['en', 'ar'], defaultLang: 'en', fallbackLang: 'en' } }),
+        provideTranslocoMessageformat(),
         MessageService
       ]
     }).compileComponents();
+
+    const transloco = TestBed.inject(TranslocoService);
+    const enCatalog = await (await fetch('/i18n/en.json')).json();
+    const arCatalog = await (await fetch('/i18n/ar.json')).json();
+    transloco.setTranslation(enCatalog, 'en');
+    transloco.setTranslation(arCatalog, 'ar');
 
     api = TestBed.inject(ApiService);
     chatService = TestBed.inject(ChatService);
@@ -405,7 +433,9 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
         explicitRowLimit: false,
         reportCursor: 'v1.rep-1',
         capReached: false,
-        reportRecommended: false
+        reportRecommended: false,
+        deterministicSummary: true,
+        maxOffset: 10
       }
     });
 
@@ -494,9 +524,9 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
     });
     component.message = arHistoryMsg;
     fixture.detectChanges();
-    expect(component.followUpChips).toEqual(['التالي']);
-    component.sendFollowUpChip('التالي');
-    expect(submitSpy).toHaveBeenCalledWith('التالي');
+    expect(component.followUpChips).toEqual(['الصفحة التالية']);
+    component.sendFollowUpChip('الصفحة التالية');
+    expect(submitSpy).toHaveBeenCalledWith('الصفحة التالية');
 
     const topMsg = page1Message({
       fromHistory: false,
@@ -553,7 +583,7 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
     component.message = arMsg;
     fixture.detectChanges();
     expect(component.followUpArabic).toBeTrue();
-    expect(component.followUpChips).toEqual(['التالي']);
+    expect(component.followUpChips).toEqual(['الصفحة التالية']);
   });
 
   it('prepends non-overlapping rows on Previous while keeping nextCursor, renders offset range, and uses rootQuestion for regenerate', async () => {
@@ -804,7 +834,9 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
     fixture.detectChanges();
     expect(component.followUpChips).toEqual([]);
 
-    const invalidGoto = mkNotice('assist-inv-g', 'GOTO_PAGE', 'Please specify a valid page number or row count greater than zero.');
+    const invalidGoto = mkNotice('assist-inv-g', 'GOTO_PAGE', 'Please specify a valid page number or row count greater than zero.', {
+      boundaryCode: 'INVALID_NUMBER'
+    });
     chatService.messages.set([priorDataTurn, invalidGoto]);
     component.message = invalidGoto;
     fixture.detectChanges();
@@ -831,7 +863,7 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
     chatService.messages.set([priorDataTurn, gotoNoticeAr]);
     component.message = gotoNoticeAr;
     fixture.detectChanges();
-    expect(component.followUpChips).toEqual(['التالي']);
+    expect(component.followUpChips).toEqual(['الصفحة التالية']);
 
     // Context-cleared note divider stops backward scan -> []
     const clearedNote: ChatMessage = {
@@ -1153,6 +1185,8 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
           hasMore: true,
           capReached: false,
           reportRecommended: true,
+          deterministicSummary: true,
+          maxOffset: 10,
           nextCursor: 'v1.next-2'
         }
       }
@@ -1185,7 +1219,9 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
         explicitRowLimit: false,
         reportCursor: 'v1.rep-1',
         capReached: false,
-        reportRecommended: false
+        reportRecommended: false,
+        deterministicSummary: true,
+        maxOffset: 10
       }
     });
     await wait1;
@@ -1220,7 +1256,9 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
         explicitRowLimit: false,
         reportCursor: 'v1.rep-1',
         capReached: false,
-        reportRecommended: false
+        reportRecommended: false,
+        deterministicSummary: true,
+        maxOffset: 10
       }
     });
     await wait2;
@@ -1318,6 +1356,7 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
           page: 2,
           continuation: true,
           continuationAction: 'NEXT_PAGE',
+          deterministicSummary: false,
           nextCursor: 'v1.next-4',
           prevCursor: 'v1.prev-0'
         }

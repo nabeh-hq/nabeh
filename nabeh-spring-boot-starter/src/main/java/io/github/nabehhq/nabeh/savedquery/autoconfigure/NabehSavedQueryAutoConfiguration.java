@@ -17,7 +17,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
+import io.github.nabehhq.nabeh.i18n.CallerLocaleResolver;
+import io.github.nabehhq.nabeh.i18n.MessageCatalog;
 import io.github.nabehhq.nabeh.notification.NotificationService;
 import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRepository;
 import io.github.nabehhq.nabeh.persistence.NabehPersistenceDataSources;
@@ -148,8 +151,8 @@ public class NabehSavedQueryAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(ScheduleCompiler.class)
-    public ScheduleCompiler nabehScheduleCompiler() {
-        return new ScheduleCompiler();
+    public ScheduleCompiler nabehScheduleCompiler(MessageCatalog messageCatalog) {
+        return new ScheduleCompiler(messageCatalog);
     }
 
     @Bean
@@ -158,10 +161,12 @@ public class NabehSavedQueryAutoConfiguration {
             ReportMetadataRepository reportRepository, ReportGenerationService reportService, SqlPlanner planner,
             ScheduleCompiler compiler, NabehProperties properties, NabehCallerResolver callerResolver,
             ObjectProvider<MeterRegistry> meterRegistry, ObjectProvider<ObservationRegistry> observationRegistry,
-            ObjectProvider<NotificationService> notifications) {
+            ObjectProvider<NotificationService> notifications, LocaleRegistry localeRegistry,
+            CallerLocaleResolver callerLocaleResolver) {
         return new ScheduleService(schedules, repository, reportRepository, reportService, planner, compiler,
                 properties, callerResolver, meterRegistry.getIfAvailable(),
-                observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP), notifications);
+                observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP), notifications, localeRegistry,
+                callerLocaleResolver);
     }
 
     @Bean

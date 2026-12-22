@@ -157,21 +157,21 @@ class NotificationIntegrationTests {
                     nabehProps, mapper, clock, new SimpleMeterRegistry(), true, dispatcher);
 
             NotificationService.ScheduleNotificationSettings settings = new NotificationService.ScheduleNotificationSettings(
-                    true, "READY,FAILED,PAUSED", "alice@nabeh.local");
+                    true, "READY,FAILED,PAUSED", "alice@nabeh.local", null);
 
             service.onScheduleEvent(settings,
                     new ScheduleNotificationEvent("k-ready", NotificationEventType.REPORT_READY, "tenant-1", "alice",
                             "sch-1", "sq-1", "Daily Orders", "Orders", "rep-e2e-1", ReportFormat.CSV, 1234L, 51200L,
-                            "UTC", NOW, NOW.plusSeconds(86400), null, null, null));
+                            "UTC", NOW, NOW.plusSeconds(86400), null, null, null, null));
             service.onScheduleEvent(settings,
                     new ScheduleNotificationEvent("k-failed", NotificationEventType.REPORT_FAILED, "tenant-1", "alice",
                             "sch-1", "sq-1", "Daily Orders", "Orders", "rep-e2e-2", ReportFormat.CSV, null, null, "UTC",
-                            NOW, NOW.plusSeconds(86400), "QUERY_FAILED", "Database connection reset", null));
+                            NOW, NOW.plusSeconds(86400), "QUERY_FAILED", "Database connection reset", null, null));
             service.onScheduleEvent(settings,
                     new ScheduleNotificationEvent("k-paused", NotificationEventType.SCHEDULE_PAUSED, "tenant-1",
                             "alice", "sch-2", "sq-1", "Hourly Sync", "Orders", null, ReportFormat.XLSX, null, null,
                             "UTC", NOW, NOW.plusSeconds(86400), "QUERY_REJECTED", "Policy violation",
-                            "CONSECUTIVE_FAILURES"));
+                            "CONSECUTIVE_FAILURES", null));
 
             dispatcher.dispatchCycle(NOW);
 

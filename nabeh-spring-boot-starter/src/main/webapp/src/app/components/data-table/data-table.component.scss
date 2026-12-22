@@ -135,8 +135,7 @@
     color: var(--p-text-muted-color, #94a3b8) !important;
     font-family: var(--nabeh-font-mono, monospace);
     font-size: 0.72rem;
-    padding-left: 8px !important;
-    padding-right: 8px !important;
+    padding-inline: 8px !important;
     border-inline-end: 1px solid color-mix(in srgb, var(--p-content-border-color, #e2e8f0) 70%, transparent) !important;
     user-select: none;
   }

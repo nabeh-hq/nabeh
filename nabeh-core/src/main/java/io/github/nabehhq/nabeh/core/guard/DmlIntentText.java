@@ -4,9 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+
 /**
- * Shared normalization for lexicon entries and questions. Arabic alef/hamza forms, ta marbuta, alef maqsura, and
- * diacritics fold to one spelling.
+ * Shared normalization for DML intent lexicon entries and user questions using {@link LanguagePacks#fold(String)}.
  */
 final class DmlIntentText {
 
@@ -15,8 +16,8 @@ final class DmlIntentText {
     private DmlIntentText() {
     }
 
-    static String normalize(String value) {
-        return BilingualCharacterFolder.fold(value);
+    static String normalize(String value, LanguagePacks packs) {
+        return packs.fold(value);
     }
 
     static List<String> tokens(String normalized) {

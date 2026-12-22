@@ -177,7 +177,7 @@ nabeh.notification.email.smtp.password=secret
 ### Database Tables (`011-notifications`)
 
 - Included in Liquibase context `report-jdbc` ([`011-notifications.yaml`](../nabeh-spring-boot-starter/src/main/resources/db/changelog/011-notifications.yaml)) and manual SQL ([`011-notifications.sql`](../nabeh-spring-boot-starter/src/main/resources/db/sql/011-notifications.sql)).
-- Adds `notify_email_enabled`, `notify_events`, `notify_email_address` to `nabeh_schedules`.
+- Adds `notify_email_enabled`, `notify_events`, `notify_email_address` to `nabeh_schedules` (and [`012-schedule-locale.yaml`](../nabeh-spring-boot-starter/src/main/resources/db/changelog/012-schedule-locale.yaml) / [`012-schedule-locale.sql`](../nabeh-spring-boot-starter/src/main/resources/db/sql/012-schedule-locale.sql) adds nullable `notify_locale VARCHAR(16)` so background email rendering uses the schedule's locale, falling back to `CallerLocaleResolver` on create; see [i18n.md](i18n.md)).
 - Creates `nabeh_notifications` and `nabeh_notification_deliveries` (with unique idempotency indexes `uq_nabeh_notifications_event` and `uq_nabeh_notif_deliv_idemp`).
 
 ---

@@ -1,0 +1,19 @@
+{
+  "defaultLocale": "en",
+  "locales": [
+    {
+      "tag": "en",
+      "englishName": "English",
+      "nativeName": "English",
+      "direction": "ltr",
+      "formatLocale": "en-GB"
+    },
+    {
+      "tag": "ar",
+      "englishName": "Arabic",
+      "nativeName": "العربية",
+      "direction": "rtl",
+      "formatLocale": "ar"
+    }
+  ]
+}

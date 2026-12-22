@@ -1,15 +1,16 @@
 package io.github.nabehhq.nabeh.core.guard;
 
-import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+
 /**
  * Rejects questions that ask to change stored data before any model call. Verb, preamble, and noun lists come from
- * {@link DmlIntentLexicon}.
+ * {@link DmlIntentLexicon} merged across all built-in and configured {@link LanguagePacks}.
  */
 public class DmlIntentGuard {
 
@@ -17,25 +18,19 @@ public class DmlIntentGuard {
     }
 
     private final DmlIntentLexicon lexicon;
-    private final List<Phrase> extraPhrases;
+    private final LanguagePacks packs;
 
     public DmlIntentGuard() {
-        this(DmlIntentLexicon.loadDefault(), List.of());
+        this(LanguagePacks.loadDefault());
     }
 
-    public DmlIntentGuard(Collection<String> extraPhrases) {
-        this(DmlIntentLexicon.loadDefault(), extraPhrases);
+    public DmlIntentGuard(LanguagePacks packs) {
+        this(DmlIntentLexicon.fromPacks(Objects.requireNonNull(packs, "packs must not be null")));
     }
 
-    public DmlIntentGuard(DmlIntentLexicon lexicon, Collection<String> extraPhrases) {
-        this.lexicon = lexicon != null ? lexicon : DmlIntentLexicon.loadDefault();
-        if (extraPhrases == null || extraPhrases.isEmpty()) {
-            this.extraPhrases = List.of();
-        } else {
-            this.extraPhrases = extraPhrases.stream().filter(phrase -> phrase != null && !phrase.isBlank())
-                    .map(phrase -> new Phrase(DmlIntentText.normalize(phrase)))
-                    .filter(phrase -> !phrase.normalized.isBlank()).toList();
-        }
+    public DmlIntentGuard(DmlIntentLexicon lexicon) {
+        this.lexicon = Objects.requireNonNull(lexicon, "lexicon must not be null");
+        this.packs = lexicon.packs();
     }
 
     public DmlIntentResult check(String question) {
@@ -43,13 +38,7 @@ public class DmlIntentGuard {
             return new DmlIntentResult(false, null);
         }
 
-        String normalized = DmlIntentText.normalize(question);
-        for (Phrase extra : extraPhrases) {
-            if (extra.pattern.matcher(normalized).find()) {
-                return new DmlIntentResult(true, extra.normalized);
-            }
-        }
-
+        String normalized = DmlIntentText.normalize(question, packs);
         List<String> tokens = DmlIntentText.tokens(normalized);
         if (tokens.isEmpty()) {
             return new DmlIntentResult(false, null);
@@ -63,10 +52,10 @@ public class DmlIntentGuard {
             return new DmlIntentResult(false, null);
         }
         String first = tokens.get(idx);
-        if (lexicon.englishMutativeVerbs().contains(first) || lexicon.arabicMutativeVerbs().contains(first)) {
+        if (lexicon.mutativeVerbs().contains(first)) {
             return new DmlIntentResult(true, first);
         }
-        if (lexicon.englishAmbiguousVerbs().contains(first)) {
+        if (lexicon.ambiguousVerbs().contains(first)) {
             if (hasNoun(tokens, idx, lexicon.readIntentNouns())) {
                 return new DmlIntentResult(false, null);
             }
@@ -89,12 +78,5 @@ public class DmlIntentGuard {
             }
         }
         return false;
-    }
-
-    private record Phrase(String normalized, Pattern pattern) {
-        private Phrase(String normalized) {
-            this(normalized,
-                    Pattern.compile("(?<![\\p{L}\\p{N}_])" + Pattern.quote(normalized) + "(?![\\p{L}\\p{N}_])"));
-        }
     }
 }

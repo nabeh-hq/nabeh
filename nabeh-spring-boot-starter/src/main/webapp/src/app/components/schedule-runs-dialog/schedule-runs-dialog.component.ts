@@ -6,6 +6,7 @@ import { TagModule } from 'primeng/tag';
 import { ButtonModule } from 'primeng/button';
 import { PaginatorModule, PaginatorState } from 'primeng/paginator';
 import { ScheduleService } from '../../core/services/schedule.service';
+import { LayoutService } from '../../core/services/layout.service';
 import { Schedule, ScheduleRun } from '../../core/models/saved-query.models';
 
 type TagSeverity = 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast';
@@ -25,6 +26,7 @@ export class ScheduleRunsDialogComponent {
   readonly reportOpened = output<string>();
 
   private readonly schedules = inject(ScheduleService);
+  private readonly layout = inject(LayoutService);
   private request = 0;
   private shownId: string | null = null;
 
@@ -65,14 +67,15 @@ export class ScheduleRunsDialogComponent {
   when(instant: string | null | undefined): string {
     if (!instant) return '—';
     const zone = this.schedule()?.timezone || 'UTC';
-    try {
-      return new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-        hourCycle: 'h23', timeZone: zone
-      }).format(new Date(instant));
-    } catch {
-      return instant;
-    }
+    return this.layout.formatDateTime(instant, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: zone
+    });
   }
 
   outcome(run: ScheduleRun): { label: string; severity: TagSeverity } {

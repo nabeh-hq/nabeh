@@ -37,11 +37,11 @@ import io.github.nabehhq.nabeh.audit.AskAudit;
 import io.github.nabehhq.nabeh.cache.CacheIdentity;
 import io.github.nabehhq.nabeh.cache.CachingEmbeddingModel;
 import io.github.nabehhq.nabeh.cache.SpringAiQuestionEmbedder;
+import io.github.nabehhq.nabeh.core.cache.CanonicalQuestionNormalizer;
 import io.github.nabehhq.nabeh.core.cache.NabehQueryCache;
 import io.github.nabehhq.nabeh.core.cache.QuestionEmbedder;
 import io.github.nabehhq.nabeh.core.cache.SemanticNabehQueryCache;
 import io.github.nabehhq.nabeh.core.continuation.ContinuationIntentClassifier;
-import io.github.nabehhq.nabeh.core.continuation.ContinuationLexicon;
 import io.github.nabehhq.nabeh.core.continuation.InMemoryPaginationCursorStore;
 import io.github.nabehhq.nabeh.core.continuation.PaginationCursorStore;
 import io.github.nabehhq.nabeh.core.executor.ReadOnlyQueryExecutor;
@@ -50,6 +50,8 @@ import io.github.nabehhq.nabeh.core.feedback.NabehFeedbackRepository;
 import io.github.nabehhq.nabeh.core.guard.DefaultExplainPlanAnalyzer;
 import io.github.nabehhq.nabeh.core.guard.ExplainPlanAnalyzer;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
 import io.github.nabehhq.nabeh.core.memory.InMemoryNabehConversationMemory;
 import io.github.nabehhq.nabeh.core.memory.NabehConversationMemory;
 import io.github.nabehhq.nabeh.core.semantic.SchemaPromptRenderer;
@@ -57,6 +59,7 @@ import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
 import io.github.nabehhq.nabeh.core.semantic.linking.KeywordSchemaLinker;
 import io.github.nabehhq.nabeh.core.semantic.linking.SchemaLinker;
 import io.github.nabehhq.nabeh.history.NabehChatHistory;
+import io.github.nabehhq.nabeh.i18n.MessageCatalog;
 import io.github.nabehhq.nabeh.linking.SchemaIndexCoordinator;
 import io.github.nabehhq.nabeh.linking.VectorSchemaLinker;
 import io.github.nabehhq.nabeh.persistence.ContinuationCursorRetention;
@@ -130,8 +133,10 @@ class NabehPipelineConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(name = "nabehDataSource")
-    public SchemaPromptRenderer nabehSchemaPromptRenderer() {
-        return new SchemaPromptRenderer();
+    public SchemaPromptRenderer nabehSchemaPromptRenderer(LocaleRegistry localeRegistry, LanguagePacks languagePacks,
+            NabehProperties properties) {
+        return new SchemaPromptRenderer(localeRegistry, languagePacks, properties.getI18n().getDataLanguage(),
+                Clock.systemUTC(), 16_000);
     }
 
     @Bean
@@ -145,8 +150,8 @@ class NabehPipelineConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(name = "nabehDataSource")
-    public SqlCandidateExtractor nabehSqlCandidateExtractor() {
-        return new SqlCandidateExtractor();
+    public SqlCandidateExtractor nabehSqlCandidateExtractor(LanguagePacks languagePacks) {
+        return new SqlCandidateExtractor(languagePacks);
     }
 
     @Bean
@@ -219,7 +224,7 @@ class NabehPipelineConfiguration {
             @Qualifier("nabehSchemaVectorStore") ObjectProvider<VectorStore> schemaVectorStoreProvider,
             ObjectProvider<SchemaIndexCoordinator> coordinatorProvider, NabehProperties properties,
             ObjectProvider<MeterRegistry> meterRegistryProvider, SemanticModel semanticModel,
-            ObjectProvider<ObservationRegistry> observationRegistryProvider) {
+            ObjectProvider<ObservationRegistry> observationRegistryProvider, LanguagePacks languagePacks) {
         EmbeddingModel embeddingModel = embeddingModelProvider.getIfAvailable();
         VectorStore vectorStore = schemaVectorStoreProvider.getIfAvailable();
         SchemaIndexCoordinator coordinator = coordinatorProvider.getIfAvailable();
@@ -232,9 +237,10 @@ class NabehPipelineConfiguration {
                     Executors.newVirtualThreadPerTaskExecutor(), observationRegistryProvider.getIfAvailable());
         }
 
-        if (linkingActive && embeddingModel == null && SchemaIndexCoordinator.containsArabicScript(semanticModel)) {
+        if (linkingActive && embeddingModel == null
+                && SchemaIndexCoordinator.containsNonDefaultScript(semanticModel, languagePacks)) {
             log.warn(
-                    "Schema linking accuracy requires a multilingual EmbeddingModel; keyword matching cannot align Arabic questions to English sample values (D14, FR18)");
+                    "Schema linking accuracy requires a multilingual EmbeddingModel; keyword matching cannot align non-default-script questions to database values (D14, FR18)");
         }
 
         return new KeywordSchemaLinker(properties.getSchemaLinking().toPlannerOptions());
@@ -252,7 +258,8 @@ class NabehPipelineConfiguration {
             ObjectProvider<CacheIdentity> cacheIdentityProvider,
             @Qualifier("nabehTaskExecutor") ObjectProvider<ExecutorService> taskExecutorProvider,
             ObjectProvider<SchemaLinker> schemaLinkerProvider,
-            ObjectProvider<ObservationRegistry> observationRegistryProvider) {
+            ObjectProvider<ObservationRegistry> observationRegistryProvider, LanguagePacks languagePacks,
+            CanonicalQuestionNormalizer questionNormalizer) {
         ChatModel chatModel = resolveChatModel(applicationContext, properties);
         return new DefaultSqlPlanner(ChatClient.builder(chatModel).build(), semanticModel, promptRenderer, sqlGuard,
                 executor, properties, extractor, meterRegistryProvider.getIfAvailable(),
@@ -260,7 +267,8 @@ class NabehPipelineConfiguration {
                 explainPlanAnalyzerProvider.getIfAvailable(),
                 cacheIdentityProvider.getIfAvailable(() -> CacheIdentity.DEFAULT),
                 taskExecutorProvider.getIfAvailable(), schemaLinkerProvider.getIfAvailable(),
-                observationRegistryProvider.getIfAvailable(() -> ObservationRegistry.NOOP));
+                observationRegistryProvider.getIfAvailable(() -> ObservationRegistry.NOOP), languagePacks,
+                questionNormalizer);
     }
 
     @Bean
@@ -289,10 +297,9 @@ class NabehPipelineConfiguration {
     @ConditionalOnMissingBean(ContinuationIntentClassifier.class)
     @ConditionalOnBean(name = "nabehDataSource")
     @ConditionalOnProperty(prefix = "nabeh.continuation", name = "enabled", havingValue = "true", matchIfMissing = true)
-    public ContinuationIntentClassifier nabehContinuationIntentClassifier(NabehProperties properties,
+    public ContinuationIntentClassifier nabehContinuationIntentClassifier(LanguagePacks languagePacks,
             SemanticModel semanticModel) {
-        ContinuationLexicon lexicon = ContinuationLexicon.load(properties.getContinuation().getLexicon());
-        return new ContinuationIntentClassifier(lexicon, properties.getContinuation().getExtraPhrases(), semanticModel);
+        return new ContinuationIntentClassifier(languagePacks, semanticModel);
     }
 
     @Bean
@@ -304,10 +311,12 @@ class NabehPipelineConfiguration {
             ObjectProvider<ExplainPlanAnalyzer> explainPlanAnalyzerProvider, ReadOnlyQueryExecutor executor,
             SemanticModel semanticModel, NabehProperties properties,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
-            ObjectProvider<ObservationRegistry> observationRegistryProvider) {
+            ObjectProvider<ObservationRegistry> observationRegistryProvider, MessageCatalog messageCatalog,
+            LanguagePacks languagePacks) {
         return new ContinuationService(classifier, cursorStore, sqlGuard, explainPlanAnalyzerProvider.getIfAvailable(),
                 executor, semanticModel, properties, meterRegistryProvider.getIfAvailable(),
-                observationRegistryProvider.getIfAvailable(() -> ObservationRegistry.NOOP), null, Clock.systemUTC());
+                observationRegistryProvider.getIfAvailable(() -> ObservationRegistry.NOOP), null, Clock.systemUTC(),
+                messageCatalog, languagePacks);
     }
 
     @Bean
@@ -324,7 +333,8 @@ class NabehPipelineConfiguration {
             ObjectProvider<SchemaLinker> schemaLinkerProvider, ObjectProvider<SqlPlanner> sqlPlannerProvider,
             ObjectProvider<AskAudit> askAuditProvider, ObjectProvider<NabehChatHistory> chatHistoryProvider,
             ObjectProvider<ObservationRegistry> observationRegistryProvider,
-            ObjectProvider<ContinuationService> continuationServiceProvider) {
+            ObjectProvider<ContinuationService> continuationServiceProvider, MessageCatalog messageCatalog,
+            LanguagePacks languagePacks, CanonicalQuestionNormalizer questionNormalizer) {
         ChatModel chatModel = resolveChatModel(applicationContext, properties);
         return DefaultNabehService.builder(chatModel, semanticModel, promptRenderer, sqlGuard, executor, properties)
                 .extractor(extractor).meterRegistry(meterRegistryProvider.getIfAvailable())
@@ -336,7 +346,8 @@ class NabehPipelineConfiguration {
                 .planner(sqlPlannerProvider.getIfAvailable()).askAudit(askAuditProvider.getIfAvailable())
                 .chatHistory(chatHistoryProvider.getIfAvailable())
                 .observationRegistry(observationRegistryProvider.getIfAvailable(() -> ObservationRegistry.NOOP))
-                .continuationService(continuationServiceProvider.getIfAvailable()).build();
+                .continuationService(continuationServiceProvider.getIfAvailable()).messageCatalog(messageCatalog)
+                .languagePacks(languagePacks).questionNormalizer(questionNormalizer).build();
     }
 
     private String resolveModelId(ApplicationContext context, NabehProperties properties) {

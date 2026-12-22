@@ -6,54 +6,28 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.jspecify.annotations.Nullable;
-
-import io.github.nabehhq.nabeh.core.guard.BilingualCharacterFolder;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 
 /**
- * Bilingual text normalizer for {@link ContinuationIntentClassifier}. Extends {@link BilingualCharacterFolder} with
- * Arabic-Indic numeral folding and continuation-specific token splitting without modifying DML guard tokenization.
+ * Language-pack-driven text normalizer for {@link ContinuationIntentClassifier}. Applies pack folding, non-ASCII digit
+ * folding, and continuation-specific attached-prefix / conjunction splitting without altering DML guard tokenization.
  */
 final class ContinuationTextNormalizer {
 
-    private static final Pattern ARABIC_SCRIPT = Pattern.compile("[\\u0600-\\u06FF]");
     private static final Pattern TOKEN_EDGE = Pattern.compile("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$");
-    private static final Pattern AL_DIGIT_PREFIX = Pattern.compile("^ال(\\d+)$");
 
     private ContinuationTextNormalizer() {
     }
 
-    static boolean containsArabicScript(@Nullable String text) {
-        return text != null && ARABIC_SCRIPT.matcher(text).find();
-    }
-
-    /**
-     * Folds English case, Arabic orthography, and Arabic-Indic / Extended Arabic-Indic numerals into ASCII digits.
-     */
-    static String normalize(String value) {
-        String folded = BilingualCharacterFolder.fold(value);
+    static String normalize(String value, LanguagePacks packs) {
+        String folded = packs.fold(value);
         if (folded.isEmpty()) {
             return "";
         }
-        StringBuilder out = new StringBuilder(folded.length());
-        for (int i = 0; i < folded.length(); i++) {
-            char ch = folded.charAt(i);
-            if (ch >= '\u0660' && ch <= '\u0669') {
-                out.append((char) ('0' + (ch - '\u0660')));
-            } else if (ch >= '\u06F0' && ch <= '\u06F9') {
-                out.append((char) ('0' + (ch - '\u06F0')));
-            } else {
-                out.append(ch);
-            }
-        }
-        return out.toString();
+        return packs.foldDigits(folded);
     }
 
-    /**
-     * Tokenizes normalized continuation text, splitting attached {@code ال50} into {@code ["ال", "50"]} and stripping a
-     * leading {@code و} conjunction only when the remainder matches {@code commandTokens}.
-     */
-    static List<String> tokenize(String normalized, Set<String> commandTokens) {
+    static List<String> tokenize(String normalized, Set<String> commandTokens, LanguagePacks packs) {
         if (normalized.isBlank()) {
             return List.of();
         }
@@ -64,21 +38,43 @@ final class ContinuationTextNormalizer {
             if (token.isEmpty()) {
                 continue;
             }
-            Matcher alDigit = AL_DIGIT_PREFIX.matcher(token);
-            if (alDigit.matches()) {
-                tokens.add("ال");
-                tokens.add(alDigit.group(1));
+            if (trySplitAttachedPrefix(token, tokens, packs)) {
                 continue;
             }
-            if (token.length() > 1 && token.charAt(0) == 'و' && !commandTokens.contains(token)) {
-                String stripped = token.substring(1);
-                if (commandTokens.contains(stripped)) {
-                    tokens.add(stripped);
-                    continue;
-                }
-            }
-            tokens.add(token);
+            String stripped = tryStripConjunction(token, commandTokens, packs);
+            tokens.add(stripped != null ? stripped : token);
         }
         return List.copyOf(tokens);
+    }
+
+    private static boolean trySplitAttachedPrefix(String token, List<String> tokens, LanguagePacks packs) {
+        for (Pattern pattern : packs.attachedPrefixPatterns()) {
+            Matcher m = pattern.matcher(token);
+            if (m.matches() && m.groupCount() >= 1) {
+                String tail = m.group(1);
+                int idx = token.length() - tail.length();
+                if (idx > 0) {
+                    tokens.add(token.substring(0, idx));
+                    tokens.add(tail);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String tryStripConjunction(String token, Set<String> commandTokens, LanguagePacks packs) {
+        if (commandTokens.contains(token)) {
+            return null;
+        }
+        for (String prefix : packs.conjunctionPrefixes()) {
+            if (!prefix.isEmpty() && token.length() > prefix.length() && token.startsWith(prefix)) {
+                String remainder = token.substring(prefix.length());
+                if (commandTokens.contains(remainder)) {
+                    return remainder;
+                }
+            }
+        }
+        return null;
     }
 }

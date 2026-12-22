@@ -2,6 +2,7 @@ package io.github.nabehhq.nabeh.pipeline;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -43,17 +44,18 @@ import io.github.nabehhq.nabeh.api.StageEvent;
 import io.github.nabehhq.nabeh.cache.CacheIdentity;
 import io.github.nabehhq.nabeh.core.QueryMode;
 import io.github.nabehhq.nabeh.core.cache.CachedSql;
+import io.github.nabehhq.nabeh.core.cache.CanonicalQuestionNormalizer;
 import io.github.nabehhq.nabeh.core.cache.NabehQueryCache;
 import io.github.nabehhq.nabeh.core.cache.QueryCacheKey;
 import io.github.nabehhq.nabeh.core.continuation.SqlOrderStabilizer;
 import io.github.nabehhq.nabeh.core.executor.ReadOnlyQueryExecutor;
 import io.github.nabehhq.nabeh.core.guard.DmlIntentGuard;
-import io.github.nabehhq.nabeh.core.guard.DmlIntentLexicon;
 import io.github.nabehhq.nabeh.core.guard.ExplainPlanAnalyzer;
 import io.github.nabehhq.nabeh.core.guard.GuardLimits;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
 import io.github.nabehhq.nabeh.core.guard.SqlGuardResult;
 import io.github.nabehhq.nabeh.core.guard.SqlLimits;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.core.memory.ConversationTurn;
 import io.github.nabehhq.nabeh.core.memory.NabehConversationMemory;
 import io.github.nabehhq.nabeh.core.semantic.SchemaPromptRenderer;
@@ -106,6 +108,8 @@ public class DefaultSqlPlanner implements SqlPlanner {
     private final ExecutorService chatExecutor;
     private final SchemaLinker schemaLinker;
     private final DmlIntentGuard dmlIntentGuard;
+    private final LanguagePacks languagePacks;
+    private final CanonicalQuestionNormalizer questionNormalizer;
     private final ObservationRegistry observationRegistry;
 
     public DefaultSqlPlanner(ChatModel chatModel, SemanticModel semanticModel, SchemaPromptRenderer promptRenderer,
@@ -133,6 +137,19 @@ public class DefaultSqlPlanner implements SqlPlanner {
             @Nullable ExplainPlanAnalyzer explainPlanAnalyzer, @Nullable CacheIdentity cacheIdentity,
             @Nullable ExecutorService chatExecutor, @Nullable SchemaLinker schemaLinker,
             @Nullable ObservationRegistry observationRegistry) {
+        this(chatClient, semanticModel, promptRenderer, sqlGuard, executor, properties, extractor, meterRegistry,
+                queryCache, conversationMemory, explainPlanAnalyzer, cacheIdentity, chatExecutor, schemaLinker,
+                observationRegistry, LanguagePacks.loadDefault(), null);
+    }
+
+    public DefaultSqlPlanner(ChatClient chatClient, SemanticModel semanticModel, SchemaPromptRenderer promptRenderer,
+            SqlGuard sqlGuard, ReadOnlyQueryExecutor executor, NabehProperties properties,
+            SqlCandidateExtractor extractor, @Nullable MeterRegistry meterRegistry,
+            @Nullable NabehQueryCache queryCache, @Nullable NabehConversationMemory conversationMemory,
+            @Nullable ExplainPlanAnalyzer explainPlanAnalyzer, @Nullable CacheIdentity cacheIdentity,
+            @Nullable ExecutorService chatExecutor, @Nullable SchemaLinker schemaLinker,
+            @Nullable ObservationRegistry observationRegistry, LanguagePacks languagePacks,
+            @Nullable CanonicalQuestionNormalizer questionNormalizer) {
         this.chatClient = Objects.requireNonNull(chatClient, "chatClient must not be null");
         this.semanticModel = Objects.requireNonNull(semanticModel, "semanticModel must not be null");
         this.promptRenderer = Objects.requireNonNull(promptRenderer, "promptRenderer must not be null");
@@ -152,8 +169,10 @@ public class DefaultSqlPlanner implements SqlPlanner {
         this.chatExecutor = chatExecutor != null ? chatExecutor : Executors.newVirtualThreadPerTaskExecutor();
         this.schemaLinker = schemaLinker != null ? schemaLinker
                 : new KeywordSchemaLinker(properties.getSchemaLinking().toPlannerOptions());
-        this.dmlIntentGuard = new DmlIntentGuard(DmlIntentLexicon.load(properties.getGuard().getLexicon()),
-                properties.getGuard().getDmlIntentExtraPhrases());
+        this.languagePacks = Objects.requireNonNull(languagePacks, "languagePacks must not be null");
+        this.questionNormalizer = questionNormalizer != null ? questionNormalizer
+                : new CanonicalQuestionNormalizer(this.languagePacks);
+        this.dmlIntentGuard = new DmlIntentGuard(this.languagePacks);
         this.observationRegistry = NabehObservations.registry(observationRegistry);
     }
 
@@ -212,7 +231,8 @@ public class DefaultSqlPlanner implements SqlPlanner {
                     cacheIdentity.modelId());
             cacheKey = QueryCacheKey.of(request.question(), semanticModel.catalog(), semanticModel.dialect(),
                     request.timezone(), properties.getPipeline().isFastMode(), cachePartition,
-                    cacheIdentity.semanticFingerprint(), cacheIdentity.modelId());
+                    cacheIdentity.semanticFingerprint(), cacheIdentity.modelId(), questionNormalizer,
+                    Clock.systemUTC());
             if (feedback == null && request.useCache()) {
                 Optional<CachedSql> cachedSql = queryCache.get(cacheKey, request.question(), partition);
                 if (cachedSql.isPresent()) {
@@ -371,7 +391,8 @@ public class DefaultSqlPlanner implements SqlPlanner {
         SqlCandidate candidate;
         try (Observation.Scope ignored = generate.open()) {
             events.accept(StageEvent.started(Stage.GENERATE, "Synthesizing candidate SQL statement"));
-            systemPrompt = withModeDirective(mode, promptRenderer.render(semanticModel, selection));
+            String questionLanguage = languagePacks.detectLanguage(question, request.locale());
+            systemPrompt = withModeDirective(mode, promptRenderer.render(semanticModel, selection, questionLanguage));
             // A pre-stream execution failure can name a column or table the initial schema
             // link omitted. Widen the selection from the database error before re-planning,
             // exactly as the validation-repair loop does for guard violations.
@@ -389,7 +410,7 @@ public class DefaultSqlPlanner implements SqlPlanner {
 
             String generationRaw = callChatClientWithTimeout(systemPrompt, generationPrompt);
 
-            candidate = extractor.extract(generationRaw, question);
+            candidate = extractor.extract(generationRaw, question, request.locale());
             generate.sql(candidate.sql(), includeStatement(), statementMaxLength());
             events.accept(StageEvent.completed(Stage.GENERATE, "Candidate SQL synthesized", candidate.sql()));
         } catch (RuntimeException ex) {
@@ -942,7 +963,8 @@ public class DefaultSqlPlanner implements SqlPlanner {
                     // Insight mode injects the default LIMIT into the stored SQL. A report
                     // must re-plan the full result set, so never hand that preview limit to
                     // the model as history. A limit the user explicitly asked for is kept.
-                    boolean stripLimit = mode == QueryMode.REPORT && !SqlLimits.hasExplicitRowLimit(turn.question());
+                    boolean stripLimit = mode == QueryMode.REPORT
+                            && !SqlLimits.hasExplicitRowLimit(turn.question(), languagePacks);
                     String stripped = stripLimit ? SqlLimits.withoutTopLevelPagination(turnSql) : turnSql;
                     sb.append("SQL: ").append(stripped != null ? stripped : turnSql).append("\n");
                 }

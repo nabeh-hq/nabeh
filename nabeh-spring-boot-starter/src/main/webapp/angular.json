@@ -27,11 +27,24 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "locales.json",
+                "input": "../../../../nabeh-core/src/main/resources/nabeh/i18n",
+                "output": "i18n"
+              },
+              {
+                "glob": "*.json",
+                "input": "../../../../nabeh-core/src/main/resources/nabeh/i18n/messages",
+                "output": "i18n"
               }
             ],
             "styles": [
               "node_modules/primeicons/primeicons.css",
               "src/styles.scss"
+            ],
+            "allowedCommonJsDependencies": [
+              "@messageformat/core"
             ]
           },
           "configurations": {
@@ -86,6 +99,21 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "locales.json",
+                "input": "../../../../nabeh-core/src/main/resources/nabeh/i18n",
+                "output": "i18n"
+              },
+              {
+                "glob": "*.json",
+                "input": "../../../../nabeh-core/src/main/resources/nabeh/i18n/messages",
+                "output": "i18n"
+              },
+              {
+                "glob": "page-summary-cases.json",
+                "input": "../../../../nabeh-core/src/test/resources/i18n",
+                "output": "i18n"
               }
             ],
             "styles": [

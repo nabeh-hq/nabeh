@@ -58,6 +58,7 @@
     <jsqlparser.version>5.4</jsqlparser.version>
     <poi.version>5.2.5</poi.version>
     <awssdk.version>2.29.14</awssdk.version>
+    <icu4j.version>79.1</icu4j.version>
   </properties>
 
   <dependencyManagement>
@@ -113,6 +114,11 @@
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>url-connection-client</artifactId>
         <version>${awssdk.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.ibm.icu</groupId>
+        <artifactId>icu4j</artifactId>
+        <version>${icu4j.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

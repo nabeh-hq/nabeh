@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-schedule-locale
+      author: nabeh
+      context: report-jdbc
+      changes:
+        - addColumn:
+            tableName: nabeh_schedules
+            columns:
+              - column:
+                  name: notify_locale
+                  type: VARCHAR(16)

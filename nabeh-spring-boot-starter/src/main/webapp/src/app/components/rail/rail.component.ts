@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { ButtonModule } from 'primeng/button';
 import { ChatService } from '../../core/services/chat.service';
 import { LayoutService } from '../../core/services/layout.service';
@@ -11,7 +12,7 @@ import { IconComponent } from '../icon/icon.component';
 @Component({
   selector: 'nabeh-rail',
   standalone: true,
-  imports: [CommonModule, ButtonModule, IconComponent],
+  imports: [CommonModule, ButtonModule, TranslocoPipe, IconComponent],
   templateUrl: './rail.component.html',
   styleUrls: ['./rail.component.scss']
 })

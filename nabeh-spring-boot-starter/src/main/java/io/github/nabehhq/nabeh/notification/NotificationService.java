@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -19,6 +20,10 @@ import org.slf4j.LoggerFactory;
 
 import io.github.nabehhq.nabeh.api.CallerScope;
 import io.github.nabehhq.nabeh.api.NabehException;
+import io.github.nabehhq.nabeh.core.i18n.LocaleDefinition;
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
+import io.github.nabehhq.nabeh.i18n.CallerLocaleResolver;
+import io.github.nabehhq.nabeh.i18n.MessageCatalog;
 import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRecord;
 import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRecord.DeliveryStatus;
 import io.github.nabehhq.nabeh.notification.repository.NotificationDeliveryRepository;
@@ -44,7 +49,6 @@ public class NotificationService {
     private static final int DEFAULT_MAX_ATTEMPTS = 5;
     private static final int MAX_TITLE_LENGTH = 200;
     private static final int MAX_MESSAGE_LENGTH = 1000;
-    private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US);
 
     private final NotificationRepository notificationRepository;
     private final NotificationDeliveryRepository deliveryRepository;
@@ -56,12 +60,25 @@ public class NotificationService {
     private final @Nullable MeterRegistry meterRegistry;
     private final boolean emailChannelActive;
     private final @Nullable NotificationDispatcher dispatcher;
+    private final MessageCatalog messageCatalog;
+    private final CallerLocaleResolver callerLocaleResolver;
 
     public NotificationService(NotificationRepository notificationRepository,
             NotificationDeliveryRepository deliveryRepository, CallerEmailResolver callerEmailResolver,
             NabehCallerResolver callerResolver, NabehProperties properties, ObjectMapper objectMapper, Clock clock,
             @Nullable MeterRegistry meterRegistry, boolean emailChannelActive,
             @Nullable NotificationDispatcher dispatcher) {
+        this(notificationRepository, deliveryRepository, callerEmailResolver, callerResolver, properties, objectMapper,
+                clock, meterRegistry, emailChannelActive, dispatcher, MessageCatalog.loadDefault(),
+                CallerLocaleResolver.noop());
+    }
+
+    public NotificationService(NotificationRepository notificationRepository,
+            NotificationDeliveryRepository deliveryRepository, CallerEmailResolver callerEmailResolver,
+            NabehCallerResolver callerResolver, NabehProperties properties, ObjectMapper objectMapper, Clock clock,
+            @Nullable MeterRegistry meterRegistry, boolean emailChannelActive,
+            @Nullable NotificationDispatcher dispatcher, MessageCatalog messageCatalog,
+            CallerLocaleResolver callerLocaleResolver) {
         this.notificationRepository = Objects.requireNonNull(notificationRepository);
         this.deliveryRepository = Objects.requireNonNull(deliveryRepository);
         this.callerEmailResolver = Objects.requireNonNull(callerEmailResolver);
@@ -72,10 +89,13 @@ public class NotificationService {
         this.meterRegistry = meterRegistry;
         this.emailChannelActive = emailChannelActive;
         this.dispatcher = dispatcher;
+        this.messageCatalog = Objects.requireNonNull(messageCatalog, "messageCatalog must not be null");
+        this.callerLocaleResolver = Objects.requireNonNull(callerLocaleResolver,
+                "callerLocaleResolver must not be null");
     }
 
-    public record ScheduleNotificationSettings(boolean emailEnabled, String notifyEvents,
-            @Nullable String emailAddress) {
+    public record ScheduleNotificationSettings(boolean emailEnabled, String notifyEvents, @Nullable String emailAddress,
+            @Nullable String notifyLocale) {
 
         public boolean subscribesTo(NotificationEventType eventType) {
             return parseEventTokens(notifyEvents).contains(eventType.scheduleEventToken());
@@ -156,10 +176,12 @@ public class NotificationService {
     public ScheduleNotificationSettings resolveScheduleNotifications(@Nullable HttpServletRequest request,
             CallerScope caller, boolean isCreate, @Nullable ScheduleNotificationSettings current,
             @Nullable Boolean requestedEmailEnabled, @Nullable List<String> requestedEvents,
-            @Nullable String requestedEmailAddress) {
+            @Nullable String requestedEmailAddress, @Nullable String requestedNotifyLocale) {
         String resolvedCreatorEmail = resolveValidCreatorEmail(request, caller);
+        String resolvedLocale = resolveNotifyLocale(request, caller, isCreate, current, requestedNotifyLocale,
+                messageCatalog.registry(), callerLocaleResolver);
         return resolveScheduleNotifications(properties.getNotification().getEmail(), resolvedCreatorEmail, isCreate,
-                current, requestedEmailEnabled, requestedEvents, requestedEmailAddress);
+                current, requestedEmailEnabled, requestedEvents, requestedEmailAddress, resolvedLocale);
     }
 
     /**
@@ -170,7 +192,7 @@ public class NotificationService {
     public static ScheduleNotificationSettings resolveScheduleNotifications(Notification.Email emailCfg,
             @Nullable String resolvedCreatorEmail, boolean isCreate, @Nullable ScheduleNotificationSettings current,
             @Nullable Boolean requestedEmailEnabled, @Nullable List<String> requestedEvents,
-            @Nullable String requestedEmailAddress) {
+            @Nullable String requestedEmailAddress, @Nullable String resolvedNotifyLocale) {
         boolean emailEnabled = requestedEmailEnabled != null ? requestedEmailEnabled
                 : (isCreate || current == null ? false : current.emailEnabled());
         String notifyEvents = requestedEvents != null ? normalizeEvents(requestedEvents)
@@ -185,7 +207,53 @@ public class NotificationService {
             throw new NabehException("INVALID_NOTIFICATION_EMAIL",
                     "A valid email address is required when email notifications are enabled");
         }
-        return new ScheduleNotificationSettings(emailEnabled, notifyEvents, emailAddress);
+        return new ScheduleNotificationSettings(emailEnabled, notifyEvents, emailAddress, resolvedNotifyLocale);
+    }
+
+    public static @Nullable String resolveNotifyLocale(@Nullable HttpServletRequest request, CallerScope caller,
+            boolean isCreate, @Nullable ScheduleNotificationSettings current, @Nullable String requestedNotifyLocale,
+            LocaleRegistry registry, CallerLocaleResolver callerLocaleResolver) {
+        if (requestedNotifyLocale != null) {
+            if (requestedNotifyLocale.isBlank()) {
+                return null;
+            }
+            String validated = registry.normalizeEnabledTag(requestedNotifyLocale);
+            if (validated == null) {
+                throw new NabehException("INVALID_LOCALE",
+                        "Unsupported notification locale '" + requestedNotifyLocale + "'");
+            }
+            return validated;
+        }
+        if (!isCreate && current != null) {
+            return current.notifyLocale();
+        }
+        if (request != null && request.getCookies() != null) {
+            for (var cookie : request.getCookies()) {
+                if ("nabeh-locale".equals(cookie.getName())) {
+                    String tag = registry.normalizeEnabledTag(cookie.getValue());
+                    if (tag != null) {
+                        return tag;
+                    }
+                }
+            }
+        }
+        Optional<String> oidcLocale = callerLocaleResolver.resolveLocale(request, caller);
+        if (oidcLocale.isPresent()) {
+            String tag = registry.normalizeEnabledTag(oidcLocale.get());
+            if (tag != null) {
+                return tag;
+            }
+        }
+        if (request != null) {
+            var locales = request.getLocales();
+            while (locales != null && locales.hasMoreElements()) {
+                String tag = registry.resolveEnabledTag(locales.nextElement().toLanguageTag());
+                if (tag != null) {
+                    return tag;
+                }
+            }
+        }
+        return registry.defaultLocale();
     }
 
     private static @Nullable String resolveEmailAddress(Notification.Email emailCfg,
@@ -380,36 +448,42 @@ public class NotificationService {
         return candidate;
     }
 
-    private static String buildInboxTitle(ScheduleNotificationEvent event) {
+    private String buildInboxTitle(ScheduleNotificationEvent event) {
         String name = event.scheduleName() == null || event.scheduleName().isBlank() ? event.scheduleId()
                 : event.scheduleName().trim();
-        String suffix = switch (event.eventType()) {
-            case REPORT_READY -> " is ready";
-            case REPORT_FAILED -> " failed";
-            case SCHEDULE_PAUSED -> " paused";
+        String key = switch (event.eventType()) {
+            case REPORT_READY -> "notification.inbox.readyTitle";
+            case REPORT_FAILED -> "notification.inbox.failedTitle";
+            case SCHEDULE_PAUSED -> "notification.inbox.pausedTitle";
         };
-        return truncate(name + suffix, MAX_TITLE_LENGTH);
+        return truncate(messageCatalog.format(event.locale(), key, Map.of("name", name)), MAX_TITLE_LENGTH);
     }
 
-    private static String buildInboxMessage(ScheduleNotificationEvent event) {
+    private String buildInboxMessage(ScheduleNotificationEvent event) {
+        LocaleDefinition def = messageCatalog.registry().resolve(event.locale());
+        String tag = def.tag();
+        Locale formatLocale = Locale.forLanguageTag(def.formatLocale() + "-u-nu-latn");
         switch (event.eventType()) {
             case REPORT_READY: {
                 StringBuilder sb = new StringBuilder();
                 if (event.rowCount() != null && event.byteSize() != null && event.format() != null) {
-                    sb.append("Generated ").append(String.format(Locale.US, "%,d", event.rowCount())).append(" rows (")
-                            .append(NotificationEmailRenderer.formatBytes(event.byteSize())).append(" ")
-                            .append(event.format().id().toUpperCase(Locale.ROOT)).append(").");
+                    String rows = String.format(formatLocale, "%,d", event.rowCount());
+                    sb.append(messageCatalog.format(tag, "notification.inbox.readyMessage",
+                            Map.of("rowCount", rows, "size", NotificationEmailRenderer.formatBytes(event.byteSize()),
+                                    "format", event.format().id().toUpperCase(Locale.ROOT))));
                 } else {
-                    sb.append("Your scheduled report is ready to download.");
+                    sb.append(messageCatalog.format(tag, "notification.inbox.readyMessageNoStats"));
                 }
                 if (event.expiresAt() != null) {
                     ZoneId zone = safeZone(event.timezone());
-                    sb.append(" Expires ").append(SHORT_DATE.format(event.expiresAt().atZone(zone))).append(".");
+                    DateTimeFormatter shortDate = DateTimeFormatter.ofPattern("d MMM yyyy", formatLocale);
+                    sb.append(messageCatalog.format(tag, "notification.inbox.expiresSuffix",
+                            Map.of("expiresAt", shortDate.format(event.expiresAt().atZone(zone)))));
                 }
                 return truncate(sb.toString(), MAX_MESSAGE_LENGTH);
             }
             case REPORT_FAILED: {
-                StringBuilder sb = new StringBuilder("Scheduled run failed");
+                StringBuilder sb = new StringBuilder(messageCatalog.format(tag, "notification.inbox.failedMessage"));
                 if (event.errorCode() != null && !event.errorCode().isBlank()) {
                     sb.append(" (").append(event.errorCode()).append(")");
                 }
@@ -421,7 +495,7 @@ public class NotificationService {
                 return truncate(sb.toString(), MAX_MESSAGE_LENGTH);
             }
             case SCHEDULE_PAUSED: {
-                StringBuilder sb = new StringBuilder("Schedule paused");
+                StringBuilder sb = new StringBuilder(messageCatalog.format(tag, "notification.inbox.pausedMessage"));
                 if (event.pausedReason() != null && !event.pausedReason().isBlank()) {
                     sb.append(" (").append(event.pausedReason()).append(")");
                 }

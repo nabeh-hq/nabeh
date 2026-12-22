@@ -1,10 +1,12 @@
 package io.github.nabehhq.nabeh.pipeline;
 
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -14,22 +16,31 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class SqlCandidateExtractor {
 
-    private static final Pattern ARABIC_PATTERN = Pattern.compile("[\\u0600-\\u06FF]");
     private static final Pattern SQL_FENCE_PATTERN = Pattern.compile("```(?:sql)?\\s*([\\s\\S]*?)\\s*```",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern JSON_FENCE_PATTERN = Pattern.compile("```(?:json)?\\s*([\\s\\S]*?)\\s*```",
             Pattern.CASE_INSENSITIVE);
 
     private final JsonMapper jsonMapper;
+    private final LanguagePacks languagePacks;
 
     public SqlCandidateExtractor() {
+        this(LanguagePacks.loadDefault());
+    }
+
+    public SqlCandidateExtractor(LanguagePacks languagePacks) {
         this.jsonMapper = JsonMapper.builder().build();
+        this.languagePacks = Objects.requireNonNull(languagePacks, "languagePacks must not be null");
     }
 
     public SqlCandidate extract(String rawOutput, String originalQuestion) {
-        // Always determine language from the original question using Arabic script detection
-        // rather than trusting the model's detectedLanguage field, which may be unreliable
-        String language = containsArabic(originalQuestion) ? "ar" : "en";
+        return extract(rawOutput, originalQuestion, null);
+    }
+
+    public SqlCandidate extract(String rawOutput, String originalQuestion, @Nullable String requestedLocale) {
+        // Always determine language from the original question using pack script detection + validated locale
+        // rather than trusting the model's detectedLanguage field, which may be unreliable.
+        String language = languagePacks.detectLanguage(originalQuestion, requestedLocale);
         if (rawOutput == null || rawOutput.isBlank()) {
             return new SqlCandidate("", null, language);
         }
@@ -60,7 +71,6 @@ public class SqlCandidateExtractor {
         Matcher sqlFenceMatcher = SQL_FENCE_PATTERN.matcher(trimmed);
         if (sqlFenceMatcher.find()) {
             String fencedSql = sqlFenceMatcher.group(1).trim();
-            // It could be that the fenced content was JSON without the "json" tag
             if (fencedSql.startsWith("{") && fencedSql.endsWith("}")) {
                 try {
                     JsonNode root = jsonMapper.readTree(fencedSql);
@@ -93,17 +103,9 @@ public class SqlCandidateExtractor {
         return new SqlCandidate(cleanSql(trimmed), null, language);
     }
 
-    public static boolean containsArabic(@Nullable String text) {
-        if (text == null || text.isBlank()) {
-            return false;
-        }
-        return ARABIC_PATTERN.matcher(text).find();
-    }
-
     private String cleanSql(String sql) {
         String s = sql.replace('\r', ' ').replace('\n', ' ').replaceAll("\\s+", " ").trim();
         s = s.replace("\\\"", "\"");
-        // Remove trailing semicolons or backticks
         while (s.endsWith(";") || s.endsWith("`")) {
             s = s.substring(0, s.length() - 1).trim();
         }

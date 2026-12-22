@@ -303,7 +303,7 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
                 "The stored cron expression is no longer valid"));
         return new ScheduleRows.PausedSchedule(scheduleId, runId, current.savedQueryId(), current.tenantId(),
                 current.actorId(), current.name(), current.timezone(), "INVALID_CRON", current.notifyEmailEnabled(),
-                current.notifyEvents(), current.notifyEmailAddress());
+                current.notifyEvents(), current.notifyEmailAddress(), current.notifyLocale());
     }
 
     private static ScheduleRows.DueSchedule dueOf(ScheduleRows.StoredSchedule row) {
@@ -317,7 +317,7 @@ public class InMemoryScheduleRepository implements ScheduleRepository {
         return new ScheduleRows.StoredSchedule(row.scheduleId(), row.savedQueryId(), row.tenantId(), row.actorId(),
                 row.name(), row.format(), row.kind(), row.cron(), row.runAt(), row.definitionKey(), row.timezone(),
                 enabled, nextFireAt, failures, pausedReason, lastRunAt, lastReportId, lastOutcome, row.createdAt(),
-                updatedAt, row.notifyEmailEnabled(), row.notifyEvents(), row.notifyEmailAddress());
+                updatedAt, row.notifyEmailEnabled(), row.notifyEvents(), row.notifyEmailAddress(), row.notifyLocale());
     }
 
     private static @Nullable ZoneId zoneOrNull(@Nullable String timezone) {

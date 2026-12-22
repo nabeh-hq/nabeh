@@ -1,5 +1,6 @@
 package io.github.nabehhq.nabeh.savedquery.schedule;
 
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -7,29 +8,42 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.support.CronExpression;
 
 import io.github.nabehhq.nabeh.api.NabehException;
+import io.github.nabehhq.nabeh.core.i18n.LocaleDefinition;
+import io.github.nabehhq.nabeh.i18n.MessageCatalog;
 
 /**
  * Turns a preset or a five-field cron into the expression the ticker stores. Free of JDBC and of
- * {@code SavedQueryService}: the gap rule and the summary are the same function the preview endpoint and the dialog
- * chip use.
+ * {@code SavedQueryService}: the gap rule and the localized summary are shared by the preview endpoint and the card
+ * chip.
  */
 public final class ScheduleCompiler {
 
     private static final List<String> WEEK = List.of("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN");
     private static final int GAP_SAMPLES = 48;
+    private static final DateTimeFormatter ONCE_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm[:ss]");
+
+    private final MessageCatalog messageCatalog;
 
     public ScheduleCompiler() {
+        this(MessageCatalog.loadDefault());
+    }
+
+    public ScheduleCompiler(MessageCatalog messageCatalog) {
+        this.messageCatalog = Objects.requireNonNull(messageCatalog, "messageCatalog must not be null");
     }
 
     /**
@@ -57,7 +71,7 @@ public final class ScheduleCompiler {
      * @param timezone
      *            {@code ZoneId.getId()} of the accepted zone
      * @param summary
-     *            English sentence shared with the card chip
+     *            localized sentence shared with the card chip
      * @param nextFireAt
      *            next occurrence after {@code now}, in UTC
      */
@@ -65,6 +79,10 @@ public final class ScheduleCompiler {
     }
 
     public Compiled compile(Input input, Duration minInterval, Instant now) {
+        return compile(input, minInterval, now, null);
+    }
+
+    public Compiled compile(Input input, Duration minInterval, Instant now, @Nullable String locale) {
         String five = fiveField(input);
         ZoneId zone = zone(input.timezone());
         CronExpression expression = parseOrReject(five);
@@ -78,7 +96,7 @@ public final class ScheduleCompiler {
                 throw invalid(gapMessage(minInterval));
             }
         }
-        return new Compiled(five, zone.getId(), summarize(five), occurrences.get(0).toInstant());
+        return new Compiled(five, zone.getId(), summarize(five, locale), occurrences.get(0).toInstant());
     }
 
     /**
@@ -96,15 +114,16 @@ public final class ScheduleCompiler {
         }
     }
 
-    /** English chip text for a five-field cron. Never throws. */
-    public static String summarize(@Nullable String fiveField) {
+    /** Localized chip text for a five-field cron. Never throws. */
+    public String summarize(@Nullable String fiveField, @Nullable String locale) {
+        LocaleDefinition def = messageCatalog.registry().resolve(locale);
         if (fiveField == null || fiveField.isBlank()) {
-            return "Scheduled";
+            return messageCatalog.format(def.tag(), "schedule.summary.scheduled");
         }
         String trimmed = fiveField.trim();
         String[] parts = trimmed.split("\\s+");
         if (parts.length != 5) {
-            return "Cron " + trimmed;
+            return messageCatalog.format(def.tag(), "schedule.summary.cron", Map.of("expression", trimmed));
         }
         String minute = parts[0];
         String hour = parts[1];
@@ -112,42 +131,52 @@ public final class ScheduleCompiler {
         String month = parts[3];
         String dayOfWeek = parts[4];
         if (!"*".equals(month) || !minute.matches("\\d{1,2}") || !hour.matches("\\d{1,2}")) {
-            return "Cron " + trimmed;
+            return messageCatalog.format(def.tag(), "schedule.summary.cron", Map.of("expression", trimmed));
         }
         int hourValue = Integer.parseInt(hour);
         int minuteValue = Integer.parseInt(minute);
         if (hourValue > 23 || minuteValue > 59) {
-            return "Cron " + trimmed;
+            return messageCatalog.format(def.tag(), "schedule.summary.cron", Map.of("expression", trimmed));
         }
-        String time = String.format("%02d:%02d", hourValue, minuteValue);
+        String time = String.format(Locale.ROOT, "%02d:%02d", hourValue, minuteValue);
         if ("*".equals(dayOfMonth) && ("*".equals(dayOfWeek) || "?".equals(dayOfWeek))) {
-            return "Every day at " + time;
+            return messageCatalog.format(def.tag(), "schedule.summary.daily", Map.of("time", time));
         }
         if ("*".equals(dayOfMonth) && "MON-FRI".equalsIgnoreCase(dayOfWeek)) {
-            return "Weekdays at " + time;
+            return messageCatalog.format(def.tag(), "schedule.summary.weekdays", Map.of("time", time));
         }
         if ("*".equals(dayOfMonth) && dayOfWeek.matches("(?i)[A-Z]{3}(,[A-Z]{3})*")) {
+            Locale formatLocale = Locale.forLanguageTag(def.formatLocale());
             String[] days = dayOfWeek.split(",");
             List<String> labels = new ArrayList<>(days.length);
             for (String day : days) {
-                labels.add(dayLabel(day));
+                labels.add(dayLabel(day, formatLocale));
             }
-            return "Weekly on " + String.join(", ", labels) + " at " + time;
+            return messageCatalog.format(def.tag(), "schedule.summary.weekly",
+                    Map.of("days", String.join(", ", labels), "time", time));
         }
         if ("*".equals(dayOfWeek) && dayOfMonth.matches("\\d{1,2}")) {
-            return "Monthly on day " + Integer.parseInt(dayOfMonth) + " at " + time;
+            return messageCatalog.format(def.tag(), "schedule.summary.monthly",
+                    Map.of("day", Integer.parseInt(dayOfMonth), "time", time));
         }
-        return "Cron " + trimmed;
+        return messageCatalog.format(def.tag(), "schedule.summary.cron", Map.of("expression", trimmed));
+    }
+
+    /**
+     * Localized chip text for a one-off schedule.
+     */
+    public String onceSummary(Instant runAt, String timezone, @Nullable String locale) {
+        LocaleDefinition def = messageCatalog.registry().resolve(locale);
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm",
+                Locale.forLanguageTag(def.formatLocale() + "-u-nu-latn"));
+        return messageCatalog.format(def.tag(), "schedule.summary.once",
+                Map.of("dateTime", fmt.format(runAt.atZone(zone(timezone)))));
     }
 
     /**
      * Idempotency key for one claimed slot. The instant is the claimed {@code next_fire_at} truncated to seconds,
      * ISO-8601 in UTC.
      */
-    public static String onceSummary(Instant runAt, String timezone) {
-        return "Once at " + ONCE_SUMMARY.format(runAt.atZone(zone(timezone)));
-    }
-
     public static String slotKey(String scheduleId, Instant slot) {
         String stamp = DateTimeFormatter.ISO_INSTANT.format(slot.truncatedTo(ChronoUnit.SECONDS));
         return "sched:" + scheduleId + ":" + stamp;
@@ -158,6 +187,11 @@ public final class ScheduleCompiler {
      * instant must be strictly after {@code now}.
      */
     public Once compileOnce(@Nullable String timezone, @Nullable String localDateTime, Instant now) {
+        return compileOnce(timezone, localDateTime, now, null);
+    }
+
+    public Once compileOnce(@Nullable String timezone, @Nullable String localDateTime, Instant now,
+            @Nullable String locale) {
         ZoneId zone = zone(timezone);
         if (localDateTime == null || localDateTime.isBlank()) {
             throw invalid("Pick a date and time");
@@ -176,16 +210,16 @@ public final class ScheduleCompiler {
         if (!instant.isAfter(now)) {
             throw invalid("Pick a time in the future");
         }
-        String summary = "Once at " + ONCE_SUMMARY.format(local);
+        LocaleDefinition def = messageCatalog.registry().resolve(locale);
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm",
+                Locale.forLanguageTag(def.formatLocale() + "-u-nu-latn"));
+        String summary = messageCatalog.format(def.tag(), "schedule.summary.once",
+                Map.of("dateTime", fmt.format(local)));
         return new Once(instant, zone.getId(), summary);
     }
 
     public record Once(Instant runAt, String timezone, String summary) {
     }
-
-    private static final DateTimeFormatter ONCE_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm[:ss]");
-    private static final DateTimeFormatter ONCE_SUMMARY = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm",
-            Locale.ENGLISH);
 
     private static String fiveField(Input input) {
         String cron = input.cron() == null ? "" : input.cron().trim();
@@ -318,9 +352,22 @@ public final class ScheduleCompiler {
         return "Schedules must be at least " + minutes + (minutes == 1 ? " minute" : " minutes") + " apart";
     }
 
-    private static String dayLabel(String token) {
+    private static String dayLabel(String token, Locale formatLocale) {
         String upper = token.toUpperCase(Locale.ROOT);
-        return upper.charAt(0) + upper.substring(1).toLowerCase(Locale.ROOT);
+        if ("en".equalsIgnoreCase(formatLocale.getLanguage())) {
+            return upper.charAt(0) + upper.substring(1).toLowerCase(Locale.ROOT);
+        }
+        DayOfWeek dow = switch (upper) {
+            case "MON" -> DayOfWeek.MONDAY;
+            case "TUE" -> DayOfWeek.TUESDAY;
+            case "WED" -> DayOfWeek.WEDNESDAY;
+            case "THU" -> DayOfWeek.THURSDAY;
+            case "FRI" -> DayOfWeek.FRIDAY;
+            case "SAT" -> DayOfWeek.SATURDAY;
+            case "SUN" -> DayOfWeek.SUNDAY;
+            default -> null;
+        };
+        return dow != null ? dow.getDisplayName(TextStyle.SHORT, formatLocale) : upper;
     }
 
     private static NabehException invalid(String detail) {

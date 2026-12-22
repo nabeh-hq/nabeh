@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -19,6 +20,7 @@ import org.slf4j.LoggerFactory;
 
 import io.github.nabehhq.nabeh.api.AskOrigin;
 import io.github.nabehhq.nabeh.api.AskRequest;
+import io.github.nabehhq.nabeh.api.BoundaryCode;
 import io.github.nabehhq.nabeh.api.CallerScope;
 import io.github.nabehhq.nabeh.api.CursorExpiredException;
 import io.github.nabehhq.nabeh.api.GuardRejectedException;
@@ -48,7 +50,10 @@ import io.github.nabehhq.nabeh.core.guard.LimitPolicy;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
 import io.github.nabehhq.nabeh.core.guard.SqlGuardResult;
 import io.github.nabehhq.nabeh.core.guard.SqlLimits;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+import io.github.nabehhq.nabeh.core.i18n.MessageRef;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
+import io.github.nabehhq.nabeh.i18n.MessageCatalog;
 import io.github.nabehhq.nabeh.observe.NabehObservations;
 import io.github.nabehhq.nabeh.pipeline.SqlPlanner.PlannedSql;
 import io.github.nabehhq.nabeh.properties.NabehProperties;
@@ -92,6 +97,8 @@ public class ContinuationService {
     private final ObservationRegistry observationRegistry;
     private final @Nullable AnswerSynthesizer defaultAnswerSynthesizer;
     private final Clock clock;
+    private final MessageCatalog messageCatalog;
+    private final LanguagePacks languagePacks;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     public ContinuationService(ContinuationIntentClassifier classifier, PaginationCursorStore cursorStore,
@@ -99,7 +106,7 @@ public class ContinuationService {
             SemanticModel semanticModel, NabehProperties properties, @Nullable MeterRegistry meterRegistry,
             Clock clock) {
         this(classifier, cursorStore, sqlGuard, explainPlanAnalyzer, executor, semanticModel, properties, meterRegistry,
-                ObservationRegistry.NOOP, null, clock);
+                ObservationRegistry.NOOP, null, clock, MessageCatalog.loadDefault());
     }
 
     public ContinuationService(ContinuationIntentClassifier classifier, PaginationCursorStore cursorStore,
@@ -107,6 +114,24 @@ public class ContinuationService {
             SemanticModel semanticModel, NabehProperties properties, @Nullable MeterRegistry meterRegistry,
             @Nullable ObservationRegistry observationRegistry, @Nullable AnswerSynthesizer answerSynthesizer,
             Clock clock) {
+        this(classifier, cursorStore, sqlGuard, explainPlanAnalyzer, executor, semanticModel, properties, meterRegistry,
+                observationRegistry, answerSynthesizer, clock, MessageCatalog.loadDefault());
+    }
+
+    public ContinuationService(ContinuationIntentClassifier classifier, PaginationCursorStore cursorStore,
+            SqlGuard sqlGuard, @Nullable ExplainPlanAnalyzer explainPlanAnalyzer, ReadOnlyQueryExecutor executor,
+            SemanticModel semanticModel, NabehProperties properties, @Nullable MeterRegistry meterRegistry,
+            @Nullable ObservationRegistry observationRegistry, @Nullable AnswerSynthesizer answerSynthesizer,
+            Clock clock, MessageCatalog messageCatalog) {
+        this(classifier, cursorStore, sqlGuard, explainPlanAnalyzer, executor, semanticModel, properties, meterRegistry,
+                observationRegistry, answerSynthesizer, clock, messageCatalog, LanguagePacks.loadDefault());
+    }
+
+    public ContinuationService(ContinuationIntentClassifier classifier, PaginationCursorStore cursorStore,
+            SqlGuard sqlGuard, @Nullable ExplainPlanAnalyzer explainPlanAnalyzer, ReadOnlyQueryExecutor executor,
+            SemanticModel semanticModel, NabehProperties properties, @Nullable MeterRegistry meterRegistry,
+            @Nullable ObservationRegistry observationRegistry, @Nullable AnswerSynthesizer answerSynthesizer,
+            Clock clock, MessageCatalog messageCatalog, LanguagePacks languagePacks) {
         this.classifier = Objects.requireNonNull(classifier, "classifier must not be null");
         this.cursorStore = Objects.requireNonNull(cursorStore, "cursorStore must not be null");
         this.sqlGuard = Objects.requireNonNull(sqlGuard, "sqlGuard must not be null");
@@ -118,6 +143,12 @@ public class ContinuationService {
         this.observationRegistry = NabehObservations.registry(observationRegistry);
         this.defaultAnswerSynthesizer = answerSynthesizer;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.messageCatalog = Objects.requireNonNull(messageCatalog, "messageCatalog must not be null");
+        this.languagePacks = Objects.requireNonNull(languagePacks, "languagePacks must not be null");
+    }
+
+    public String formatMessage(@Nullable String language, MessageRef ref) {
+        return messageCatalog.format(language, ref);
     }
 
     public ContinuationOutcome tryContinue(AskRequest request, CallerScope scope, Consumer<StageEvent> events,
@@ -132,7 +163,7 @@ public class ContinuationService {
         if (conversationId == null || conversationId.isBlank()) {
             return ContinuationOutcome.NOT_CONTINUATION;
         }
-        ContinuationIntent intent = classifier.classify(request.question());
+        ContinuationIntent intent = classifier.classify(request.question(), request.locale());
         if (!intent.isContinuation()) {
             return ContinuationOutcome.NOT_CONTINUATION;
         }
@@ -140,14 +171,15 @@ public class ContinuationService {
         String actionTag = intent.action().name().toLowerCase(Locale.ROOT);
         String channel = channelTag(origin);
         String fallbackLang = intent.detectedLanguage() != null ? intent.detectedLanguage()
-                : (SqlCandidateExtractor.containsArabic(request.question()) ? "ar" : "en");
+                : languagePacks.detectLanguage(request.question(), request.locale());
 
         String scopeKey = CursorTokenCodec.scopeKey(scope);
         Optional<PaginationCursorRecord> activeOpt = cursorStore.findActive(scopeKey, conversationId);
         if (activeOpt.isEmpty()) {
-            String answer = ContinuationAnswerFormatter.formatNoActiveQuery(fallbackLang);
+            String answer = messageCatalog.format(fallbackLang, ContinuationAnswerFormatter.noActiveQuery());
             PageInfo pageInfo = new PageInfo(0, 0, 1, false, null, null, true, intent.action().name(),
-                    request.question(), null, false, null, false, false);
+                    request.question(), null, false, null, false, false, true, effectiveMaxOffset(),
+                    BoundaryCode.NO_ACTIVE_QUERY);
             QueryResult result = new QueryResult("", null, answer, fallbackLang, List.of(), List.of(), 0, Map.of(),
                     List.of()).withPagination(pageInfo);
             recordMetric(actionTag, "no_context", channel);
@@ -163,26 +195,29 @@ public class ContinuationService {
             int requested = intent.requestedCount() != null ? intent.requestedCount() : 0;
             if (requested <= 0) {
                 return boundaryNotice(record, lang, intent.action(),
-                        ContinuationAnswerFormatter.formatInvalidNumber(lang), "invalid", channel, false);
+                        messageCatalog.format(lang, ContinuationAnswerFormatter.invalidNumber()), "invalid", channel,
+                        false, BoundaryCode.INVALID_NUMBER);
             }
             if (requested > maxRows) {
                 return boundaryNotice(record, lang, intent.action(),
-                        ContinuationAnswerFormatter.formatInvalidCountTooLarge(lang, maxRows), "invalid", channel,
-                        false);
+                        messageCatalog.format(lang, ContinuationAnswerFormatter.invalidCountTooLarge(maxRows)),
+                        "invalid", channel, false, BoundaryCode.COUNT_TOO_LARGE);
             }
         }
         if (intent.action() == ContinuationAction.GOTO_PAGE) {
             int targetPage = intent.targetPage() != null ? intent.targetPage() : 0;
             if (targetPage <= 0) {
                 return boundaryNotice(record, lang, intent.action(),
-                        ContinuationAnswerFormatter.formatInvalidNumber(lang), "invalid", channel, false);
+                        messageCatalog.format(lang, ContinuationAnswerFormatter.invalidNumber()), "invalid", channel,
+                        false, BoundaryCode.INVALID_NUMBER);
             }
         }
 
         if (record.scalarAggregate()) {
             return boundaryNotice(record, lang, intent.action(),
-                    ContinuationAnswerFormatter.formatAlreadyExhausted(lang, record.totalRowCount(), true), "exhausted",
-                    channel, false);
+                    messageCatalog.format(lang,
+                            ContinuationAnswerFormatter.alreadyExhausted(record.totalRowCount(), true)),
+                    "exhausted", channel, false, BoundaryCode.EXHAUSTED);
         }
 
         int targetOffset;
@@ -192,8 +227,9 @@ public class ContinuationService {
             case NEXT_PAGE -> {
                 if (!record.hasMore()) {
                     return boundaryNotice(record, lang, intent.action(),
-                            ContinuationAnswerFormatter.formatAlreadyExhausted(lang, record.totalRowCount(), false),
-                            "exhausted", channel, false);
+                            messageCatalog.format(lang,
+                                    ContinuationAnswerFormatter.alreadyExhausted(record.totalRowCount(), false)),
+                            "exhausted", channel, false, BoundaryCode.EXHAUSTED);
                 }
                 targetOffset = record.currentOffset() + record.lastReturnedCount();
                 targetPageSize = Math.min(maxRows, Math.max(1, record.defaultPageSize()));
@@ -201,8 +237,9 @@ public class ContinuationService {
             case NEXT_N -> {
                 if (!record.hasMore()) {
                     return boundaryNotice(record, lang, intent.action(),
-                            ContinuationAnswerFormatter.formatAlreadyExhausted(lang, record.totalRowCount(), false),
-                            "exhausted", channel, false);
+                            messageCatalog.format(lang,
+                                    ContinuationAnswerFormatter.alreadyExhausted(record.totalRowCount(), false)),
+                            "exhausted", channel, false, BoundaryCode.EXHAUSTED);
                 }
                 targetOffset = record.currentOffset() + record.lastReturnedCount();
                 targetPageSize = Math.min(maxRows, Math.max(1, Objects.requireNonNull(intent.requestedCount())));
@@ -210,8 +247,9 @@ public class ContinuationService {
             case PREV_PAGE -> {
                 if (record.currentOffset() <= 0) {
                     return boundaryNotice(record, lang, intent.action(),
-                            ContinuationAnswerFormatter.formatAlreadyFirstPage(lang, record.lastReturnedCount()),
-                            "boundary", channel, false);
+                            messageCatalog.format(lang,
+                                    ContinuationAnswerFormatter.alreadyFirstPage(record.lastReturnedCount())),
+                            "boundary", channel, false, BoundaryCode.ALREADY_FIRST_PAGE);
                 }
                 targetPageSize = Math.min(maxRows, Math.max(1, record.defaultPageSize()));
                 targetOffset = Math.max(0, record.currentOffset() - targetPageSize);
@@ -221,13 +259,16 @@ public class ContinuationService {
                 int targetPage = Objects.requireNonNull(intent.targetPage());
                 long rawOffset = (long) (targetPage - 1) * targetPageSize;
                 if (rawOffset > 0 && record.totalRowCount() != null && rawOffset >= record.totalRowCount()) {
-                    String msg = ContinuationAnswerFormatter.formatPageOutOfRange(lang, targetPage,
-                            record.totalRowCount(), targetPageSize);
-                    return boundaryNotice(record, lang, intent.action(), msg, "boundary", channel, false);
+                    String msg = messageCatalog.format(lang, ContinuationAnswerFormatter.pageOutOfRange(targetPage,
+                            record.totalRowCount(), targetPageSize));
+                    return boundaryNotice(record, lang, intent.action(), msg, "boundary", channel, false,
+                            BoundaryCode.PAGE_OUT_OF_RANGE);
                 }
                 if (rawOffset >= maxOffset) {
-                    return boundaryNotice(record, lang, intent.action(), capExceededNotice(lang, maxOffset),
-                            "cap_reached", channel, true);
+                    String msg = messageCatalog.format(lang,
+                            ContinuationAnswerFormatter.capExceeded(maxOffset, canRecommendReport()));
+                    return boundaryNotice(record, lang, intent.action(), msg, "cap_reached", channel, true,
+                            BoundaryCode.CAP_EXCEEDED);
                 }
                 targetOffset = (int) rawOffset;
             }
@@ -240,16 +281,21 @@ public class ContinuationService {
                                     ? (Long) ((long) record.currentOffset() + record.lastReturnedCount())
                                     : null);
                     return boundaryNotice(record, lang, intent.action(),
-                            ContinuationAnswerFormatter.formatAlreadyExhausted(lang, effectiveTotal, false),
-                            "exhausted", channel, false);
+                            messageCatalog.format(lang,
+                                    ContinuationAnswerFormatter.alreadyExhausted(effectiveTotal, false)),
+                            "exhausted", channel, false, BoundaryCode.EXHAUSTED);
                 }
                 if (record.currentOffset() == 0 && record.hasMore()
                         && record.lastReturnedCount() >= interactiveCeiling) {
                     boolean ceilingIsCap = interactiveCeiling >= maxOffset;
-                    String msg = ceilingIsCap ? capExceededNotice(lang, maxOffset)
-                            : showAllCeilingNotice(lang, interactiveCeiling, maxOffset);
+                    String msg = ceilingIsCap
+                            ? messageCatalog.format(lang,
+                                    ContinuationAnswerFormatter.capExceeded(maxOffset, canRecommendReport()))
+                            : messageCatalog.format(lang, ContinuationAnswerFormatter.showAllCeiling(interactiveCeiling,
+                                    maxOffset, canRecommendReport()));
                     return boundaryNotice(record, lang, intent.action(), msg, "cap_reached", channel, ceilingIsCap,
-                            canRecommendReport());
+                            canRecommendReport(),
+                            ceilingIsCap ? BoundaryCode.CAP_EXCEEDED : BoundaryCode.SHOW_ALL_CEILING);
                 }
                 targetOffset = 0;
                 targetPageSize = interactiveCeiling;
@@ -261,8 +307,10 @@ public class ContinuationService {
         }
 
         if (targetOffset >= maxOffset) {
-            return boundaryNotice(record, lang, intent.action(), capExceededNotice(lang, maxOffset), "cap_reached",
-                    channel, true);
+            String msg = messageCatalog.format(lang,
+                    ContinuationAnswerFormatter.capExceeded(maxOffset, canRecommendReport()));
+            return boundaryNotice(record, lang, intent.action(), msg, "cap_reached", channel, true,
+                    BoundaryCode.CAP_EXCEEDED);
         }
         targetPageSize = Math.min(targetPageSize, Math.max(1, maxOffset - targetOffset));
 
@@ -273,9 +321,10 @@ public class ContinuationService {
             // If GOTO_PAGE landed past end of table, keep active cursor intact and emit friendly boundary notice
             if (intent.action() == ContinuationAction.GOTO_PAGE && executed.execution().rowCount() == 0
                     && targetOffset > 0) {
-                String msg = ContinuationAnswerFormatter.formatPageOutOfRange(lang, intent.targetPage(),
-                        record.totalRowCount(), targetPageSize);
-                return boundaryNotice(record, lang, intent.action(), msg, "boundary", channel, false);
+                String msg = messageCatalog.format(lang, ContinuationAnswerFormatter.pageOutOfRange(intent.targetPage(),
+                        record.totalRowCount(), targetPageSize));
+                return boundaryNotice(record, lang, intent.action(), msg, "boundary", channel, false,
+                        BoundaryCode.PAGE_OUT_OF_RANGE);
             }
 
             int returned = executed.execution().rowCount();
@@ -301,7 +350,7 @@ public class ContinuationService {
 
             Map<Stage, Long> timings = new EnumMap<>(executed.timings());
             AnswerSynthesizer effectiveSynthesizer = synthesizer != null ? synthesizer : defaultAnswerSynthesizer;
-            String answer = prepareAnswer(record.rootQuestion(), lang, targetOffset, executed.execution(),
+            AnswerResult answerResult = prepareAnswer(record.rootQuestion(), lang, targetOffset, executed.execution(),
                     totalRowCount, hasMore, nextCapReached, showAllTruncated, maxRows, maxOffset,
                     request.synthesizeAnswer(), false, effectiveSynthesizer, events, timings);
 
@@ -311,9 +360,10 @@ public class ContinuationService {
             }
 
             PageInfo pageInfo = buildPageInfo(updatedRecord, targetOffset, targetPageSize, updatedPageSize, returned,
-                    hasMore, true, intent.action().name(), nextCapReached, reportRecommended);
-            QueryResult result = new QueryResult(executed.displaySql(), record.baseExplanation(), answer, lang,
-                    executed.execution().columns(), executed.execution().rows(), returned, timings, warnings)
+                    hasMore, true, intent.action().name(), nextCapReached, reportRecommended,
+                    answerResult.deterministicSummary());
+            QueryResult result = new QueryResult(executed.displaySql(), record.baseExplanation(), answerResult.answer(),
+                    lang, executed.execution().columns(), executed.execution().rows(), returned, timings, warnings)
                             .withCached(false).withTotalRowCount(totalRowCount).withPagination(pageInfo);
 
             StoredCursorSnapshot snapshot = StoredCursorSnapshot.from(updatedRecord, pageInfo);
@@ -391,9 +441,9 @@ public class ContinuationService {
 
             Map<Stage, Long> timings = new EnumMap<>(executed.timings());
             AnswerSynthesizer effectiveSynthesizer = synthesizer != null ? synthesizer : defaultAnswerSynthesizer;
-            String answer = prepareAnswer(record.rootQuestion(), record.language(), targetOffset, executed.execution(),
-                    totalRowCount, hasMore, capReached, false, maxRows, maxOffset, request.synthesizeAnswer(), true,
-                    effectiveSynthesizer, events, timings);
+            AnswerResult answerResult = prepareAnswer(record.rootQuestion(), record.language(), targetOffset,
+                    executed.execution(), totalRowCount, hasMore, capReached, false, maxRows, maxOffset,
+                    request.synthesizeAnswer(), true, effectiveSynthesizer, events, timings);
 
             List<String> warnings = new ArrayList<>(executed.warnings());
             if (!record.orderDeterministic()) {
@@ -401,8 +451,8 @@ public class ContinuationService {
             }
 
             PageInfo pageInfo = buildPageInfo(updated, targetOffset, requestedLimit, returned, hasMore, true, "CURSOR",
-                    capReached, reportRecommended);
-            QueryResult result = new QueryResult(executed.displaySql(), record.baseExplanation(), answer,
+                    capReached, reportRecommended, answerResult.deterministicSummary());
+            QueryResult result = new QueryResult(executed.displaySql(), record.baseExplanation(), answerResult.answer(),
                     record.language(), executed.execution().columns(), executed.execution().rows(), returned, timings,
                     warnings).withCached(false).withTotalRowCount(totalRowCount).withPagination(pageInfo);
             String outcomeTag = capReached ? "cap_reached" : "success";
@@ -459,7 +509,7 @@ public class ContinuationService {
         }
         String language = planned.detectedLanguage() != null && !planned.detectedLanguage().isBlank()
                 ? planned.detectedLanguage()
-                : (SqlCandidateExtractor.containsArabic(request.question()) ? "ar" : "en");
+                : languagePacks.detectLanguage(request.question(), request.locale());
 
         long now = clock.millis();
         long expiresAt = now + effectiveTtl().toMillis();
@@ -477,7 +527,7 @@ public class ContinuationService {
         boolean capReached = hasMore && ((long) safeOffset + execution.rowCount() >= maxOffset);
         boolean reportRecommended = capReached && canReport;
         PageInfo pageInfo = buildPageInfo(record, safeOffset, Math.max(1, appliedPageSize), execution.rowCount(),
-                hasMore, false, null, capReached, reportRecommended);
+                hasMore, false, null, capReached, reportRecommended, null);
         StoredCursorSnapshot snapshot = StoredCursorSnapshot.from(record, pageInfo);
         String snapshotJson = isStateful ? serializeSnapshot(snapshot) : null;
         return new InitialPageState(pageInfo, record, snapshot, snapshotJson);
@@ -556,14 +606,15 @@ public class ContinuationService {
     }
 
     private PageInfo buildPageInfo(PaginationCursorRecord record, int offset, int limit, int returned, boolean hasMore,
-            boolean continuation, @Nullable String continuationAction, boolean capReached, boolean reportRecommended) {
+            boolean continuation, @Nullable String continuationAction, boolean capReached, boolean reportRecommended,
+            @Nullable Boolean deterministicSummary) {
         return buildPageInfo(record, offset, limit, limit, returned, hasMore, continuation, continuationAction,
-                capReached, reportRecommended);
+                capReached, reportRecommended, deterministicSummary);
     }
 
     private PageInfo buildPageInfo(PaginationCursorRecord record, int offset, int appliedLimit, int cursorStride,
             int returned, boolean hasMore, boolean continuation, @Nullable String continuationAction,
-            boolean capReached, boolean reportRecommended) {
+            boolean capReached, boolean reportRecommended, @Nullable Boolean deterministicSummary) {
         String nextCursor = hasMore && !capReached
                 ? CursorTokenCodec.encode(record.cursorId(), offset + returned, cursorStride)
                 : null;
@@ -574,18 +625,19 @@ public class ContinuationService {
         int page = appliedLimit > 0 ? (offset / appliedLimit) + 1 : 1;
         return new PageInfo(offset, appliedLimit, page, hasMore, nextCursor, prevCursor, continuation,
                 continuationAction, record.rootQuestion(), record.rootSql(), record.explicitRowLimit(), reportCursor,
-                capReached, reportRecommended);
-    }
-
-    private ContinuationOutcome.BoundaryNotice boundaryNotice(PaginationCursorRecord record, String lang,
-            ContinuationAction action, String message, String outcomeTag, String channel, boolean capReached) {
-        return boundaryNotice(record, lang, action, message, outcomeTag, channel, capReached,
-                capReached && canRecommendReport());
+                capReached, reportRecommended, deterministicSummary, effectiveMaxOffset(), null);
     }
 
     private ContinuationOutcome.BoundaryNotice boundaryNotice(PaginationCursorRecord record, String lang,
             ContinuationAction action, String message, String outcomeTag, String channel, boolean capReached,
-            boolean reportRecommended) {
+            BoundaryCode boundaryCode) {
+        return boundaryNotice(record, lang, action, message, outcomeTag, channel, capReached,
+                capReached && canRecommendReport(), boundaryCode);
+    }
+
+    private ContinuationOutcome.BoundaryNotice boundaryNotice(PaginationCursorRecord record, String lang,
+            ContinuationAction action, String message, String outcomeTag, String channel, boolean capReached,
+            boolean reportRecommended, BoundaryCode boundaryCode) {
         String reportCursor = canRecommendReport()
                 ? CursorTokenCodec.encode(record.cursorId(), 0, Math.max(1, record.defaultPageSize()))
                 : null;
@@ -596,25 +648,12 @@ public class ContinuationService {
                         ? CursorTokenCodec.encode(record.cursorId(), Math.max(0, record.currentOffset() - limit), limit)
                         : null,
                 true, action.name(), record.rootQuestion(), record.rootSql(), record.explicitRowLimit(), reportCursor,
-                capReached, reportRecommended);
+                capReached, reportRecommended, true, effectiveMaxOffset(), boundaryCode);
         QueryResult result = new QueryResult("", record.baseExplanation(), message, lang, List.of(), List.of(), 0,
                 Map.of(), List.of()).withPagination(pageInfo);
         recordMetric(action.name().toLowerCase(Locale.ROOT), outcomeTag, channel);
         return new ContinuationOutcome.BoundaryNotice(result, action.name().toLowerCase(Locale.ROOT), outcomeTag, lang,
                 true, StoredCursorSnapshot.forBoundaryNotice(record, pageInfo, lang));
-    }
-
-    private String showAllCeilingNotice(String lang, int ceiling, int maxOffset) {
-        String capRangeEn = maxOffset < Integer.MAX_VALUE ? " (up to " + maxOffset + " rows)" : "";
-        String capRangeAr = maxOffset < Integer.MAX_VALUE ? " (حتى " + maxOffset + " صف)" : "";
-        if ("ar".equalsIgnoreCase(lang)) {
-            return "الصفوف 1–" + ceiling + " معروضة بالفعل (الحد الأقصى للطلب الواحد هو " + ceiling
-                    + " صف). اكتب «المزيد» لمتابعة التصفح" + capRangeAr
-                    + (canRecommendReport() ? "، أو صدّر تقريراً كاملاً (CSV/XLSX) للحصول على كل النتائج." : ".");
-        }
-        return "Rows 1–" + ceiling + " are already shown (" + ceiling + "-row per-request limit). Say \"more\" to keep "
-                + "browsing" + capRangeEn
-                + (canRecommendReport() ? ", or run a full report (CSV/XLSX) to export all rows." : ".");
     }
 
     private PageExecutionResult executePage(PaginationCursorRecord record, int targetOffset, int targetPageSize,
@@ -738,13 +777,17 @@ public class ContinuationService {
         return new PageExecutionResult(displaySql, execution, timings, warnings);
     }
 
-    private @Nullable String prepareAnswer(String question, String lang, int targetOffset, ExecutionResult execution,
+    private record AnswerResult(@Nullable String answer, @Nullable Boolean deterministicSummary) {
+    }
+
+    private AnswerResult prepareAnswer(String question, String lang, int targetOffset, ExecutionResult execution,
             @Nullable Long totalRowCount, boolean hasMore, boolean capReached, boolean showAllTruncatedNote,
             int maxRows, int maxOffset, @Nullable Boolean requestSynthesizeAnswer, boolean isCursorFetch,
             @Nullable AnswerSynthesizer synthesizer, Consumer<StageEvent> events, Map<Stage, Long> timings) {
         long tStart = System.currentTimeMillis();
         NabehObservations.StageSpan answerSpan = NabehObservations.stage(observationRegistry, Stage.ANSWER, 1);
         String answer = null;
+        Boolean deterministicSummary = null;
         boolean callerSkipped = Boolean.FALSE.equals(requestSynthesizeAnswer);
         boolean useLlm = !callerSkipped
                 && (properties.getContinuation().isSynthesizeAnswer()
@@ -754,15 +797,17 @@ public class ContinuationService {
             if (useLlm) {
                 events.accept(StageEvent.started(Stage.ANSWER, "Synthesizing continuation response"));
                 answer = synthesizer.synthesize(question, lang, execution, totalRowCount);
+                deterministicSummary = false;
                 events.accept(StageEvent.completed(Stage.ANSWER, "Answer synthesized", answer));
             } else if (!callerSkipped && properties.getAnswer().isEnabled()) {
                 if (showAllTruncatedNote && hasMore && !capReached) {
                     answer = formatShowAllCapSummary(lang, targetOffset, execution.rowCount(), totalRowCount, maxRows,
                             maxOffset);
                 } else {
-                    answer = ContinuationAnswerFormatter.formatPageSummary(lang, targetOffset, execution.rowCount(),
-                            totalRowCount, hasMore, capReached, canRecommendReport(), maxOffset);
+                    answer = messageCatalog.format(lang, ContinuationAnswerFormatter.pageSummary(targetOffset,
+                            execution.rowCount(), totalRowCount, hasMore, capReached, canRecommendReport(), maxOffset));
                 }
+                deterministicSummary = true;
                 events.accept(StageEvent.completed(Stage.ANSWER, "Continuation summary prepared", answer));
             } else {
                 events.accept(StageEvent.info(Stage.ANSWER, callerSkipped ? "Answer synthesis skipped (caller request)"
@@ -777,7 +822,7 @@ public class ContinuationService {
             timings.put(Stage.ANSWER, elapsed);
             recordStageTiming(Stage.ANSWER, elapsed);
         }
-        return answer;
+        return new AnswerResult(answer, deterministicSummary);
     }
 
     private @Nullable Long reconcileTotal(@Nullable Long cachedTotal, int offset, int returnedCount, boolean hasMore) {
@@ -794,44 +839,26 @@ public class ContinuationService {
         return cachedTotal;
     }
 
-    private String capExceededNotice(String lang, int maxOffset) {
-        if ("ar".equalsIgnoreCase(lang)) {
-            return canRecommendReport()
-                    ? "تم بلوغ الحد الأقصى للعرض التفاعلي (" + maxOffset
-                            + " صف). يمكنك تصدير تقرير كامل (CSV/XLSX) للحصول على جميع النتائج."
-                    : "تم بلوغ الحد الأقصى للعرض التفاعلي (" + maxOffset
-                            + " صف). يمكنك تضييق شروط البحث أو تجميع النتائج لعرض بيانات أكثر.";
-        }
-        return canRecommendReport()
-                ? "Interactive chat is capped at " + maxOffset
-                        + " rows — run a full report (CSV/XLSX) to export all rows."
-                : "Interactive chat is capped at " + maxOffset
-                        + " rows — narrow your filters or aggregate the query to inspect more data.";
-    }
-
     private String formatShowAllCapSummary(String lang, int offset, int returnedCount, @Nullable Long totalRowCount,
             int maxRows, int maxOffset) {
         long start = (long) offset + 1L;
         long end = (long) offset + returnedCount;
-        String capRangeEn = maxOffset < Integer.MAX_VALUE ? " (up to " + maxOffset + " rows)" : "";
-        String capRangeAr = maxOffset < Integer.MAX_VALUE ? " (حتى " + maxOffset + " صف)" : "";
-        if ("ar".equalsIgnoreCase(lang)) {
-            String total = totalRowCount != null ? " من أصل " + totalRowCount : "";
-            return canRecommendReport()
-                    ? "عرض الصفوف " + start + "–" + end + total + " (الحد الأقصى للطلب الواحد هو " + maxRows
-                            + " صف). اكتب «المزيد» لمتابعة التصفح" + capRangeAr
-                            + "، أو صدّر تقريراً كاملاً (CSV/XLSX) للحصول على كل النتائج."
-                    : "عرض الصفوف " + start + "–" + end + total + " (الحد الأقصى للطلب الواحد هو " + maxRows
-                            + " صف). اكتب «المزيد» لمتابعة التصفح" + capRangeAr + "، أو ضيّق شروط البحث.";
+        boolean hasCap = maxOffset < Integer.MAX_VALUE;
+        String variant = canRecommendReport() ? (hasCap ? "reportWithCap" : "report")
+                : (hasCap ? "narrowWithCap" : "narrow");
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("start", start);
+        args.put("end", end);
+        args.put("maxRows", maxRows);
+        args.put("variant", variant);
+        if (hasCap) {
+            args.put("maxOffset", maxOffset);
         }
-        String total = totalRowCount != null ? " of " + totalRowCount : "";
-        return canRecommendReport()
-                ? "Showing rows " + start + "–" + end + total + " (" + maxRows
-                        + "-row per-request limit). Click \"Load next\" or say \"more\" to keep browsing" + capRangeEn
-                        + ", or run a full report (CSV/XLSX) to export all rows."
-                : "Showing rows " + start + "–" + end + total + " (" + maxRows
-                        + "-row per-request limit). Click \"Load next\" or say \"more\" to keep browsing" + capRangeEn
-                        + ", or narrow your filters.";
+        if (totalRowCount != null) {
+            args.put("total", totalRowCount);
+            return messageCatalog.format(lang, "continuation.pageSummary.showAllCapWithTotal", args);
+        }
+        return messageCatalog.format(lang, "continuation.pageSummary.showAllCap", args);
     }
 
     private static String channelTag(@Nullable AskOrigin origin) {

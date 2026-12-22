@@ -1,0 +1,1 @@
+- Match entity literals, status codes, city names, and categories to the `samples` and `enum` hints listed in the schema below.

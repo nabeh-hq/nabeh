@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param answer
  *            optional natural-language summary synthesized from the resulting data
  * @param language
- *            detected or primary language of the question ("en" or "ar")
+ *            detected or primary BCP 47 language tag (e.g. "en", "ar", "fr")
  * @param columns
  *            metadata for columns in the result set
  * @param rows

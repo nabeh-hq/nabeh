@@ -44,10 +44,12 @@ export interface ScheduleNotifications {
   emailEnabled: boolean;
   events: ScheduleNotificationEvent[];
   emailAddress?: string | null;
+  notifyLocale?: string | null;
 }
 
 export interface ScheduleNotificationsRequest {
   emailEnabled?: boolean | null;
   events?: ScheduleNotificationEvent[] | null;
   emailAddress?: string | null;
+  notifyLocale?: string | null;
 }

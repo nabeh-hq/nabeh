@@ -28,13 +28,13 @@ import io.github.nabehhq.nabeh.api.Stage;
 import io.github.nabehhq.nabeh.api.StageEvent;
 import io.github.nabehhq.nabeh.core.QueryMode;
 import io.github.nabehhq.nabeh.core.continuation.ContinuationIntentClassifier;
-import io.github.nabehhq.nabeh.core.continuation.ContinuationLexicon;
 import io.github.nabehhq.nabeh.core.continuation.CursorTokenCodec;
 import io.github.nabehhq.nabeh.core.continuation.InMemoryPaginationCursorStore;
 import io.github.nabehhq.nabeh.core.continuation.PaginationCursorRecord;
 import io.github.nabehhq.nabeh.core.executor.ExecutionResult;
 import io.github.nabehhq.nabeh.core.executor.ReadOnlyQueryExecutor;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.core.semantic.SchemaPromptRenderer;
 import io.github.nabehhq.nabeh.core.semantic.SemanticColumn;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
@@ -227,8 +227,8 @@ class NabehMcpContinuationTest {
                         List.of(), 0, Map.of(Stage.GENERATE, 1L), null, false, false, null, null, true));
 
         ContinuationService contService = new ContinuationService(
-                new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(), List.of(), model), realCursorStore,
-                guard, null, executor, model, nabehProps, null, Clock.systemUTC());
+                new ContinuationIntentClassifier(LanguagePacks.loadDefault(), model), realCursorStore, guard, null,
+                executor, model, nabehProps, null, Clock.systemUTC());
         NabehChatHistory history = new NabehChatHistory(historyStore, nabehProps, null, null, ObservationRegistry.NOOP,
                 contService);
         DefaultNabehService realService = DefaultNabehService
@@ -274,7 +274,8 @@ class NabehMcpContinuationTest {
         String nextCursor = hasMore ? CursorTokenCodec.encode(cursorId, offset + rowsCount, limit) : null;
         String prevCursor = offset > 0 ? CursorTokenCodec.encode(cursorId, Math.max(0, offset - limit), limit) : null;
         PageInfo page = new PageInfo(offset, limit, (offset / limit) + 1, hasMore, nextCursor, prevCursor, offset > 0,
-                null, "Show rows", "SELECT id FROM customers LIMIT " + limit, false, null, false, false);
+                null, "Show rows", "SELECT id FROM customers LIMIT " + limit, false, null, false, false, null, null,
+                null);
         return new QueryResult("SELECT id FROM customers LIMIT " + limit, "Rows", null, "en",
                 List.of(new ColumnMeta("note", "varchar", 50, false)), rows, rowsCount, Map.of(Stage.EXECUTE, 2L),
                 List.of()).withPagination(page);

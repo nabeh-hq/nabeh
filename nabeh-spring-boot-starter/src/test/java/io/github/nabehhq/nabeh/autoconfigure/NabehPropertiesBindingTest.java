@@ -59,6 +59,7 @@ class NabehPropertiesBindingTest {
         assertThat(properties.getSchemaLinking().isInitializeSchema()).isTrue();
         assertThat(properties.getPersistence().getJdbc().getMaximumPoolSize()).isEqualTo(2);
         assertThat(properties.getGuard().isDmlIntentCheckEnabled()).isTrue();
-        assertThat(properties.getGuard().getLexicon()).isEqualTo("classpath:nabeh/dml-intent-lexicon.yaml");
+        assertThat(properties.getI18n().getDefaultLocale()).isEqualTo("en");
+        assertThat(properties.getI18n().getLocations()).containsExactly("classpath:nabeh/i18n/");
     }
 }

@@ -64,7 +64,7 @@ import io.github.nabehhq.nabeh.core.executor.RowStream;
 import io.github.nabehhq.nabeh.core.executor.StreamLimits;
 import io.github.nabehhq.nabeh.core.executor.StreamingQueryExecutor;
 import io.github.nabehhq.nabeh.core.guard.DmlIntentGuard;
-import io.github.nabehhq.nabeh.core.guard.DmlIntentLexicon;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.observe.NabehObservationKeys;
 import io.github.nabehhq.nabeh.observe.NabehObservations;
 import io.github.nabehhq.nabeh.observe.NabehSpanLink;
@@ -196,6 +196,19 @@ public class ReportGenerationService {
             @Nullable ObjectProvider<ScheduleRunListener> scheduleRunListener, Clock clock,
             @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry,
             @Nullable PaginationCursorStore cursorStore) {
+        this(repository, storage, renderers, planner, streamingExecutor, readerDataSource, properties, queue,
+                callerResolver, savedQueryTracker, scheduleRunListener, clock, meterRegistry, observationRegistry,
+                cursorStore, null);
+    }
+
+    public ReportGenerationService(ReportMetadataRepository repository, ReportStorage storage,
+            Map<ReportFormat, ReportFormatRenderer> renderers, SqlPlanner planner,
+            StreamingQueryExecutor streamingExecutor, DataSource readerDataSource, NabehProperties properties,
+            ReportQueue queue, NabehCallerResolver callerResolver,
+            @Nullable ObjectProvider<SavedQueryRunTracker> savedQueryTracker,
+            @Nullable ObjectProvider<ScheduleRunListener> scheduleRunListener, Clock clock,
+            @Nullable MeterRegistry meterRegistry, @Nullable ObservationRegistry observationRegistry,
+            @Nullable PaginationCursorStore cursorStore, @Nullable LanguagePacks languagePacks) {
         this.clock = Objects.requireNonNull(clock);
         this.meterRegistry = meterRegistry;
         this.observationRegistry = NabehObservations.registry(observationRegistry);
@@ -211,11 +224,8 @@ public class ReportGenerationService {
         this.savedQueryTracker = savedQueryTracker;
         this.scheduleRunListener = scheduleRunListener;
         this.cursorStore = cursorStore;
-        // Admission uses the same configured lexicon as the planner, so a mutative
-        // question is rejected consistently whether it arrives via /api/ask or the
-        // report endpoint.
-        this.dmlIntentGuard = new DmlIntentGuard(DmlIntentLexicon.load(properties.getGuard().getLexicon()),
-                properties.getGuard().getDmlIntentExtraPhrases());
+        // Admission uses the same built-in/configured language packs as the planner.
+        this.dmlIntentGuard = new DmlIntentGuard(languagePacks != null ? languagePacks : LanguagePacks.loadDefault());
     }
 
     private Report report() {
@@ -778,7 +788,7 @@ public class ReportGenerationService {
                                         record.tenantId() == null || record.tenantId().isBlank() ? null
                                                 : record.tenantId());
                                 AskRequest askRequest = new AskRequest(record.question(), record.timezone(),
-                                        record.conversationId(), true);
+                                        record.conversationId(), true, null, null);
 
                                 repository.updateProgress(reportId, ReportStage.PLANNING, 0, 0, 0);
                                 SqlPlanner.PlannedSql planned = planner.plan(askRequest, scope, QueryMode.REPORT, null,

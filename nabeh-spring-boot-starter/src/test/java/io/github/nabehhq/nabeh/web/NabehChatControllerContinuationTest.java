@@ -78,7 +78,7 @@ class NabehChatControllerContinuationTest {
     @Test
     void askPage_returnsPaginatedQueryResult() throws Exception {
         PageInfo page = new PageInfo(10, 10, 2, true, "v1.next", "v1.prev", true, "CURSOR", "Show customers",
-                "SELECT id FROM customers LIMIT 10", false, "v1.rep", false, false);
+                "SELECT id FROM customers LIMIT 10", false, "v1.rep", false, false, true, 100, null);
         QueryResult result = new QueryResult("SELECT id FROM customers LIMIT 10 OFFSET 10", "Customers",
                 "Showing rows 11–20", "en", List.of(new ColumnMeta("id", "INT", 10, false)), List.of(Map.of("id", 11)),
                 1, Map.of(Stage.EXECUTE, 3L), List.of()).withPagination(page);

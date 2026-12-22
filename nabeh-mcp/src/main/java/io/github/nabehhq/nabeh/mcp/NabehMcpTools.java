@@ -156,6 +156,12 @@ public class NabehMcpTools {
     public AskToolResult ask(@Nullable String question, @Nullable String cursor, @Nullable String timezone,
             @Nullable String conversationId, @Nullable Integer maxRows, @Nullable String synthesizeAnswer,
             @Nullable McpSyncRequestContext requestContext) {
+        return ask(question, cursor, timezone, conversationId, maxRows, synthesizeAnswer, null, requestContext);
+    }
+
+    public AskToolResult ask(@Nullable String question, @Nullable String cursor, @Nullable String timezone,
+            @Nullable String conversationId, @Nullable Integer maxRows, @Nullable String synthesizeAnswer,
+            @Nullable String locale, @Nullable McpSyncRequestContext requestContext) {
         CallerScope scope = callerResolver.resolve(requestContext);
         Boolean synthBoolean = synthesizeAnswer != null ? "true".equalsIgnoreCase(synthesizeAnswer) : null;
         Boolean effective = synthBoolean != null ? synthBoolean : properties.isSynthesizeAnswer();
@@ -205,7 +211,7 @@ public class NabehMcpTools {
             int queryMaxRows = nabehProperties == null ? Integer.MAX_VALUE : nabehProperties.getQuery().getMaxRows();
             int previewCap = properties.previewRows(queryMaxRows, maxRows);
             AskRequest request = new AskRequest(Objects.requireNonNull(question), blankToNull(timezone),
-                    blankToNull(conversationId), true, effective);
+                    blankToNull(conversationId), true, effective, blankToNull(locale));
             log.debug("MCP ask actor={} conversationPresent={} synthesize={}", scope.actorId(),
                     request.conversationId() != null, effective);
             QueryResult result = nabehService instanceof DefaultNabehService dns

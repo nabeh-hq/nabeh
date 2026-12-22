@@ -1,3 +1,4 @@
+io.github.nabehhq.nabeh.i18n.NabehI18nAutoConfiguration
 io.github.nabehhq.nabeh.autoconfigure.NabehLiquibaseAutoConfiguration
 io.github.nabehhq.nabeh.autoconfigure.NabehPersistenceAutoConfiguration
 io.github.nabehhq.nabeh.autoconfigure.NabehRedisContinuationAutoConfiguration

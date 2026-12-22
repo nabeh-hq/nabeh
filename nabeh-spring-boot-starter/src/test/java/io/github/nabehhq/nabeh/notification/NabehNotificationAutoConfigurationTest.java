@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import io.github.nabehhq.nabeh.api.CallerScope;
+import io.github.nabehhq.nabeh.i18n.NabehI18nAutoConfiguration;
 import io.github.nabehhq.nabeh.notification.CallerEmailResolver;
 import io.github.nabehhq.nabeh.notification.NotificationChannel;
 import io.github.nabehhq.nabeh.notification.NotificationService;
@@ -25,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NabehNotificationAutoConfigurationTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(NabehNotificationAutoConfiguration.class))
+            .withConfiguration(
+                    AutoConfigurations.of(NabehI18nAutoConfiguration.class, NabehNotificationAutoConfiguration.class))
             .withUserConfiguration(BaseBeans.class).withPropertyValues("nabeh.report.metadata.store=memory");
 
     @Test

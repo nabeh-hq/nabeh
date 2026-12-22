@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
+import { provideTransloco, TranslocoService } from '@jsverse/transloco';
+import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { SavedQueriesPageComponent } from './saved-queries-page.component';
 import { LayoutService } from '../../core/services/layout.service';
@@ -43,10 +45,16 @@ describe('SavedQueriesPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideAnimationsAsync(),
+        provideTransloco({ config: { availableLangs: ['en', 'ar'], defaultLang: 'en', fallbackLang: 'en' } }),
+        provideTranslocoMessageformat(),
         MessageService,
         ConfirmationService
       ]
     }).compileComponents();
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setTranslation(await (await fetch('/i18n/en.json')).json(), 'en');
+    transloco.setTranslation(await (await fetch('/i18n/ar.json')).json(), 'ar');
 
     service = TestBed.inject(SavedQueryService);
     httpMock = TestBed.inject(HttpTestingController);

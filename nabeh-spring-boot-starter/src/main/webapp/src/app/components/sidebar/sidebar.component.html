@@ -1,20 +1,20 @@
 <div class="ask-panel">
   <div class="ask-head">
     <p-button styleClass="new-chat" (onClick)="newChat()">
-      <i class="pi pi-plus"></i> New chat
+      <i class="pi pi-plus"></i> {{ 'common.newChat' | transloco }}
     </p-button>
     @if (!chatService.historyEnabled()) {
       <div class="conv-card">
-        <span class="eyebrow">This conversation</span>
+        <span class="eyebrow">{{ 'sidebar.thisConversation' | transloco }}</span>
         <strong>{{ chatService.conversationTitle() }}</strong>
         @if (chatService.memoryEnabled()) {
           <p-button styleClass="text-btn" [text]="true" [disabled]="chatService.isStreaming()" (onClick)="chatService.clearContext()">
-            <i class="pi pi-refresh"></i> Clear context
+            <i class="pi pi-refresh"></i> {{ 'common.clearContext' | transloco }}
           </p-button>
         }
       </div>
     } @else {
-      <input class="search" type="search" placeholder="Search chats" aria-label="Search chats" [value]="query" (input)="onSearch($event)" />
+      <input class="search" type="search" [placeholder]="'sidebar.searchChats' | transloco" [attr.aria-label]="'sidebar.searchChats' | transloco" [value]="query" (input)="onSearch($event)" />
     }
   </div>
   <div class="ask-body">
@@ -32,28 +32,28 @@
                 (keydown.escape)="cancelRename()"
                 (blur)="commitRename(chat)"
                 autofocus
-                aria-label="Chat title" />
+                [attr.aria-label]="'sidebar.chatTitle' | transloco" />
             } @else {
               <button type="button" class="title" (click)="open(chat.conversationId)">{{ chat.title }}</button>
             }
-            <button type="button" class="more" aria-label="Chat actions" (click)="toggleMenu(chat.conversationId)">⋯</button>
+            <button type="button" class="more" [attr.aria-label]="'sidebar.chatActions' | transloco" (click)="toggleMenu(chat.conversationId)">⋯</button>
             @if (menuFor === chat.conversationId) {
               <div class="row-menu">
-                <button type="button" (click)="rename(chat)">Rename</button>
-                <button type="button" (click)="pin(chat)">{{ chat.pinned ? 'Unpin' : 'Pin' }}</button>
-                <button type="button" class="danger" (click)="askDelete(chat)">Delete</button>
+                <button type="button" (click)="rename(chat)">{{ 'sidebar.rename' | transloco }}</button>
+                <button type="button" (click)="pin(chat)">{{ (chat.pinned ? 'sidebar.unpin' : 'sidebar.pin') | transloco }}</button>
+                <button type="button" class="danger" (click)="askDelete(chat)">{{ 'sidebar.delete' | transloco }}</button>
               </div>
             }
           </div>
         }
       } @empty {
-        <p class="hint">No chats yet</p>
+        <p class="hint">{{ 'sidebar.noChats' | transloco }}</p>
       }
       @if (chatService.nextCursor()) {
-        <button type="button" class="more-chats" (click)="chatService.loadMoreChats(query)">Load more chats</button>
+        <button type="button" class="more-chats" (click)="chatService.loadMoreChats(query)">{{ 'sidebar.loadMoreChats' | transloco }}</button>
       }
     }
-    <h2 class="eyebrow"><i class="pi pi-verified"></i> Verified questions</h2>
+    <h2 class="eyebrow"><i class="pi pi-verified"></i> {{ 'sidebar.verifiedQuestions' | transloco }}</h2>
     @if (verifiedQueries.length > 0) {
       @for (vq of verifiedQueries; track vq.question) {
         <p-button
@@ -66,18 +66,18 @@
         </p-button>
       }
     } @else {
-      <p class="hint">No verified questions for this schema.</p>
+      <p class="hint">{{ 'sidebar.noVerifiedQuestions' | transloco }}</p>
     }
   </div>
 </div>
 @if (pendingDelete) {
   <div class="mask" (click)="pendingDelete = null">
     <div class="dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-      <h2>Delete chat</h2>
-      <p>“{{ pendingDelete.title }}” will be removed from your chats.</p>
+      <h2>{{ 'sidebar.deleteChatTitle' | transloco }}</h2>
+      <p>{{ 'sidebar.deleteChatBody' | transloco: { title: pendingDelete.title } }}</p>
       <div class="actions">
-        <button type="button" (click)="pendingDelete = null">Cancel</button>
-        <button type="button" class="danger" (click)="confirmDelete()">Delete</button>
+        <button type="button" (click)="pendingDelete = null">{{ 'common.cancel' | transloco }}</button>
+        <button type="button" class="danger" (click)="confirmDelete()">{{ 'sidebar.delete' | transloco }}</button>
       </div>
     </div>
   </div>

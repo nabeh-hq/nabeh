@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
+import { provideTransloco, TranslocoService } from '@jsverse/transloco';
+import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ReportsPageComponent } from './reports-page.component';
 import { ReportService } from '../../core/services/report.service';
@@ -40,10 +42,16 @@ describe('ReportsPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideAnimationsAsync(),
+        provideTransloco({ config: { availableLangs: ['en', 'ar'], defaultLang: 'en', fallbackLang: 'en' } }),
+        provideTranslocoMessageformat(),
         MessageService,
         ConfirmationService
       ]
     }).compileComponents();
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setTranslation(await (await fetch('/i18n/en.json')).json(), 'en');
+    transloco.setTranslation(await (await fetch('/i18n/ar.json')).json(), 'ar');
 
     service = TestBed.inject(ReportService);
     httpMock = TestBed.inject(HttpTestingController);

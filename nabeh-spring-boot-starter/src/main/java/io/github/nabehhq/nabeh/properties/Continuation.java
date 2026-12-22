@@ -1,11 +1,8 @@
 package io.github.nabehhq.nabeh.properties;
 
 import java.time.Duration;
-import java.util.List;
 
 import org.jspecify.annotations.Nullable;
-
-import io.github.nabehhq.nabeh.core.continuation.ContinuationLexicon;
 
 /**
  * Conversational continuation and deterministic result pagination settings.
@@ -14,8 +11,6 @@ public class Continuation {
 
     private boolean enabled = true;
     private String store = "auto";
-    private String lexicon = ContinuationLexicon.DEFAULT_LOCATION;
-    private List<String> extraPhrases = List.of();
     private int maxOffset = 10_000;
     private int maxEntries = 2_000;
     private @Nullable Duration ttl;
@@ -37,22 +32,6 @@ public class Continuation {
 
     public void setStore(String store) {
         this.store = store == null || store.isBlank() ? "auto" : store.trim();
-    }
-
-    public String getLexicon() {
-        return lexicon;
-    }
-
-    public void setLexicon(String lexicon) {
-        this.lexicon = lexicon == null || lexicon.isBlank() ? ContinuationLexicon.DEFAULT_LOCATION : lexicon.trim();
-    }
-
-    public List<String> getExtraPhrases() {
-        return extraPhrases;
-    }
-
-    public void setExtraPhrases(List<String> extraPhrases) {
-        this.extraPhrases = extraPhrases == null ? List.of() : List.copyOf(extraPhrases);
     }
 
     public int getMaxOffset() {

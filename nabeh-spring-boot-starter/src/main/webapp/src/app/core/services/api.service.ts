@@ -24,6 +24,22 @@ export class ApiService {
     return `${this.basePath}/api/me`;
   }
 
+  get i18nLocalesUrl(): string {
+    return `${this.basePath}/api/i18n/locales`;
+  }
+
+  i18nMessagesUrl(tag: string): string {
+    return `${this.basePath}/api/i18n/messages/${encodeURIComponent(tag)}`;
+  }
+
+  get staticI18nLocalesUrl(): string {
+    return './i18n/locales.json';
+  }
+
+  staticI18nMessagesUrl(tag: string): string {
+    return `./i18n/${encodeURIComponent(tag)}.json`;
+  }
+
   get loginUrl(): string {
     return `${this.basePath}/login`;
   }

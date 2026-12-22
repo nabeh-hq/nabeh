@@ -1,6 +1,7 @@
 package io.github.nabehhq.nabeh.pipeline;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
@@ -9,6 +10,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,16 +31,18 @@ import io.github.nabehhq.nabeh.api.PageRequest;
 import io.github.nabehhq.nabeh.api.QueryCancellation;
 import io.github.nabehhq.nabeh.api.QueryResult;
 import io.github.nabehhq.nabeh.api.Stage;
+import io.github.nabehhq.nabeh.api.StageEvent;
 import io.github.nabehhq.nabeh.audit.InMemoryAskAudit;
 import io.github.nabehhq.nabeh.core.cache.InMemoryNabehQueryCache;
 import io.github.nabehhq.nabeh.core.continuation.ContinuationIntentClassifier;
-import io.github.nabehhq.nabeh.core.continuation.ContinuationLexicon;
 import io.github.nabehhq.nabeh.core.continuation.CursorTokenCodec;
 import io.github.nabehhq.nabeh.core.continuation.InMemoryPaginationCursorStore;
 import io.github.nabehhq.nabeh.core.continuation.PaginationCursorRecord;
+import io.github.nabehhq.nabeh.core.executor.ExecutionResult;
 import io.github.nabehhq.nabeh.core.executor.ReadOnlyQueryExecutor;
 import io.github.nabehhq.nabeh.core.guard.DefaultExplainPlanAnalyzer;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.core.memory.InMemoryNabehConversationMemory;
 import io.github.nabehhq.nabeh.core.semantic.SchemaPromptRenderer;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
@@ -122,8 +127,8 @@ class ContinuationIntegrationTest {
         audit = new InMemoryAskAudit();
         meters = new SimpleMeterRegistry();
 
-        ContinuationIntentClassifier classifier = new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(),
-                List.of(), semanticModel);
+        ContinuationIntentClassifier classifier = new ContinuationIntentClassifier(LanguagePacks.loadDefault(),
+                semanticModel);
         continuationService = new ContinuationService(classifier, cursorStore, sqlGuard,
                 new DefaultExplainPlanAnalyzer(), executor, semanticModel, properties, meters, Clock.systemUTC());
     }
@@ -167,7 +172,7 @@ class ContinuationIntegrationTest {
         assertThat(turn3.rowCount()).isEqualTo(2);
         assertThat(turn3.pagination().hasMore()).isFalse();
         assertThat(turn3.pagination().continuationAction()).isEqualTo("NEXT_N");
-        assertThat(turn3.answer()).contains("عرض آخر 2");
+        assertThat(turn3.answer()).contains("عرض آخر صفين").contains("11–12");
 
         // Turn 4: previous moves back by immutable defaultPageSize (5) from offset 10 to offset 5
         QueryResult turn4 = service.ask(new AskRequest("السابق", null, "conv-1"));
@@ -447,9 +452,9 @@ class ContinuationIntegrationTest {
 
         properties.getContinuation().setSynthesizeAnswer(true);
         ContinuationService observedCont = new ContinuationService(
-                new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(), List.of(), semanticModel),
-                cursorStore, sqlGuard, new DefaultExplainPlanAnalyzer(), executor, semanticModel, properties, meters,
-                registry, null, Clock.systemUTC());
+                new ContinuationIntentClassifier(LanguagePacks.loadDefault(), semanticModel), cursorStore, sqlGuard,
+                new DefaultExplainPlanAnalyzer(), executor, semanticModel, properties, meters, registry, null,
+                Clock.systemUTC());
 
         AtomicInteger totalCalls = new AtomicInteger();
         AtomicInteger summarizeCalls = new AtomicInteger();
@@ -566,17 +571,16 @@ class ContinuationIntegrationTest {
         ReadOnlyQueryExecutor countingExecutor = new ReadOnlyQueryExecutor(executorDataSource(), 5, 8,
                 2 * 1024 * 1024L) {
             @Override
-            public io.github.nabehhq.nabeh.core.executor.ExecutionResult execute(String sql, int timeoutSeconds,
-                    int maxRows, long maxBytes, boolean probeHasMore, QueryCancellation cancellation)
-                    throws java.sql.SQLException {
+            public ExecutionResult execute(String sql, int timeoutSeconds, int maxRows, long maxBytes,
+                    boolean probeHasMore, QueryCancellation cancellation) throws SQLException {
                 dbExecutions.incrementAndGet();
                 return super.execute(sql, timeoutSeconds, maxRows, maxBytes, probeHasMore, cancellation);
             }
         };
         ContinuationService cappedCont = new ContinuationService(
-                new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(), List.of(), semanticModel),
-                cursorStore, new SqlGuard(semanticModel, 5, 8, Set.of()), new DefaultExplainPlanAnalyzer(),
-                countingExecutor, semanticModel, properties, meters, Clock.systemUTC());
+                new ContinuationIntentClassifier(LanguagePacks.loadDefault(), semanticModel), cursorStore,
+                new SqlGuard(semanticModel, 5, 8, Set.of()), new DefaultExplainPlanAnalyzer(), countingExecutor,
+                semanticModel, properties, meters, Clock.systemUTC());
         DefaultNabehService cappedService = DefaultNabehService
                 .builder(paidOrdersModel(new AtomicInteger()), semanticModel, promptRenderer,
                         new SqlGuard(semanticModel, 5, 8, Set.of()), countingExecutor, properties)
@@ -592,7 +596,7 @@ class ContinuationIntegrationTest {
         assertThat(firstAll.answer()).contains("8-row per-request limit");
         int execsBeforeRepeat = dbExecutions.get();
 
-        List<io.github.nabehhq.nabeh.api.StageEvent> repeatEvents = new ArrayList<>();
+        List<StageEvent> repeatEvents = new ArrayList<>();
         QueryResult secondAll = cappedService.ask(new AskRequest("show all", null, "conv-repeat-all"), CallerScope.HOST,
                 repeatEvents::add, QueryCancellation.noop());
         assertThat(dbExecutions.get()).isEqualTo(execsBeforeRepeat);
@@ -647,7 +651,7 @@ class ContinuationIntegrationTest {
         assertThat(fetchEarlierCard.pagination().offset()).isEqualTo(5);
     }
 
-    private javax.sql.DataSource executorDataSource() {
+    private DataSource executorDataSource() {
         JdbcDataSource ds = new JdbcDataSource();
         ds.setURL("jdbc:h2:mem:cont_int_rep_" + System.nanoTime() + ";DB_CLOSE_DELAY=-1");
         ds.setUser("sa");

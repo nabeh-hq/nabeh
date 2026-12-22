@@ -6,6 +6,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -111,44 +114,62 @@ class DmlIntentGuardTest {
     }
 
     @Test
-    void customPhraseViaConfig() {
-        DmlIntentGuard guard = new DmlIntentGuard(List.of("destroy"));
+    void customPhraseViaConfig() throws Exception {
+        Path overlay = Files.createTempDirectory("dml-overlay");
+        Path enPack = overlay.resolve("packs/en");
+        Files.createDirectories(enPack);
+        Files.writeString(enPack.resolve("dml-intent-lexicon.yaml"), """
+                mutative-verbs: [destroy]
+                """);
+        LocaleRegistry reg = LocaleRegistry.load(List.of(LocaleRegistry.DEFAULT_LOCATION, overlay.toUri().toString()),
+                "en", List.of("en", "ar"));
+        DmlIntentGuard guard = new DmlIntentGuard(LanguagePacks.load(reg));
         DmlIntentGuard.DmlIntentResult result = guard.check("destroy all data");
         assertThat(result.mutative()).isTrue();
     }
 
     @Test
-    void customArabicPhraseUsesLetterBoundaries() {
-        DmlIntentGuard guard = new DmlIntentGuard(List.of("دمر"));
+    void customArabicPhraseUsesLetterBoundaries() throws Exception {
+        Path overlay = Files.createTempDirectory("dml-ar-overlay");
+        Path arPack = overlay.resolve("packs/ar");
+        Files.createDirectories(arPack);
+        Files.writeString(arPack.resolve("dml-intent-lexicon.yaml"), """
+                mutative-verbs: [دمر]
+                """);
+        LocaleRegistry reg = LocaleRegistry.load(List.of(LocaleRegistry.DEFAULT_LOCATION, overlay.toUri().toString()),
+                "en", List.of("en", "ar"));
+        DmlIntentGuard guard = new DmlIntentGuard(LanguagePacks.load(reg));
         assertThat(guard.check("دمر كل البيانات").mutative()).isTrue();
         assertThat(guard.check("دمرت البيانات").mutative()).isFalse();
     }
 
     @Test
-    void lexiconFileSuppliesTheWordLists() throws Exception {
-        Path lexicon = Files.createTempFile("dml-intent", ".yaml");
-        try {
-            Files.writeString(lexicon, """
-                    lookahead-tokens: 4
-                    english-mutative-verbs: [zap]
-                    english-ambiguous-verbs: []
-                    arabic-mutative-verbs: [احذف]
-                    preambles: [please]
-                    read-intent-nouns: []
-                    data-object-nouns: []
-                    """);
-            DmlIntentGuard guard = new DmlIntentGuard(DmlIntentLexicon.load(lexicon.toString()), List.of());
-            assertThat(guard.check("zap the archive").mutative()).isTrue();
-            assertThat(guard.check("delete the archive").mutative()).isFalse();
-            assertThat(guard.check("احذف الأرشيف").mutative()).isTrue();
-        } finally {
-            Files.deleteIfExists(lexicon);
-        }
+    void packOverlayAddsMutativeVerbsAdditively() throws Exception {
+        Path overlay = Files.createTempDirectory("dml-intent-pack");
+        Path enPack = overlay.resolve("packs/en");
+        Files.createDirectories(enPack);
+        Files.writeString(enPack.resolve("dml-intent-lexicon.yaml"), """
+                lookahead-tokens: 4
+                mutative-verbs: [zap]
+                preambles: [please]
+                """);
+        LocaleRegistry reg = LocaleRegistry.load(List.of(LocaleRegistry.DEFAULT_LOCATION, overlay.toUri().toString()),
+                "en", List.of("en", "ar"));
+        DmlIntentGuard guard = new DmlIntentGuard(LanguagePacks.load(reg));
+        assertThat(guard.check("zap the archive").mutative()).isTrue();
+        assertThat(guard.check("delete the archive").mutative()).isTrue();
+        assertThat(guard.check("احذف الأرشيف").mutative()).isTrue();
     }
 
     @Test
-    void missingLexiconKeyFailsLoudly() {
-        assertThatThrownBy(() -> DmlIntentLexicon.parse("english-mutative-verbs: [delete]\n"))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("missing");
+    void invalidPackYamlFailsLoudly() throws Exception {
+        Path overlay = Files.createTempDirectory("dml-bad-pack");
+        Path enPack = overlay.resolve("packs/en");
+        Files.createDirectories(enPack);
+        Files.writeString(enPack.resolve("dml-intent-lexicon.yaml"), "mutative-verbs: [unterminated\n");
+        LocaleRegistry reg = LocaleRegistry.load(List.of(LocaleRegistry.DEFAULT_LOCATION, overlay.toUri().toString()),
+                "en", List.of("en", "ar"));
+        assertThatThrownBy(() -> LanguagePacks.load(reg)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Failed to parse YAML");
     }
 }

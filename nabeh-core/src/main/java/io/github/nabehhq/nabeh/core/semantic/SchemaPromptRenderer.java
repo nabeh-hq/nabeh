@@ -19,6 +19,9 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+import io.github.nabehhq.nabeh.core.i18n.LocaleDefinition;
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
 import io.github.nabehhq.nabeh.core.semantic.linking.SchemaPromptSelection;
 import io.github.nabehhq.nabeh.core.semantic.linking.SelectionMode;
 
@@ -34,6 +37,9 @@ public class SchemaPromptRenderer {
 
     private final Clock clock;
     private final int maxPromptChars;
+    private final LocaleRegistry localeRegistry;
+    private final LanguagePacks languagePacks;
+    private final String dataLanguageTag;
 
     public SchemaPromptRenderer() {
         this(Clock.systemUTC(), 16_000);
@@ -44,6 +50,17 @@ public class SchemaPromptRenderer {
     }
 
     public SchemaPromptRenderer(Clock clock, int maxPromptChars) {
+        this(LocaleRegistry.loadDefault(), LanguagePacks.loadDefault(), null, clock, maxPromptChars);
+    }
+
+    public SchemaPromptRenderer(LocaleRegistry localeRegistry, LanguagePacks languagePacks,
+            @Nullable String dataLanguage, Clock clock, int maxPromptChars) {
+        this.localeRegistry = Objects.requireNonNull(localeRegistry, "localeRegistry must not be null");
+        this.languagePacks = Objects.requireNonNull(languagePacks, "languagePacks must not be null");
+        String normalizedData = dataLanguage != null ? LocaleRegistry.normalizeTag(dataLanguage) : null;
+        this.dataLanguageTag = (normalizedData != null && localeRegistry.allLocalesByTag().containsKey(normalizedData))
+                ? normalizedData
+                : localeRegistry.defaultLocale();
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         if (maxPromptChars < 1000) {
             throw new IllegalArgumentException("maxPromptChars must be >= 1000");
@@ -53,10 +70,14 @@ public class SchemaPromptRenderer {
 
     public String render(SemanticModel model) {
         Objects.requireNonNull(model, "model must not be null");
-        return render(model, SchemaPromptSelection.full(model));
+        return render(model, SchemaPromptSelection.full(model), null);
     }
 
     public String render(SemanticModel model, SchemaPromptSelection selection) {
+        return render(model, selection, null);
+    }
+
+    public String render(SemanticModel model, SchemaPromptSelection selection, @Nullable String questionLanguage) {
         Objects.requireNonNull(model, "model must not be null");
         Objects.requireNonNull(selection, "selection must not be null");
 
@@ -69,7 +90,7 @@ public class SchemaPromptRenderer {
                 true // showDenseSamplesAndEnums
         );
 
-        String initial = renderInternal(model, selection, renderOpts);
+        String initial = renderInternal(model, selection, renderOpts, questionLanguage);
         if (initial.length() <= maxPromptChars) {
             return initial;
         }
@@ -79,35 +100,35 @@ public class SchemaPromptRenderer {
 
         // Stage 1: Catalog-index descriptions (keep names)
         renderOpts = renderOpts.withShowCatalogDescriptions(false);
-        String candidate = renderInternal(model, selection, renderOpts) + TRIMMED_NOTE;
+        String candidate = renderInternal(model, selection, renderOpts, questionLanguage) + TRIMMED_NOTE;
         if (candidate.length() <= maxPromptChars) {
             return candidate;
         }
 
         // Stage 2: Catalog-index entries past first 20 replaced by remaining count
         renderOpts = renderOpts.withCatalogMaxEntries(20);
-        candidate = renderInternal(model, selection, renderOpts) + TRIMMED_NOTE;
+        candidate = renderInternal(model, selection, renderOpts, questionLanguage) + TRIMMED_NOTE;
         if (candidate.length() <= maxPromptChars) {
             return candidate;
         }
 
         // Stage 3: Column descriptions on non-dense, non-PK, non-join-key columns
         renderOpts = renderOpts.withShowNonHitColumnDescriptions(false);
-        candidate = renderInternal(model, selection, renderOpts) + TRIMMED_NOTE;
+        candidate = renderInternal(model, selection, renderOpts, questionLanguage) + TRIMMED_NOTE;
         if (candidate.length() <= maxPromptChars) {
             return candidate;
         }
 
         // Stage 4: Samples and enums on non-dense columns
         renderOpts = renderOpts.withShowNonHitSamplesAndEnums(false);
-        candidate = renderInternal(model, selection, renderOpts) + TRIMMED_NOTE;
+        candidate = renderInternal(model, selection, renderOpts, questionLanguage) + TRIMMED_NOTE;
         if (candidate.length() <= maxPromptChars) {
             return candidate;
         }
 
         // Stage 5: Verified query SQL bodies past the first example
         renderOpts = renderOpts.withMaxVqSqlBodies(1);
-        candidate = renderInternal(model, selection, renderOpts) + TRIMMED_NOTE;
+        candidate = renderInternal(model, selection, renderOpts, questionLanguage) + TRIMMED_NOTE;
         if (candidate.length() <= maxPromptChars) {
             return candidate;
         }
@@ -123,7 +144,8 @@ public class SchemaPromptRenderer {
                 break; // keep at least 1 table
             }
             demoted.add(t);
-            candidate = renderInternal(model, selection, renderOpts.withDemotedTables(demoted)) + TRIMMED_NOTE;
+            candidate = renderInternal(model, selection, renderOpts.withDemotedTables(demoted), questionLanguage)
+                    + TRIMMED_NOTE;
             if (candidate.length() <= maxPromptChars) {
                 return candidate;
             }
@@ -135,7 +157,8 @@ public class SchemaPromptRenderer {
                 .sorted(Comparator.comparingDouble(t -> selection.tableScores().getOrDefault(t, 0.0))).toList();
         for (String b : bridges) {
             demoted.add(b);
-            candidate = renderInternal(model, selection, renderOpts.withDemotedTables(demoted)) + TRIMMED_NOTE;
+            candidate = renderInternal(model, selection, renderOpts.withDemotedTables(demoted), questionLanguage)
+                    + TRIMMED_NOTE;
             if (candidate.length() <= maxPromptChars) {
                 return candidate;
             }
@@ -145,7 +168,7 @@ public class SchemaPromptRenderer {
         // Stage 8: Samples on dense-hit columns (last optional drop)
         log.warn("Prompt budget floor requires dropping dense-hit samples and enums");
         renderOpts = renderOpts.withShowDenseSamplesAndEnums(false);
-        candidate = renderInternal(model, selection, renderOpts) + TRIMMED_NOTE;
+        candidate = renderInternal(model, selection, renderOpts, questionLanguage) + TRIMMED_NOTE;
         if (candidate.length() <= maxPromptChars) {
             return candidate;
         }
@@ -174,8 +197,11 @@ public class SchemaPromptRenderer {
         return ZoneId.of("UTC");
     }
 
-    private String renderInternal(SemanticModel model, SchemaPromptSelection selection, RenderOptions opts) {
+    private String renderInternal(SemanticModel model, SchemaPromptSelection selection, RenderOptions opts,
+            @Nullable String questionLanguage) {
         StringBuilder sb = new StringBuilder(2048);
+        LocaleDefinition dataDef = localeRegistry.allLocalesByTag().get(dataLanguageTag);
+        String dataLanguageName = dataDef != null ? dataDef.englishName() : dataLanguageTag;
 
         // 1. Dialect Header (static prefix to maximize LLM KV cache hits)
         sb.append("### 1. ENVIRONMENT & DIALECT CONTEXT\n");
@@ -186,13 +212,15 @@ public class SchemaPromptRenderer {
         appendDialectCheatSheet(sb, model.dialect());
         sb.append("\n");
 
-        // 2. Language & Translation Rules
+        // 2. Language & Translation Rules (driven by LocaleRegistry + LanguagePacks)
         sb.append("### 2. LANGUAGE & DATA STORAGE RULES\n");
         sb.append(
-                "- **English Data Storage**: All text, status codes, city names, categories, and string literals in the database are stored in **ENGLISH**.\n");
-        sb.append("- **Bilingual Questions**: Users may ask questions in Arabic (العربية) or English.\n");
-        sb.append(
-                "- **Entity Literal Translation**: When the user asks in Arabic, you MUST translate entity literals, status names, and locations into their exact English equivalents (e.g. translate 'القاهرة' to `'Cairo'`, 'جديدة' to `'NEW'`) using the `samples` and `enum` hints listed in the schema below.\n");
+                "- **Data Storage Language**: Text, status codes, city names, categories, and string literals in the database are stored in **")
+                .append(dataLanguageName).append("** (`").append(dataLanguageTag).append("`).\n");
+        String packRules = languagePacks.plannerPromptRules(questionLanguage);
+        if (!packRules.isBlank()) {
+            sb.append(packRules).append("\n");
+        }
         sb.append(
                 "- **Case-Insensitive Filters**: Unless exact case is certain, prefer case-insensitive string comparisons according to the dialect cheat sheet.\n\n");
 
@@ -261,7 +289,7 @@ public class SchemaPromptRenderer {
                         sb.append(" | Allowed values: [").append(String.join(", ", col.enums())).append("]");
                     }
                     if (!col.samples().isEmpty()) {
-                        sb.append(" | Sample English values: [")
+                        sb.append(" | Sample values (").append(dataLanguageName).append("): [")
                                 .append(String.join(", ", col.samples().stream().map(s -> "\"" + s + "\"").toList()))
                                 .append("]");
                     }

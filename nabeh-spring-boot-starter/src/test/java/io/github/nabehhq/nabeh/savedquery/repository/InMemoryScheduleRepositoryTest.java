@@ -39,13 +39,13 @@ class InMemoryScheduleRepositoryTest {
     private StoredSchedule schedule(String id) {
         return new StoredSchedule(id, "sq-1", "tenant-1", "actor-1", "Daily report", ReportFormat.CSV,
                 ScheduleKind.RECURRING, "0 9 * * *", null, "daily-csv", "UTC", true, now.plusSeconds(3600), 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
     }
 
     private StoredSchedule onceSchedule(String id) {
         return new StoredSchedule(id, "sq-1", "tenant-1", "actor-1", "One-time", ReportFormat.CSV, ScheduleKind.ONCE,
                 null, now.plusSeconds(3600), "once-csv", "UTC", true, now.plusSeconds(3600), 0, null, null, null, null,
-                now, now);
+                now, now, false, "READY,FAILED,PAUSED", null, null);
     }
 
     @Test
@@ -67,7 +67,7 @@ class InMemoryScheduleRepositoryTest {
         repository.insert(schedule("sch-1"));
         StoredSchedule s2 = new StoredSchedule("sch-2", "sq-1", "tenant-2", "actor-2", "Other", ReportFormat.CSV,
                 ScheduleKind.RECURRING, "0 9 * * *", null, "daily-csv", "UTC", true, now.plusSeconds(3600), 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(s2);
 
         List<StoredSchedule> tenant1 = repository.list("tenant-1", null);
@@ -84,7 +84,7 @@ class InMemoryScheduleRepositoryTest {
         repository.insert(schedule("sch-1"));
         StoredSchedule s2 = new StoredSchedule("sch-2", "sq-2", "tenant-1", "actor-1", "Other", ReportFormat.CSV,
                 ScheduleKind.RECURRING, "0 9 * * *", null, "daily-csv", "UTC", true, now.plusSeconds(3600), 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(s2);
 
         List<StoredSchedule> sq1 = repository.list("tenant-1", "sq-1");
@@ -98,7 +98,7 @@ class InMemoryScheduleRepositoryTest {
         repository.insert(schedule("sch-2"));
         StoredSchedule s3 = new StoredSchedule("sch-3", "sq-2", "tenant-1", "actor-1", "Other", ReportFormat.CSV,
                 ScheduleKind.RECURRING, "0 9 * * *", null, "daily-csv", "UTC", true, now.plusSeconds(3600), 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(s3);
 
         assertThat(repository.countBySavedQuery("sq-1")).isEqualTo(2);
@@ -126,7 +126,7 @@ class InMemoryScheduleRepositoryTest {
         repository.insert(schedule("sch-1"));
         StoredSchedule updated = new StoredSchedule("sch-1", "sq-1", "tenant-1", "actor-1", "Updated name",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "0 9 * * *", null, "daily-csv", "UTC", true,
-                now.plusSeconds(3600), 0, null, null, null, null, now, now);
+                now.plusSeconds(3600), 0, null, null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.replace(updated);
         assertThat(repository.findById("sch-1").get().name()).isEqualTo("Updated name");
     }
@@ -147,7 +147,7 @@ class InMemoryScheduleRepositoryTest {
         repository.insert(schedule("sch-2"));
         StoredSchedule s3 = new StoredSchedule("sch-3", "sq-2", "tenant-1", "actor-1", "Other", ReportFormat.CSV,
                 ScheduleKind.RECURRING, "0 9 * * *", null, "daily-csv", "UTC", true, now.plusSeconds(3600), 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(s3);
         repository.deleteBySavedQuery("sq-1");
         assertThat(repository.findById("sch-1")).isEmpty();
@@ -173,7 +173,7 @@ class InMemoryScheduleRepositoryTest {
     void claimDueSkipsDisabledSchedule() {
         StoredSchedule disabled = new StoredSchedule("sch-1", "sq-1", "tenant-1", "actor-1", "Disabled",
                 ReportFormat.CSV, ScheduleKind.ONCE, null, now.plusSeconds(3600), "once-csv", "UTC", false,
-                now.plusSeconds(3600), 0, null, null, null, null, now, now);
+                now.plusSeconds(3600), 0, null, null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(disabled);
         ScheduleClaim claim = repository.claimDue(now.plusSeconds(3600), 10);
         assertThat(claim.claimed()).isEmpty();
@@ -201,7 +201,7 @@ class InMemoryScheduleRepositoryTest {
         Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
         StoredSchedule recurring = new StoredSchedule("sch-rec", "sq-1", "tenant-1", "actor-1", "Hourly",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "0 * * * *", null, "rec-hourly", "UTC", true, dueAt, 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(recurring);
 
         ScheduleClaim claim = repository.claimDue(dueAt, 10);
@@ -219,7 +219,7 @@ class InMemoryScheduleRepositoryTest {
         Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
         StoredSchedule badCron = new StoredSchedule("sch-bad-cron", "sq-1", "tenant-1", "actor-1", "Bad cron",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "not a cron", null, "bad-cron", "UTC", true, dueAt, 0, null,
-                null, null, null, now, now);
+                null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(badCron);
 
         ScheduleClaim claim = repository.claimDue(dueAt, 10);
@@ -242,7 +242,7 @@ class InMemoryScheduleRepositoryTest {
         Instant dueAt = Instant.parse("2026-10-01T08:00:00Z");
         StoredSchedule badTz = new StoredSchedule("sch-bad-tz", "sq-1", "tenant-1", "actor-1", "Bad tz",
                 ReportFormat.CSV, ScheduleKind.RECURRING, "0 8 * * *", null, "bad-tz", "Mars/Olympus", true, dueAt, 0,
-                null, null, null, null, now, now);
+                null, null, null, null, now, now, false, "READY,FAILED,PAUSED", null, null);
         repository.insert(badTz);
 
         ScheduleClaim claim = repository.claimDue(dueAt, 10);

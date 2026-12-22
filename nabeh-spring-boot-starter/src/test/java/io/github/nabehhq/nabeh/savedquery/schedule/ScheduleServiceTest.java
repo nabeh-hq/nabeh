@@ -157,7 +157,8 @@ class ScheduleServiceTest {
         ScheduleRows.StoredSchedule ran = dueOnce("sch-ran", DUE);
         schedules.replace(new ScheduleRows.StoredSchedule(ran.scheduleId(), ran.savedQueryId(), ran.tenantId(),
                 ran.actorId(), ran.name(), ran.format(), ran.kind(), ran.cron(), ran.runAt(), ran.definitionKey(),
-                ran.timezone(), false, null, 0, null, NOW, "rep-1", "ADMITTED", ran.createdAt(), NOW));
+                ran.timezone(), false, null, 0, null, NOW, "rep-1", "ADMITTED", ran.createdAt(), NOW, false,
+                "READY,FAILED,PAUSED", null, null));
         assertCode("INVALID_SCHEDULE",
                 () -> service.patch(ran.scheduleId(),
                         new ScheduleService.Write(null, true, null, null, null, null, null, null, null, null, null),
@@ -202,7 +203,8 @@ class ScheduleServiceTest {
         ScheduleRows.StoredSchedule bad = dueOnce("sch-bad", DUE);
         schedules.replace(new ScheduleRows.StoredSchedule(bad.scheduleId(), bad.savedQueryId(), bad.tenantId(),
                 bad.actorId(), bad.name(), ReportFormat.XLSX, bad.kind(), bad.cron(), bad.runAt(), bad.definitionKey(),
-                bad.timezone(), true, DUE, 0, null, null, null, null, bad.createdAt(), bad.updatedAt()));
+                bad.timezone(), true, DUE, 0, null, null, null, null, bad.createdAt(), bad.updatedAt(), false,
+                "READY,FAILED,PAUSED", null, null));
         due("sch-ok", "Ok", ReportFormat.CSV, "0 9 * * *");
         when(generation.admitSavedQuery(any(), eq(ReportFormat.XLSX), any(), any(), any(), any()))
                 .thenThrow(new NabehException("UNSUPPORTED_FORMAT", "xlsx"));
@@ -372,7 +374,7 @@ class ScheduleServiceTest {
     private void insert(String id, String name, Instant created) {
         schedules.insert(new ScheduleRows.StoredSchedule(id, "sq-1", "tenant", "alice", name, ReportFormat.CSV,
                 ScheduleKind.RECURRING, "0 8 * * *", null, "R|0 8 * * *|UTC|csv|" + id, "UTC", true, DUE, 0, null, null,
-                null, null, created, created));
+                null, null, created, created, false, "READY,FAILED,PAUSED", null, null));
     }
 
     private ScheduleRows.StoredSchedule create(String name, String format, String kind, String cron, String runAt) {
@@ -384,7 +386,7 @@ class ScheduleServiceTest {
     private ScheduleRows.StoredSchedule due(String id, String name, ReportFormat format, String cron) {
         ScheduleRows.StoredSchedule row = new ScheduleRows.StoredSchedule(id, "sq-1", "tenant", "alice", name, format,
                 ScheduleKind.RECURRING, cron, null, "R|" + cron + "|UTC|" + format.id(), "UTC", true, DUE, 0, null,
-                null, null, null, DUE, DUE);
+                null, null, null, DUE, DUE, false, "READY,FAILED,PAUSED", null, null);
         schedules.insert(row);
         return row;
     }
@@ -392,7 +394,7 @@ class ScheduleServiceTest {
     private ScheduleRows.StoredSchedule dueOnce(String id, Instant runAt) {
         ScheduleRows.StoredSchedule row = new ScheduleRows.StoredSchedule(id, "sq-1", "tenant", "alice", id,
                 ReportFormat.CSV, ScheduleKind.ONCE, null, runAt, "O|" + runAt.toEpochMilli() + "|csv", "UTC", true,
-                runAt, 0, null, null, null, null, DUE, DUE);
+                runAt, 0, null, null, null, null, DUE, DUE, false, "READY,FAILED,PAUSED", null, null);
         schedules.insert(row);
         return row;
     }
@@ -401,7 +403,8 @@ class ScheduleServiceTest {
         return new ScheduleRows.StoredSchedule(row.scheduleId(), row.savedQueryId(), row.tenantId(), row.actorId(),
                 row.name(), row.format(), row.kind(), row.cron(), row.runAt(), row.definitionKey(), row.timezone(),
                 true, next, row.consecutiveFailures(), null, row.lastRunAt(), row.lastReportId(), row.lastOutcome(),
-                row.createdAt(), row.updatedAt());
+                row.createdAt(), row.updatedAt(), row.notifyEmailEnabled(), row.notifyEvents(),
+                row.notifyEmailAddress(), row.notifyLocale());
     }
 
     private SavedQueryRecord favorite(String sql, ReportFormat format) {

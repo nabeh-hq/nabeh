@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
@@ -67,28 +68,21 @@ interface NumericRangePreset {
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
-const STATUS_META: Record<string, { label: string; short: string; dot: string }> = {
-  all: { label: 'Status', short: 'All', dot: '' },
-  ACTIVE: { label: 'Active', short: 'Active', dot: 'acc' },
-  READY: { label: 'Ready', short: 'Ready', dot: 'ok' },
-  GENERATING: { label: 'Generating', short: 'Generating', dot: 'acc' },
-  QUEUED: { label: 'Queued', short: 'Queued', dot: 'info' },
-  FAILED: { label: 'Failed', short: 'Failed', dot: 'err' },
-  CANCELLED: { label: 'Cancelled', short: 'Cancelled', dot: 'warn' },
-  EXPIRED: { label: 'Expired', short: 'Expired', dot: '' }
-};
-
-const ORIGIN_LABELS: Record<string, string> = {
-  all: 'Origin',
-  QUESTION: 'Chat',
-  SAVED: 'Saved query',
-  SCHEDULE: 'Scheduled'
+const STATUS_DOTS: Record<string, string> = {
+  all: '',
+  ACTIVE: 'acc',
+  READY: 'ok',
+  GENERATING: 'acc',
+  QUEUED: 'info',
+  FAILED: 'err',
+  CANCELLED: 'warn',
+  EXPIRED: ''
 };
 
 @Component({
   selector: 'nabeh-reports-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, MessageModule, PaginatorModule, TooltipModule, IconComponent],
+  imports: [CommonModule, FormsModule, ButtonModule, MessageModule, PaginatorModule, TooltipModule, TranslocoPipe, IconComponent],
   templateUrl: './reports-page.component.html',
   styleUrls: ['./reports-page.component.scss']
 })
@@ -98,6 +92,7 @@ export class ReportsPageComponent {
   private readonly layout = inject(LayoutService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly transloco = inject(TranslocoService, { optional: true });
 
   readonly searchInputRef = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   readonly createdPopRef = viewChild<ElementRef<HTMLElement>>('createdPop');
@@ -116,65 +111,101 @@ export class ReportsPageComponent {
   readonly flashedSectionId = signal<string | null>(null);
 
   readonly inspectorReport = signal<ReportStatusResponse | null>(null);
-  readonly spotlightStages = ['Queued', 'Planning', 'Streaming rows', 'Ready'];
-  readonly inspectorSteps = ['Admitted & Queued', 'Re-plan & Guard Check', 'Streaming Cursor'];
+  get spotlightStages(): string[] {
+    this.layout.locale();
+    return [
+      this.t('reports.stageQueued', {}, 'Queued'),
+      this.t('reports.stagePlanning', {}, 'Planning'),
+      this.t('reports.stageStreaming', {}, 'Streaming rows'),
+      this.t('reports.stageReady', {}, 'Ready')
+    ];
+  }
 
-  readonly timePresetOptions: readonly { value: TimePreset; label: string }[] = [
-    { value: 'all', label: 'Any time' },
-    { value: '24h', label: 'Last 24h' },
-    { value: '7d', label: 'Last 7 days' },
-    { value: '30d', label: 'Last 30 days' }
-  ];
+  get inspectorSteps(): string[] {
+    this.layout.locale();
+    return [
+      this.t('reports.stepAdmitted', {}, 'Admitted & Queued'),
+      this.t('reports.stepReplan', {}, 'Re-plan & Guard Check'),
+      this.t('reports.stepStreaming', {}, 'Streaming Cursor')
+    ];
+  }
 
-  readonly originOptions: readonly { value: string; label: string }[] = [
-    { value: 'all', label: 'All origins' },
-    { value: 'QUESTION', label: 'Chat question' },
-    { value: 'SAVED', label: 'Saved query' },
-    { value: 'SCHEDULE', label: 'Scheduled' }
-  ];
+  get timePresetOptions(): readonly { value: TimePreset; label: string }[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.presetAll', {}, 'Any time') },
+      { value: '24h', label: this.t('saved.preset24h', {}, 'Last 24h') },
+      { value: '7d', label: this.t('saved.preset7d', {}, 'Last 7 days') },
+      { value: '30d', label: this.t('saved.preset30d', {}, 'Last 30 days') }
+    ];
+  }
 
-  readonly formatOptions: readonly { value: 'all' | ReportFormat; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'csv', label: 'CSV' },
-    { value: 'xlsx', label: 'XLSX' }
-  ];
+  get originOptions(): readonly { value: string; label: string }[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('reports.allOrigins', {}, 'All origins') },
+      { value: 'QUESTION', label: this.t('reports.originQuestion', {}, 'Chat question') },
+      { value: 'SAVED', label: this.t('reports.originSaved', {}, 'Saved query') },
+      { value: 'SCHEDULE', label: this.t('reports.originSchedule', {}, 'Scheduled') }
+    ];
+  }
 
-  readonly expiryOptions: readonly { value: 'all' | 'active' | 'soon' | 'expired'; label: string }[] = [
-    { value: 'all', label: 'Any TTL' },
-    { value: 'active', label: 'Not expired' },
-    { value: 'soon', label: 'Expiring ≤ 24h' },
-    { value: 'expired', label: 'Expired' }
-  ];
+  get formatOptions(): readonly { value: 'all' | ReportFormat; label: string }[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('reports.all', {}, 'All') },
+      { value: 'csv', label: 'CSV' },
+      { value: 'xlsx', label: 'XLSX' }
+    ];
+  }
 
-  readonly rowPresets: readonly NumericRangePreset[] = [
-    { key: 'any', label: 'Any rows', min: null, max: null },
-    { key: 'sm', label: '< 10K', min: null, max: 10_000 },
-    { key: 'md', label: '10K–100K', min: 10_000, max: 100_000 },
-    { key: 'lg', label: '100K+', min: 100_000, max: null }
-  ];
+  get expiryOptions(): readonly { value: 'all' | 'active' | 'soon' | 'expired'; label: string }[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('reports.expiryAll', {}, 'Any TTL') },
+      { value: 'active', label: this.t('reports.expiryActive', {}, 'Not expired') },
+      { value: 'soon', label: this.t('reports.expirySoon', {}, 'Expiring ≤ 24h') },
+      { value: 'expired', label: this.t('reports.expiryExpired', {}, 'Expired') }
+    ];
+  }
 
-  readonly sizePresets: readonly NumericRangePreset[] = [
-    { key: 'any', label: 'Any size', min: null, max: null },
-    { key: 'sm', label: '< 1 MiB', min: null, max: 1 },
-    { key: 'md', label: '1–10 MiB', min: 1, max: 10 },
-    { key: 'lg', label: '10+ MiB', min: 10, max: null }
-  ];
+  get rowPresets(): readonly NumericRangePreset[] {
+    this.layout.locale();
+    return [
+      { key: 'any', label: this.t('reports.anyRows', {}, 'Any rows'), min: null, max: null },
+      { key: 'sm', label: '< 10K', min: null, max: 10_000 },
+      { key: 'md', label: '10K–100K', min: 10_000, max: 100_000 },
+      { key: 'lg', label: '100K+', min: 100_000, max: null }
+    ];
+  }
+
+  get sizePresets(): readonly NumericRangePreset[] {
+    this.layout.locale();
+    return [
+      { key: 'any', label: this.t('reports.anySize', {}, 'Any size'), min: null, max: null },
+      { key: 'sm', label: '< 1 MiB', min: null, max: 1 },
+      { key: 'md', label: '1–10 MiB', min: 1, max: 10 },
+      { key: 'lg', label: '10+ MiB', min: 10, max: null }
+    ];
+  }
 
   readonly statusOptions = computed<ReportStatusOption[]>(() => {
+    this.layout.locale();
     const s = this.reportService.summary();
     return [
-      { value: 'all', label: 'All statuses', count: s?.totalCount },
-      { value: 'ACTIVE', label: 'Active (live)', dot: 'acc', count: s?.activeCount },
-      { value: 'READY', label: 'Ready', dot: 'ok', count: s?.readyCount },
-      { value: 'GENERATING', label: 'Generating', dot: 'acc' },
-      { value: 'QUEUED', label: 'Queued', dot: 'info' },
-      { value: 'FAILED', label: 'Failed', dot: 'err', count: s?.failedCount },
-      { value: 'CANCELLED', label: 'Cancelled', dot: 'warn' },
-      { value: 'EXPIRED', label: 'Expired', dot: '' }
+      { value: 'all', label: this.t('reports.allStatuses', {}, 'All statuses'), count: s?.totalCount },
+      { value: 'ACTIVE', label: this.t('reports.statusActiveLive', {}, 'Active (live)'), dot: 'acc', count: s?.activeCount },
+      { value: 'READY', label: this.t('reports.statusReady', {}, 'Ready'), dot: 'ok', count: s?.readyCount },
+      { value: 'GENERATING', label: this.t('reports.statusGenerating', {}, 'Generating'), dot: 'acc' },
+      { value: 'QUEUED', label: this.t('reports.statusQueued', {}, 'Queued'), dot: 'info' },
+      { value: 'FAILED', label: this.t('reports.statusFailed', {}, 'Failed'), dot: 'err', count: s?.failedCount },
+      { value: 'CANCELLED', label: this.t('reports.statusCancelled', {}, 'Cancelled'), dot: 'warn' },
+      { value: 'EXPIRED', label: this.t('reports.statusExpired', {}, 'Expired'), dot: '' }
     ];
   });
 
   readonly kpiCards = computed<KpiCardView[]>(() => {
+    this.layout.locale();
     const s = this.reportService.summary();
     const list = this.reportService.reports();
     const activeCount = s?.activeCount ?? list.filter(isActiveReport).length;
@@ -191,37 +222,43 @@ export class ReportsPageComponent {
       {
         key: 'ACTIVE',
         pressed: curStatus === 'ACTIVE',
-        label: 'Running & Queued',
+        label: this.t('reports.kpiActiveLabel', {}, 'Running & Queued'),
         val: activeCount,
-        sub: activeCount > 0 ? 'Auto-polling every 2s' : 'Queue idle',
+        sub: activeCount > 0 ? this.t('reports.kpiActiveSubActive', {}, 'Auto-polling every 2s') : this.t('reports.kpiActiveSubIdle', {}, 'Queue idle'),
         cls: 'acc'
       },
       {
         key: 'READY',
         pressed: curStatus === 'READY',
-        label: 'Ready to Download',
+        label: this.t('reports.kpiReadyLabel', {}, 'Ready to Download'),
         val: readyCount,
-        sub: readyCount > 0 ? `${this.formatBytes(readyBytes)} total` : 'No ready files',
+        sub: readyCount > 0 ? this.t('reports.kpiReadySubReady', { size: this.formatBytes(readyBytes) }, `${this.formatBytes(readyBytes)} total`) : this.t('reports.kpiReadySubEmpty', {}, 'No ready files'),
         cls: 'ok'
       },
       {
         key: 'SOON',
         pressed: curExpiry === 'soon',
-        label: 'Expiring ≤ 24h',
+        label: this.t('reports.kpiSoonLabel', {}, 'Expiring ≤ 24h'),
         val: soonCount,
-        sub: soonCount > 0 ? 'Download before TTL' : 'All healthy',
+        sub: soonCount > 0 ? this.t('reports.kpiSoonSubWarn', {}, 'Download before TTL') : this.t('reports.kpiSoonSubOk', {}, 'All healthy'),
         cls: 'warn'
       },
       {
         key: 'FAILED',
         pressed: curStatus === 'FAILED',
-        label: 'Failed',
+        label: this.t('reports.kpiFailedLabel', {}, 'Failed'),
         val: failedCount,
-        sub: failedCount > 0 ? 'Needs review' : 'Zero failures',
+        sub: failedCount > 0 ? this.t('reports.kpiFailedSubWarn', {}, 'Needs review') : this.t('reports.kpiFailedSubOk', {}, 'Zero failures'),
         cls: 'err'
       }
     ];
   });
+
+  t(key: string, params: Record<string, unknown>, fallback: string): string {
+    if (!this.transloco) return fallback;
+    const value = this.transloco.translate(key, params);
+    return value && value !== key ? value : fallback;
+  }
 
   readonly activeJobs = computed<ReportStatusResponse[]>(() =>
     this.reportService.reports().filter(isActiveReport)
@@ -234,10 +271,10 @@ export class ReportsPageComponent {
     if (sort !== 'createdAt:desc' && sort !== 'createdAt:asc') {
       const label =
         sort === 'byteSize:desc'
-          ? 'Largest files'
+          ? this.t('reports.largestFiles', {}, 'Largest files')
           : sort === 'rowCount:desc'
-            ? 'Most rows'
-            : 'Expiring soonest';
+            ? this.t('reports.mostRows', {}, 'Most rows')
+            : this.t('reports.expiringSoonest', {}, 'Expiring soonest');
       return [{ label, items }];
     }
     const groups: ReportFeedGroup[] = [];
@@ -256,22 +293,52 @@ export class ReportsPageComponent {
   });
 
   readonly createdButtonLabel = computed(() => {
+    this.layout.locale();
     const preset = this.reportService.createdPreset();
-    if (preset !== 'all') return `Last ${preset}`;
+    if (preset !== 'all') return this.t('reports.lastPreset', { preset }, `Last ${preset}`);
     if (this.reportService.createdFrom() || this.reportService.createdTo()) {
-      return 'Custom date';
+      return this.t('reports.customDate', {}, 'Custom date');
     }
-    return 'Created';
+    return this.t('reports.chipCreated', {}, 'Created');
   });
 
-  readonly statusButtonMeta = computed(() => STATUS_META[this.reportService.status()] ?? STATUS_META['all']);
-  readonly statusButtonLabel = computed(() =>
-    this.reportService.status() !== 'all' ? `Status: ${this.statusButtonMeta().short}` : 'Status'
-  );
-  readonly originButtonLabel = computed(() => {
-    const origin = this.reportService.origin();
-    return origin !== 'all' ? `Origin: ${ORIGIN_LABELS[origin] ?? origin}` : 'Origin';
+  readonly statusButtonMeta = computed(() => ({ dot: STATUS_DOTS[this.reportService.status()] ?? '' }));
+  readonly statusButtonLabel = computed(() => {
+    this.layout.locale();
+    const st = this.reportService.status();
+    return st !== 'all'
+      ? this.t('reports.statusWithShort', { value: this.statusShortLabel(st) }, `Status: ${this.statusShortLabel(st)}`)
+      : this.t('reports.chipStatus', {}, 'Status');
   });
+  readonly originButtonLabel = computed(() => {
+    this.layout.locale();
+    const origin = this.reportService.origin();
+    return origin !== 'all'
+      ? this.t('reports.originWithValue', { value: this.originLabel(origin) }, `Origin: ${this.originLabel(origin)}`)
+      : this.t('reports.chipOrigin', {}, 'Origin');
+  });
+
+  private statusShortLabel(status: string): string {
+    switch (status) {
+      case 'ACTIVE': return this.t('reports.statusActive', {}, 'Active');
+      case 'READY': return this.t('reports.statusReady', {}, 'Ready');
+      case 'GENERATING': return this.t('reports.statusGenerating', {}, 'Generating');
+      case 'QUEUED': return this.t('reports.statusQueued', {}, 'Queued');
+      case 'FAILED': return this.t('reports.statusFailed', {}, 'Failed');
+      case 'CANCELLED': return this.t('reports.statusCancelled', {}, 'Cancelled');
+      case 'EXPIRED': return this.t('reports.statusExpired', {}, 'Expired');
+      default: return status;
+    }
+  }
+
+  private originLabel(origin: string): string {
+    switch (origin) {
+      case 'QUESTION': return this.t('reports.chat', {}, 'Chat');
+      case 'SAVED': return this.t('reports.savedQuery', {}, 'Saved query');
+      case 'SCHEDULE': return this.t('reports.scheduled', {}, 'Scheduled');
+      default: return origin;
+    }
+  }
 
   readonly currentRowPreset = computed(
     () =>
@@ -308,29 +375,29 @@ export class ReportsPageComponent {
   );
 
   readonly activeChips = computed<ActiveReportChip[]>(() => {
+    this.layout.locale();
     const r = this.reportService;
     const chips: ActiveReportChip[] = [];
     if (r.filter().trim()) {
-      chips.push({ key: 'q', k: 'Search', v: `“${r.filter().trim()}”`, target: 'search' });
+      chips.push({ key: 'q', k: this.t('reports.chipSearch', {}, 'Search'), v: `“${r.filter().trim()}”`, target: 'search' });
     }
     if (r.createdActive()) {
       chips.push({
         key: 'created',
-        k: 'Created',
+        k: this.t('reports.chipCreated', {}, 'Created'),
         v:
           r.createdPreset() !== 'all'
-            ? `Last ${r.createdPreset()}`
-            : `${formatShortLocalDateTime(r.createdFrom())} → ${formatShortLocalDateTime(r.createdTo())}`,
+            ? this.t('reports.lastPreset', { preset: r.createdPreset() }, `Last ${r.createdPreset()}`)
+            : `${formatShortLocalDateTime(r.createdFrom(), this.layout.formatLocale())} → ${formatShortLocalDateTime(r.createdTo(), this.layout.formatLocale())}`,
         target: 'pop:created'
       });
     }
     if (r.status() !== 'all') {
       const st = r.status();
-      const sm = STATUS_META[st] ?? { short: st };
       chips.push({
         key: 'status',
-        k: 'Status',
-        v: sm.short,
+        k: this.t('reports.chipStatus', {}, 'Status'),
+        v: this.statusShortLabel(st),
         cls: st === 'FAILED' ? 'err' : st === 'CANCELLED' ? 'warn' : '',
         target: 'pop:status'
       });
@@ -338,34 +405,38 @@ export class ReportsPageComponent {
     if (r.origin() !== 'all') {
       chips.push({
         key: 'origin',
-        k: 'Origin',
-        v: ORIGIN_LABELS[r.origin()] ?? r.origin(),
+        k: this.t('reports.chipOrigin', {}, 'Origin'),
+        v: this.originLabel(r.origin()),
         target: 'pop:origin'
       });
     }
     if (r.format() !== 'all') {
-      chips.push({ key: 'format', k: 'Format', v: r.format().toUpperCase(), target: 'drawer:rep-sec-format' });
+      chips.push({ key: 'format', k: this.t('reports.chipFormat', {}, 'Format'), v: r.format().toUpperCase(), target: 'drawer:rep-sec-format' });
     }
     if (r.expiry() !== 'all') {
       const exp = r.expiry();
-      const expLbl = exp === 'active' ? 'Not expired' : exp === 'soon' ? 'Expiring ≤ 24h' : 'Expired';
+      const expLbl = exp === 'active'
+        ? this.t('reports.expiryActive', {}, 'Not expired')
+        : exp === 'soon'
+          ? this.t('reports.expirySoon', {}, 'Expiring ≤ 24h')
+          : this.t('reports.expiryExpired', {}, 'Expired');
       chips.push({
         key: 'expiry',
-        k: 'TTL',
+        k: this.t('reports.chipTtl', {}, 'TTL'),
         v: expLbl,
         cls: exp === 'soon' ? 'warn' : '',
         target: 'drawer:rep-sec-expiry'
       });
     }
     if (r.minRows() !== null || r.maxRows() !== null) {
-      const minText = r.minRows() !== null ? r.minRows()!.toLocaleString() : '0';
-      const maxText = r.maxRows() !== null ? r.maxRows()!.toLocaleString() : '∞';
-      chips.push({ key: 'rows', k: 'Rows', v: `${minText}–${maxText}`, target: 'drawer:rep-sec-rows' });
+      const minText = r.minRows() !== null ? this.layout.formatNumber(r.minRows()) : '0';
+      const maxText = r.maxRows() !== null ? this.layout.formatNumber(r.maxRows()) : '∞';
+      chips.push({ key: 'rows', k: this.t('reports.chipRows', {}, 'Rows'), v: `${minText}–${maxText}`, target: 'drawer:rep-sec-rows' });
     }
     if (r.minMb() !== null || r.maxMb() !== null) {
       chips.push({
         key: 'mb',
-        k: 'Size',
+        k: this.t('reports.chipSize', {}, 'Size'),
         v: `${r.minMb() ?? '0'}–${r.maxMb() ?? '∞'} MiB`,
         target: 'drawer:rep-sec-size'
       });
@@ -374,15 +445,17 @@ export class ReportsPageComponent {
   });
 
   readonly matchReadout = computed(() => {
+    this.layout.locale();
     const total = this.reportService.total();
     const shown = this.reportService.reports().length;
-    if (total === 0) return '0 matches';
-    return `Showing ${shown} of ${total}`;
+    if (total === 0) return this.t('reports.matchZero', {}, '0 matches');
+    return this.t('reports.matchPartial', { shown, total }, `Showing ${shown} of ${total}`);
   });
 
   readonly drawerApplyLabel = computed(() => {
+    this.layout.locale();
     const total = this.reportService.total();
-    return `Show ${total} ${total === 1 ? 'report' : 'reports'}`;
+    return this.t('reports.drawerShow', { total }, `Show ${total} ${total === 1 ? 'report' : 'reports'}`);
   });
 
   readonly scopedSavedQueryName = computed(() => {
@@ -880,11 +953,17 @@ export class ReportsPageComponent {
   expiresLabel(report: ReportStatusResponse): string {
     if (!report.expiresAt) return '—';
     const rem = new Date(report.expiresAt).getTime() - Date.now();
-    if (rem <= 0) return 'Expired';
+    if (rem <= 0) return this.t('reports.statusExpired', {}, 'Expired');
     const hours = Math.round(rem / HOUR_MS);
-    if (hours < 24) return hours <= 1 ? 'Expires < 1h' : `Expires in ${hours}h`;
+    if (hours < 24) {
+      return hours <= 1
+        ? this.t('reports.expiresLessHour', {}, 'Expires < 1h')
+        : this.t('reports.expiresInHours', { hours }, `Expires in ${hours}h`);
+    }
     const days = Math.round(rem / DAY_MS);
-    return days === 0 ? 'Expires today' : `Expires in ${days}d`;
+    return days === 0
+      ? this.t('reports.expiresToday', {}, 'Expires today')
+      : this.t('reports.expiresInDays', { days }, `Expires in ${days}d`);
   }
 
   emblemClass(report: ReportStatusResponse): string {
@@ -895,19 +974,19 @@ export class ReportsPageComponent {
 
   statusPill(report: ReportStatusResponse): { label: string; cls: string } {
     if (report.status === 'READY' && this.isExpired(report)) {
-      return { label: 'Expired', cls: '' };
+      return { label: this.t('reports.statusExpired', {}, 'Expired'), cls: '' };
     }
     switch (report.status) {
       case 'READY':
-        return { label: 'Ready', cls: 'ok' };
+        return { label: this.t('reports.statusReady', {}, 'Ready'), cls: 'ok' };
       case 'FAILED':
-        return { label: 'Failed', cls: 'err' };
+        return { label: this.t('reports.statusFailed', {}, 'Failed'), cls: 'err' };
       case 'GENERATING':
-        return { label: 'Generating', cls: 'acc' };
+        return { label: this.t('reports.statusGenerating', {}, 'Generating'), cls: 'acc' };
       case 'QUEUED':
-        return { label: 'Queued', cls: 'info' };
+        return { label: this.t('reports.statusQueued', {}, 'Queued'), cls: 'info' };
       case 'CANCELLED':
-        return { label: 'Cancelled', cls: 'warn' };
+        return { label: this.t('reports.statusCancelled', {}, 'Cancelled'), cls: 'warn' };
       default:
         return { label: report.status, cls: '' };
     }
@@ -941,26 +1020,18 @@ export class ReportsPageComponent {
   }
 
   formatCount(count: number | null | undefined): string {
-    if (count === undefined || count === null) return '—';
-    return count.toLocaleString();
+    return this.layout.formatNumber(count);
   }
 
   formatDate(iso: string | null | undefined): string {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '—';
-    try {
-      return new Intl.DateTimeFormat('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23'
-      }).format(d);
-    } catch {
-      return d.toLocaleString();
-    }
+    return this.layout.formatDateTime(iso, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    });
   }
 
   timeAgo(iso: string | null | undefined): string {
@@ -968,24 +1039,24 @@ export class ReportsPageComponent {
     const then = new Date(iso).getTime();
     if (Number.isNaN(then)) return '';
     const mins = Math.floor(Math.max(0, Date.now() - then) / 60_000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return this.t('common.justNow', {}, 'just now');
+    if (mins < 60) return this.t('common.minutesAgo', { count: mins }, `${mins}m ago`);
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
+    if (hours < 24) return this.t('common.hoursAgo', { count: hours }, `${hours}h ago`);
+    return this.t('common.daysAgo', { count: Math.floor(hours / 24) }, `${Math.floor(hours / 24)}d ago`);
   }
 
   private dateBucket(iso: string): string {
     const then = new Date(iso).getTime();
-    if (Number.isNaN(then)) return 'Older';
+    if (Number.isNaN(then)) return this.t('reports.bucketOlder', {}, 'Older');
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    if (then >= startOfToday) return 'Today';
+    if (then >= startOfToday) return this.t('reports.bucketToday', {}, 'Today');
     const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
-    if (then >= startOfYesterday) return 'Yesterday';
+    if (then >= startOfYesterday) return this.t('reports.bucketYesterday', {}, 'Yesterday');
     const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
-    if (then >= startOfWeek) return 'This week';
-    return 'Older';
+    if (then >= startOfWeek) return this.t('reports.bucketThisWeek', {}, 'This week');
+    return this.t('reports.bucketOlder', {}, 'Older');
   }
 
   private ensureDialogOpen(dlg: HTMLDialogElement | undefined): void {

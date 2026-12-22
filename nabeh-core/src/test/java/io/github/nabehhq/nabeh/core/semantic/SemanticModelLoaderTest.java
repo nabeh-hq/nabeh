@@ -185,10 +185,10 @@ class SemanticModelLoaderTest {
 
         String prompt = renderer.render(model);
 
-        assertThat(prompt).contains("Target SQL Dialect: `H2`").contains("English Data Storage")
-                .contains("Entity Literal Translation").contains("orders").contains("order_id")
-                .contains("shipping_city").contains("Cairo").doesNotContain("internal_audit_token") // Denied column
-                                                                                                    // omitted!
+        assertThat(prompt).contains("Target SQL Dialect: `H2`").contains("Data Storage Language").contains("English")
+                .contains("orders").contains("order_id").contains("shipping_city").contains("Cairo")
+                .doesNotContain("internal_audit_token") // Denied column
+                                                        // omitted!
                 .contains("Total revenue in October 2026").contains("revenue");
 
         String temporalContext = renderer.renderTemporalContext("UTC");

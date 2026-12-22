@@ -5,12 +5,12 @@
       [text]="true"
       [rounded]="true"
       (onClick)="layout.togglePanel()"
-      [ariaLabel]="layout.panelCollapsed() ? 'Open sidebar' : 'Close sidebar'">
+      [ariaLabel]="(layout.panelCollapsed() ? 'common.openSidebar' : 'common.closeSidebar') | transloco">
       <nabeh-icon name="panel"></nabeh-icon>
     </p-button>
   }
 
-  <span class="db-chip" title="Name and dialect come from the connected schema">
+  <span class="db-chip" [title]="'common.dbChipTooltip' | transloco">
     <i class="pi pi-database"></i>
     <strong>{{ schemaService.catalog() }}</strong>
     <span class="db-dialect">{{ schemaService.dialect() }}</span>
@@ -19,22 +19,22 @@
   <h1 class="top-title">
     @switch (layout.view()) {
       @case ('chat') { {{ chatService.conversationTitle() }} }
-      @case ('catalog') { Catalog }
-      @case ('saved') { Saved queries }
-      @case ('scheduled') { Schedules }
-      @case ('reports') { Reports }
-      @default { Setup }
+      @case ('catalog') { {{ 'nav.catalog' | transloco }} }
+      @case ('saved') { {{ 'nav.savedQueries' | transloco }} }
+      @case ('scheduled') { {{ 'nav.schedules' | transloco }} }
+      @case ('reports') { {{ 'nav.reports' | transloco }} }
+      @default { {{ 'nav.setup' | transloco }} }
     }
   </h1>
   @if (layout.view() === 'chat' && chatService.memoryEnabled()) {
-    <p-button styleClass="search-btn" [text]="true" [disabled]="chatService.isStreaming()" title="Earlier messages stay in this chat. The next question will not use them." (onClick)="chatService.clearContext()">
-      Clear context
+    <p-button styleClass="search-btn" [text]="true" [disabled]="chatService.isStreaming()" [title]="'common.clearContextTooltip' | transloco" (onClick)="chatService.clearContext()">
+      {{ 'common.clearContext' | transloco }}
     </p-button>
   }
 
   <p-button styleClass="search-btn" [text]="true" (onClick)="layout.paletteOpen.set(true)">
     <nabeh-icon name="search"></nabeh-icon>
-    <span>Search</span>
+    <span>{{ 'common.search' | transloco }}</span>
     <kbd>⌘K</kbd>
   </p-button>
 
@@ -42,6 +42,6 @@
     <nabeh-notification-popover />
   }
 
-  <p-button styleClass="icon-btn account-btn" [text]="true" [rounded]="true" icon="pi pi-user" (onClick)="account.toggle($event)" ariaLabel="Account and preferences" />
+  <p-button styleClass="icon-btn account-btn" [text]="true" [rounded]="true" icon="pi pi-user" (onClick)="account.toggle($event)" [ariaLabel]="'common.accountAndPreferences' | transloco" />
   <p-menu #account [popup]="true" [model]="accountItems()" appendTo="body" />
 </header>

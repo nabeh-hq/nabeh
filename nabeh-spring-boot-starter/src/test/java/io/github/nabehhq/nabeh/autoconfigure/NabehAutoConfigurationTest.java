@@ -29,6 +29,7 @@ import io.github.nabehhq.nabeh.core.memory.NabehConversationMemory;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
 import io.github.nabehhq.nabeh.core.semantic.linking.KeywordSchemaLinker;
 import io.github.nabehhq.nabeh.core.semantic.linking.SchemaLinker;
+import io.github.nabehhq.nabeh.i18n.NabehI18nAutoConfiguration;
 import io.github.nabehhq.nabeh.linking.VectorSchemaLinker;
 import io.github.nabehhq.nabeh.pipeline.SqlCandidateExtractor;
 import io.github.nabehhq.nabeh.web.NabehChatController;
@@ -39,8 +40,9 @@ import static org.mockito.Mockito.mock;
 
 class NabehAutoConfigurationTest {
 
-    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner().withConfiguration(
-            AutoConfigurations.of(NabehAutoConfiguration.class, NabehActuatorAutoConfiguration.class));
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(NabehI18nAutoConfiguration.class, NabehAutoConfiguration.class,
+                    NabehActuatorAutoConfiguration.class));
 
     @Test
     void disabledWhenPropertyFalse() {
@@ -118,7 +120,9 @@ class NabehAutoConfigurationTest {
 
     @Test
     void autoConfiguresWebWhenServletEnvironment() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(NabehAutoConfiguration.class))
+        new WebApplicationContextRunner()
+                .withConfiguration(
+                        AutoConfigurations.of(NabehI18nAutoConfiguration.class, NabehAutoConfiguration.class))
                 .withUserConfiguration(SingleChatModelConfig.class)
                 .withPropertyValues("nabeh.datasource.url=jdbc:h2:mem:web_test",
                         "nabeh.semantic.files=classpath:test-semantic.yaml")
@@ -130,7 +134,9 @@ class NabehAutoConfigurationTest {
 
     @Test
     void webBacksOffWhenPropertyFalse() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(NabehAutoConfiguration.class))
+        new WebApplicationContextRunner()
+                .withConfiguration(
+                        AutoConfigurations.of(NabehI18nAutoConfiguration.class, NabehAutoConfiguration.class))
                 .withUserConfiguration(SingleChatModelConfig.class)
                 .withPropertyValues("nabeh.datasource.url=jdbc:h2:mem:web_disabled_test",
                         "nabeh.semantic.files=classpath:test-semantic.yaml", "nabeh.web.enabled=false")

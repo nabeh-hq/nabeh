@@ -1,10 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import { CsrfService } from './csrf.service';
+import { LayoutService } from './layout.service';
+import { selectPageSummaryKey } from './page-summary';
 import { ChatMessage, FeedbackRequest, PageInfo, QueryResult } from '../models/nabeh.models';
-import { isArabic } from '../../shared/directives/arabic.directive';
 
 export interface PipelineStageInfo {
   stage: string;
@@ -26,6 +28,8 @@ export class ChatService {
   private readonly api = inject(ApiService);
   private readonly csrfService = inject(CsrfService);
   private readonly http = inject(HttpClient);
+  private readonly layout = inject(LayoutService);
+  private readonly transloco = inject(TranslocoService, { optional: true });
 
   readonly messages = signal<ChatMessage[]>([this.createWelcomeMessage()]);
   readonly isStreaming = signal<boolean>(false);
@@ -53,7 +57,13 @@ export class ChatService {
     if (!text) return null;
     return text.length > 80 ? text.slice(0, 80) : text;
   });
-  readonly conversationTitle = computed(() => this.customConversationTitle() ?? 'New chat');
+  readonly conversationTitle = computed(() => {
+    const custom = this.customConversationTitle();
+    if (custom) return custom;
+    // Track active locale so default title updates live when switching languages.
+    this.layout.locale();
+    return this.t('common.newChat', {}, 'New chat');
+  });
   constructor() {
     void this.loadHistoryCapabilities();
   }
@@ -66,64 +76,25 @@ export class ChatService {
     this.abortController?.abort();
   }
 
-  private static readonly DETERMINISTIC_CONTINUATION_RE =
-    /^(?:Showing rows \d+[–-]\d+|Showing the final \d+ rows \(\d+[–-]\d+|Showing all \d+ matching rows\.|عرض الصفوف \d+[–-]\d+|عرض آخر \d+ صفاً \(الصفوف \d+[–-]\d+|عرض جميع الصفوف \(\d+ صفاً\)\.)/;
-
-  private isDeterministicContinuationAnswer(answer: string | null | undefined): answer is string {
-    return !!answer && ChatService.DETERMINISTIC_CONTINUATION_RE.test(answer.trim());
+  private t(key: string, params: Record<string, unknown>, fallback: string): string {
+    if (!this.transloco) return fallback;
+    const translated = this.transloco.translate(key, params);
+    return translated && translated !== key ? translated : fallback;
   }
 
-  private extractCapLimit(answer: string | null | undefined): number | null {
-    if (!answer) return null;
-    const match = answer.match(/(?:Interactive chat is capped at |الحد الأقصى للعرض التفاعلي هو )(\d+)/);
-    return match ? Number(match[1]) : null;
-  }
-
-  private formatContinuationSummary(
-    ar: boolean,
-    offset: number,
-    returnedCount: number,
-    totalRowCount: number | null,
-    hasMore: boolean,
-    capReached: boolean,
-    reportRecommended: boolean,
-    maxOffset: number
-  ): string {
-    const start = offset + 1;
-    const end = offset + returnedCount;
-    if (capReached) {
-      const totalPartAr = totalRowCount != null ? ` من أصل ${totalRowCount}` : '';
-      const totalPartEn = totalRowCount != null ? ` of ${totalRowCount}` : '';
-      if (ar) {
-        return reportRecommended
-          ? `عرض الصفوف ${start}–${end}${totalPartAr}. الحد الأقصى للعرض التفاعلي هو ${maxOffset} صف — يمكنك تصدير تقرير كامل (CSV/XLSX) للحصول على جميع النتائج.`
-          : `عرض الصفوف ${start}–${end}${totalPartAr}. الحد الأقصى للعرض التفاعلي هو ${maxOffset} صف — يمكنك تضييق شروط البحث أو تجميع النتائج لعرض بيانات أكثر.`;
-      }
-      return reportRecommended
-        ? `Showing rows ${start}–${end}${totalPartEn}. Interactive chat is capped at ${maxOffset} rows — run a full report (CSV/XLSX) to export all rows.`
-        : `Showing rows ${start}–${end}${totalPartEn}. Interactive chat is capped at ${maxOffset} rows — narrow your filters or aggregate the query to inspect more data.`;
+  private async translateInLang(
+    lang: string,
+    key: string,
+    params: Record<string, unknown>,
+    fallback: string
+  ): Promise<string> {
+    if (!this.transloco) return fallback;
+    try {
+      const value = await firstValueFrom(this.transloco.selectTranslate(key, params, lang));
+      return value && value !== key ? value : fallback;
+    } catch {
+      return fallback;
     }
-    if (!hasMore) {
-      if (offset === 0) {
-        return ar ? `عرض جميع الصفوف (${returnedCount} صفاً).` : `Showing all ${returnedCount} matching rows.`;
-      }
-      if (ar) {
-        return totalRowCount != null
-          ? `عرض آخر ${returnedCount} صفاً (الصفوف ${start}–${end} من أصل ${totalRowCount}).`
-          : `عرض آخر ${returnedCount} صفاً (الصفوف ${start}–${end}).`;
-      }
-      return totalRowCount != null
-        ? `Showing the final ${returnedCount} rows (${start}–${end} of ${totalRowCount}).`
-        : `Showing the final ${returnedCount} rows (${start}–${end}).`;
-    }
-    if (ar) {
-      return totalRowCount != null
-        ? `عرض الصفوف ${start}–${end} من أصل ${totalRowCount}. اكتب «المزيد» أو «التالي» لعرض الدفعة التالية.`
-        : `عرض الصفوف ${start}–${end} (توجد نتائج إضافية). اكتب «المزيد» أو «التالي» للمتابعة.`;
-    }
-    return totalRowCount != null
-      ? `Showing rows ${start}–${end} of ${totalRowCount}. Say "more" or "next" to view the next batch.`
-      : `Showing rows ${start}–${end} (more rows available). Say "more" or "next" to continue.`;
   }
 
   private generateConversationId(): string {
@@ -222,7 +193,7 @@ export class ChatService {
 
     this.isStreaming.set(true);
     this.stageLog.set([]);
-    this.currentStage.set({ stage: 'STARTING', detail: 'Connecting to Nabeh pipeline...' });
+    this.currentStage.set({ stage: 'STARTING', detail: this.t('chat.connecting', {}, 'Connecting to Nabeh pipeline...') });
     this.abortController?.abort();
     this.abortController = new AbortController();
 
@@ -236,7 +207,8 @@ export class ChatService {
           fastMode: this.fastMode(),
           useCache: this.useCache(),
           conversationId: this.conversationId(),
-          synthesizeAnswer
+          synthesizeAnswer,
+          locale: this.layout.locale()
         })
       });
 
@@ -248,13 +220,13 @@ export class ChatService {
       }
 
       if (!response.ok) {
-        let errorData: { code: string; message: string };
+        let errorData: { code: string; message: string; details?: Record<string, unknown> | null };
         try {
           errorData = await response.json();
         } catch {
           errorData = { code: 'HTTP_' + response.status, message: response.statusText };
         }
-        this.addErrorMessage(errorData.code, errorData.message);
+        this.addErrorMessage(errorData.code, errorData.message, errorData.details ?? null);
         return;
       }
 
@@ -320,7 +292,7 @@ export class ChatService {
       }
       dispatchEvent();
       if (!receivedResult && !receivedError) {
-        this.addErrorMessage('NO_RESPONSE', 'The query finished without returning a result or error.');
+        this.addErrorMessage('NO_RESPONSE', this.t('chat.noResponse', {}, 'The query finished without returning a result or error.'));
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') {
@@ -364,7 +336,11 @@ export class ChatService {
         }
       } else if (event === 'error' || data.code !== undefined) {
         this.currentStage.set(null);
-        this.addErrorMessage(data.code || 'QUERY_FAILED', data.message || 'An error occurred while processing your request.');
+        this.addErrorMessage(
+          data.code || 'QUERY_FAILED',
+          data.message || 'An error occurred while processing your request.',
+          data.details ?? null
+        );
       }
     } catch (e) {
       console.error('Failed to parse SSE data:', e, dataString);
@@ -403,11 +379,11 @@ export class ChatService {
     this.messages.update(msgs => [...msgs, assistantMsg]);
   }
 
-  private addErrorMessage(code: string, message: string): void {
+  private addErrorMessage(code: string, message: string, details: Record<string, unknown> | null = null): void {
     const errorMsg: ChatMessage = {
       id: 'error-' + Date.now(),
       role: 'assistant',
-      error: { code, message },
+      error: { code, message, details },
       timestamp: new Date()
     };
     this.messages.update(msgs => [...msgs, errorMsg]);
@@ -478,6 +454,63 @@ export class ChatService {
 
     try {
       const pageResult = await firstValueFrom(this.api.askPage({ cursor, synthesizeAnswer: false }));
+      const latestMsg = this.messages().find(m => m.id === messageId);
+      let translatedSummary: string | null = null;
+      if (latestMsg?.result) {
+        const prevRes = latestMsg.result;
+        const prevPag = prevRes.pagination ?? null;
+        const incomingPag = pageResult.pagination ?? null;
+        const prevOffset = prevPag?.offset ?? 0;
+        const incomingOffset = incomingPag?.offset ?? 0;
+        const contiguousPrefix =
+          !append &&
+          incomingPag !== null &&
+          incomingOffset < prevOffset &&
+          incomingOffset + pageResult.rows.length >= prevOffset;
+        const prefixCount = contiguousPrefix
+          ? Math.max(0, Math.min(pageResult.rows.length, prevOffset - incomingOffset))
+          : 0;
+        const mergedRowsCount = append
+          ? prevRes.rows.length + pageResult.rows.length
+          : contiguousPrefix
+            ? prefixCount + prevRes.rows.length
+            : pageResult.rows.length;
+        const mergedOffset = append ? prevOffset : incomingOffset;
+        const mergedHasMore = contiguousPrefix
+          ? (prevPag?.hasMore ?? incomingPag?.hasMore ?? false)
+          : (incomingPag?.hasMore ?? false);
+        const mergedCapReached = contiguousPrefix
+          ? (prevPag?.capReached ?? false)
+          : (incomingPag?.capReached ?? false);
+        const mergedReportRecommended = contiguousPrefix
+          ? (prevPag?.reportRecommended ?? incomingPag?.reportRecommended ?? false)
+          : (incomingPag?.reportRecommended ?? false) || (!!prevPag?.reportRecommended && mergedHasMore);
+        const mergedTotalRowCount =
+          pageResult.totalRowCount !== undefined ? pageResult.totalRowCount : prevRes.totalRowCount;
+        const resolvedMaxOffset =
+          incomingPag?.maxOffset ??
+          prevPag?.maxOffset ??
+          (incomingPag?.capReached ? incomingOffset + pageResult.rows.length : mergedOffset + mergedRowsCount);
+        if (prevPag?.continuation && prevPag.deterministicSummary === true && mergedRowsCount > 0) {
+          const summaryKey = selectPageSummaryKey(
+            mergedOffset,
+            mergedRowsCount,
+            mergedHasMore,
+            mergedCapReached,
+            mergedReportRecommended,
+            mergedTotalRowCount != null
+          );
+          const lang = prevRes.language || this.layout.locale();
+          const params: Record<string, unknown> = {
+            start: mergedOffset + 1,
+            end: mergedOffset + mergedRowsCount,
+            returnedCount: mergedRowsCount,
+            total: mergedTotalRowCount ?? 0,
+            maxOffset: resolvedMaxOffset
+          };
+          translatedSummary = await this.translateInLang(lang, summaryKey, params, prevRes.answer ?? '');
+        }
+      }
       this.messages.update(msgs =>
         msgs.map(m => {
           if (m.id !== messageId || !m.result) return m;
@@ -511,6 +544,10 @@ export class ChatService {
           const mergedReportRecommended = contiguousPrefix
             ? (prevPag?.reportRecommended ?? incomingPag?.reportRecommended ?? false)
             : (incomingPag?.reportRecommended ?? false) || (!!prevPag?.reportRecommended && mergedHasMore);
+          const resolvedMaxOffset =
+            incomingPag?.maxOffset ??
+            prevPag?.maxOffset ??
+            (incomingPag?.capReached ? incomingOffset + pageResult.rows.length : null);
           const mergedPagination: PageInfo | null = incomingPag
             ? {
                 ...incomingPag,
@@ -520,28 +557,16 @@ export class ChatService {
                 hasMore: mergedHasMore,
                 capReached: mergedCapReached,
                 reportRecommended: mergedReportRecommended,
+                deterministicSummary: prevPag?.deterministicSummary ?? incomingPag.deterministicSummary ?? null,
+                maxOffset: resolvedMaxOffset,
+                boundaryCode: null,
                 rootSql: incomingPag.rootSql ?? prevPag?.rootSql ?? null,
                 rootQuestion: incomingPag.rootQuestion ?? prevPag?.rootQuestion ?? null
               }
             : null;
           const mergedTotalRowCount =
             pageResult.totalRowCount !== undefined ? pageResult.totalRowCount : prevRes.totalRowCount;
-          const resolvedMaxOffset = incomingPag?.capReached
-            ? incomingOffset + pageResult.rows.length
-            : (this.extractCapLimit(prevRes.answer) ?? mergedOffset + mergedRows.length);
-          const mergedAnswer =
-            prevPag?.continuation && this.isDeterministicContinuationAnswer(prevRes.answer) && mergedRows.length > 0
-              ? this.formatContinuationSummary(
-                  isArabic(prevRes.answer),
-                  mergedOffset,
-                  mergedRows.length,
-                  mergedTotalRowCount ?? null,
-                  mergedHasMore,
-                  mergedCapReached,
-                  mergedReportRecommended,
-                  resolvedMaxOffset
-                )
-              : prevRes.answer;
+          const mergedAnswer = translatedSummary !== null ? translatedSummary : prevRes.answer;
           const mergedResult: QueryResult = {
             ...prevRes,
             answer: mergedAnswer,
@@ -561,7 +586,7 @@ export class ChatService {
         ? null
         : err instanceof HttpErrorResponse && typeof err.error?.message === 'string' && err.error.message.trim()
           ? err.error.message.trim()
-          : 'Could not load more rows. Please try again.';
+          : this.t('common.couldNotLoadRows', {}, 'Could not load more rows. Please try again.');
       this.messages.update(msgs =>
         msgs.map(m => (m.id === messageId ? { ...m, loadingPage: false, cursorExpired: expired, pageError } : m))
       );
@@ -729,7 +754,11 @@ export class ChatService {
     return {
       id: 'context-' + Date.now(),
       role: 'note',
-      text: 'Context cleared. Earlier messages stay in this chat and are not sent with new questions.',
+      text: this.t(
+        'chat.contextClearedNote',
+        {},
+        'Context cleared. Earlier messages stay in this chat and are not sent with new questions.'
+      ),
       timestamp: new Date()
     };
   }

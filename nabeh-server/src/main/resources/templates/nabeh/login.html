@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<html th:lang="${lang}" th:dir="${dir}" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='system-ui,sans-serif' font-size='18' font-weight='700' fill='%23fff'%3EN%3C/text%3E%3C/svg%3E"/>
-  <title>Nabeh — Sign In</title>
+  <title th:text="${login.title}">Nabeh — Sign In</title>
   <style>
     /* Self-contained on purpose: the Angular bundle's fingerprinted styles-HASH.css
        is an unpredictable path and must not be referenced from a server template. */
@@ -32,7 +32,13 @@
                   border-radius:20px; padding:2.25rem;
                   width:min(420px,90vw);
                   box-shadow:0 24px 48px -20px rgb(15 23 42 / 28%); }
-    .login-card h2 { margin:0 0 1.5rem; font-size:1.35rem; letter-spacing:-0.02em; }
+    .card-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.5rem; }
+    .login-card h2 { margin:0; font-size:1.35rem; letter-spacing:-0.02em; }
+    .lang-switcher { display:flex; align-items:center; gap:.35rem; flex-wrap:wrap; }
+    .lang-link { font-size:.78rem; padding:.22rem .55rem; border-radius:999px;
+                 border:1px solid var(--login-border); color:var(--login-muted);
+                 text-decoration:none; }
+    .lang-link.active { border-color:var(--login-primary); color:var(--login-primary); font-weight:600; }
     .field { display:flex; flex-direction:column; gap:.4rem; margin-bottom:1.2rem; }
     .field label { font-size:.8125rem; font-weight:600; }
     .field input { padding:.7rem .9rem; border:1px solid var(--login-border);
@@ -53,29 +59,38 @@
 </head>
 <body>
   <div class="login-card">
-    <h2>🌟 Nabeh Sign In</h2>
+    <div class="card-header">
+      <h2 th:text="${'🌟 ' + login.heading}">Nabeh Sign In</h2>
+      <nav class="lang-switcher" th:if="${#lists.size(locales) > 1}" aria-label="Language">
+        <a th:each="loc : ${locales}"
+           th:href="@{${switcherPath}(lang=${loc.tag()})}"
+           th:text="${loc.nativeName()}"
+           th:classappend="${loc.tag() == lang} ? ' active' : ''"
+           class="lang-link">English</a>
+      </nav>
+    </div>
 
-    <div class="error-msg" th:if="${loginError}" role="alert">
+    <div class="error-msg" th:if="${loginError}" role="alert" th:text="${login.invalidCredentials}">
       Invalid credentials. Please try again.
     </div>
 
-    <form th:action="@{/nabeh/login}" method="post">
+    <form th:action="@{${loginActionPath}}" method="post">
       <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
       <div class="field">
-        <label for="username">Username</label>
+        <label for="username" th:text="${login.username}">Username</label>
         <input id="username" type="text" name="username" autocomplete="username" required autofocus/>
       </div>
       <div class="field">
-        <label for="password">Password</label>
+        <label for="password" th:text="${login.password}">Password</label>
         <input id="password" type="password" name="password" autocomplete="current-password" required/>
       </div>
-      <button type="submit" class="submit-btn">Sign In</button>
+      <button type="submit" class="submit-btn" th:text="${login.submit}">Sign In</button>
     </form>
 
     <!-- Rendered only when nabeh.security.auth.oidc.enabled=true -->
     <th:block th:if="${oidcEnabled}">
-      <div class="oidc-divider">or</div>
-      <a th:href="@{/oauth2/authorization/keycloak}" class="oidc-btn">
+      <div class="oidc-divider" th:text="${login.or}">or</div>
+      <a th:href="@{/oauth2/authorization/keycloak}" class="oidc-btn" th:text="${login.oidcSignIn}">
         Sign in with Keycloak
       </a>
     </th:block>

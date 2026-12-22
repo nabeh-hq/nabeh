@@ -1,5 +1,7 @@
 package io.github.nabehhq.nabeh.core.continuation;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -7,6 +9,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+import io.github.nabehhq.nabeh.core.i18n.LocaleRegistry;
 import io.github.nabehhq.nabeh.core.semantic.SemanticBusinessTerm;
 import io.github.nabehhq.nabeh.core.semantic.SemanticColumn;
 import io.github.nabehhq.nabeh.core.semantic.SemanticModel;
@@ -18,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ContinuationIntentClassifierTest {
 
     private final ContinuationIntentClassifier classifier = new ContinuationIntentClassifier(
-            ContinuationLexicon.loadDefault(), List.of(), buildModel());
+            LanguagePacks.loadDefault(), buildModel());
 
     @ParameterizedTest
     @CsvSource({ "continue, NEXT_PAGE, en", "more, NEXT_PAGE, en", "more please, NEXT_PAGE, en",
@@ -128,9 +132,21 @@ class ContinuationIntentClassifierTest {
     }
 
     @Test
-    void matchesExtraPhrasesAsNextPage() {
-        ContinuationIntentClassifier custom = new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(),
-                List.of("bring more", "هات غيرهم"), buildModel());
+    void matchesOverlayPhrasesAsNextPage() throws Exception {
+        Path overlay = Files.createTempDirectory("cont-overlay");
+        Path enPack = overlay.resolve("packs/en");
+        Path arPack = overlay.resolve("packs/ar");
+        Files.createDirectories(enPack);
+        Files.createDirectories(arPack);
+        Files.writeString(enPack.resolve("continuation-lexicon.yaml"), """
+                next-multiword-phrases: ["bring more"]
+                """);
+        Files.writeString(arPack.resolve("continuation-lexicon.yaml"), """
+                next-multiword-phrases: ["هات غيرهم"]
+                """);
+        LocaleRegistry reg = LocaleRegistry.load(List.of(LocaleRegistry.DEFAULT_LOCATION, overlay.toUri().toString()),
+                "en", List.of("en", "ar"));
+        ContinuationIntentClassifier custom = new ContinuationIntentClassifier(LanguagePacks.load(reg), buildModel());
         assertThat(custom.classify("bring more").action()).isEqualTo(ContinuationAction.NEXT_PAGE);
         assertThat(custom.classify("هات غيرهم").action()).isEqualTo(ContinuationAction.NEXT_PAGE);
     }
@@ -143,8 +159,7 @@ class ContinuationIntentClassifierTest {
         SemanticBusinessTerm month = new SemanticBusinessTerm("employee of the month", List.of(), "Top employee");
         SemanticModel richModel = new SemanticModel(1, "shop", "postgresql", List.of(customers), List.of(),
                 List.of(month), new SemanticSettings(50, 500));
-        ContinuationIntentClassifier rich = new ContinuationIntentClassifier(ContinuationLexicon.loadDefault(),
-                List.of(), richModel);
+        ContinuationIntentClassifier rich = new ContinuationIntentClassifier(LanguagePacks.loadDefault(), richModel);
 
         // Grammar words shared with multi-word synonyms remain valid continuations
         assertThat(rich.classify("show all").action()).isEqualTo(ContinuationAction.SHOW_ALL);

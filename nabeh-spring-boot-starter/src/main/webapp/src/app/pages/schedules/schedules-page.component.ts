@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { IconFieldModule } from 'primeng/iconfield';
@@ -45,6 +46,7 @@ interface ScheduleColumn {
     TableModule,
     TagModule,
     TooltipModule,
+    TranslocoPipe,
     ScheduleDialogComponent,
     ScheduleRunsDialogComponent
   ],
@@ -57,6 +59,7 @@ export class SchedulesPageComponent implements OnInit {
   private readonly reportService = inject(ReportService);
   private readonly layout = inject(LayoutService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly transloco = inject(TranslocoService, { optional: true });
 
   readonly editing = signal<Schedule | null>(null);
   readonly dialogOpen = signal(false);
@@ -66,29 +69,43 @@ export class SchedulesPageComponent implements OnInit {
   readonly runsTick = signal(0);
 
   readonly columns: ScheduleColumn[] = [
-    { field: 'name', header: 'Name', width: '14rem' },
-    { field: 'state', header: 'State', width: '7.5rem', sortable: false },
-    { field: 'kind', header: 'Kind', width: '8.5rem' },
-    { field: 'summary', header: 'When', width: '14rem' },
-    { field: 'savedQueryName', header: 'Saved query', width: '16rem' },
-    { field: 'format', header: 'Format', width: '7rem' },
-    { field: 'timezone', header: 'Timezone', width: '12rem' },
-    { field: 'nextFireAt', header: 'Next run', width: '12rem' },
-    { field: 'lastRunAt', header: 'Last run', width: '12rem' }
+    { field: 'name', header: 'schedules.colName', width: '14rem' },
+    { field: 'state', header: 'schedules.colState', width: '7.5rem', sortable: false },
+    { field: 'kind', header: 'schedules.colKind', width: '8.5rem' },
+    { field: 'summary', header: 'schedules.colWhen', width: '14rem' },
+    { field: 'savedQueryName', header: 'schedules.colSavedQuery', width: '16rem' },
+    { field: 'format', header: 'schedules.colFormat', width: '7rem' },
+    { field: 'timezone', header: 'schedules.colTimezone', width: '12rem' },
+    { field: 'nextFireAt', header: 'schedules.colNextRun', width: '12rem' },
+    { field: 'lastRunAt', header: 'schedules.colLastRun', width: '12rem' }
   ];
+
+  readonly localizedColumns = computed<ScheduleColumn[]>(() => {
+    this.layout.locale();
+    return this.columns.map(col => ({ ...col, header: this.t(col.header, {}, col.field) }));
+  });
 
   readonly shown = signal<ScheduleColumn[]>([...this.columns]);
   readonly pinned = signal<string[]>(['name']);
 
   readonly tableColumns = computed(() => {
+    this.layout.locale();
     const pin = new Set(this.pinned());
     const visible = new Set(this.shown().map(column => column.field));
-    const order = this.columns.filter(column => visible.has(column.field));
+    const order = this.columns
+      .filter(column => visible.has(column.field))
+      .map(col => ({ ...col, header: this.t(col.header, {}, col.field) }));
     return [
       ...order.filter(column => pin.has(column.field)),
       ...order.filter(column => !pin.has(column.field))
     ];
   });
+
+  t(key: string, params: Record<string, unknown>, fallback: string): string {
+    if (!this.transloco) return fallback;
+    const value = this.transloco.translate(key, params);
+    return value && value !== key ? value : fallback;
+  }
 
   private filterTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -139,24 +156,25 @@ export class SchedulesPageComponent implements OnInit {
   }
 
   status(row: Schedule): { label: string; severity: TagSeverity } {
-    if (row.paused) return { label: 'Paused', severity: 'warn' };
+    if (row.paused) return { label: this.t('schedules.statusPaused', {}, 'Paused'), severity: 'warn' };
     if (!row.enabled && row.kind === 'ONCE' && row.lastOutcome === 'ADMITTED') {
-      return { label: 'Ran', severity: 'success' };
+      return { label: this.t('schedules.statusRan', {}, 'Ran'), severity: 'success' };
     }
-    if (!row.enabled) return { label: 'Off', severity: 'secondary' };
-    return { label: 'On', severity: 'success' };
+    if (!row.enabled) return { label: this.t('schedules.statusOff', {}, 'Off'), severity: 'secondary' };
+    return { label: this.t('schedules.statusOn', {}, 'On'), severity: 'success' };
   }
 
   when(instant: string | null | undefined, zone: string): string {
     if (!instant) return '—';
-    try {
-      return new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-        hourCycle: 'h23', timeZone: zone
-      }).format(new Date(instant));
-    } catch {
-      return instant;
-    }
+    return this.layout.formatDateTime(instant, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: zone
+    });
   }
 
   openSaved(row: Schedule): void {
@@ -171,9 +189,11 @@ export class SchedulesPageComponent implements OnInit {
   notificationTooltip(row: Schedule): string {
     const notif = row.notifications;
     if (!notif?.emailEnabled) return '';
-    const target = notif.emailAddress ? `Email (${notif.emailAddress})` : 'Email';
-    const events = notif.events?.length ? notif.events.join(', ') : 'none';
-    return `${target} · Events: ${events}`;
+    const target = notif.emailAddress
+      ? this.t('schedules.emailTargetWithAddress', { address: notif.emailAddress }, `Email (${notif.emailAddress})`)
+      : this.t('schedules.emailTarget', {}, 'Email');
+    const events = notif.events?.length ? notif.events.join(', ') : this.t('schedules.noEvents', {}, 'none');
+    return this.t('schedules.emailTooltip', { target, events }, `${target} · Events: ${events}`);
   }
 
   edit(row: Schedule): void {
@@ -203,8 +223,8 @@ export class SchedulesPageComponent implements OnInit {
 
   remove(row: Schedule): void {
     this.confirmation.confirm({
-      message: `Delete “${row.name}”? Generated files stay until they expire.`,
-      header: 'Delete schedule',
+      message: this.t('schedules.deleteConfirm', { name: row.name }, `Delete “${row.name}”? Generated files stay until they expire.`),
+      header: this.t('schedules.deleteTitle', {}, 'Delete schedule'),
       icon: 'pi pi-trash',
       acceptButtonStyleClass: 'p-button-danger',
       rejectButtonStyleClass: 'p-button-text',

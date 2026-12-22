@@ -1,3 +1,26 @@
+export type BoundaryCode =
+  | 'NO_ACTIVE_QUERY'
+  | 'INVALID_NUMBER'
+  | 'COUNT_TOO_LARGE'
+  | 'EXHAUSTED'
+  | 'PAGE_OUT_OF_RANGE'
+  | 'ALREADY_FIRST_PAGE'
+  | 'SHOW_ALL_CEILING'
+  | 'CAP_EXCEEDED';
+
+export interface LocaleMetadata {
+  tag: string;
+  englishName: string;
+  nativeName: string;
+  direction: 'ltr' | 'rtl';
+  formatLocale: string;
+}
+
+export interface LocalesResponse {
+  defaultLocale: string;
+  locales: LocaleMetadata[];
+}
+
 export interface ColumnMeta {
   name: string;
   typeName?: string;
@@ -20,6 +43,9 @@ export interface PageInfo {
   reportCursor?: string | null;
   capReached: boolean;
   reportRecommended: boolean;
+  deterministicSummary?: boolean | null;
+  maxOffset?: number | null;
+  boundaryCode?: BoundaryCode | null;
 }
 
 export interface PageHttpRequest {
@@ -51,6 +77,7 @@ export interface AskRequest {
   conversationId?: string;
   dialect?: string;
   synthesizeAnswer?: boolean;
+  locale?: string | null;
 }
 
 export interface StageEvent {
@@ -117,6 +144,7 @@ export interface ChatMessage {
   error?: {
     code: string;
     message: string;
+    details?: Record<string, unknown> | null;
   };
   timestamp: Date;
   questionForFeedback?: string;

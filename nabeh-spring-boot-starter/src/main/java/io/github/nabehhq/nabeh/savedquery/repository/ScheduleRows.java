@@ -20,17 +20,8 @@ public final class ScheduleRows {
             String definitionKey, String timezone, boolean enabled, @Nullable Instant nextFireAt,
             int consecutiveFailures, @Nullable String pausedReason, @Nullable Instant lastRunAt,
             @Nullable String lastReportId, @Nullable String lastOutcome, Instant createdAt, Instant updatedAt,
-            boolean notifyEmailEnabled, String notifyEvents, @Nullable String notifyEmailAddress) {
-
-        public StoredSchedule(String scheduleId, String savedQueryId, String tenantId, String actorId, String name,
-                ReportFormat format, ScheduleKind kind, @Nullable String cron, @Nullable Instant runAt,
-                String definitionKey, String timezone, boolean enabled, @Nullable Instant nextFireAt,
-                int consecutiveFailures, @Nullable String pausedReason, @Nullable Instant lastRunAt,
-                @Nullable String lastReportId, @Nullable String lastOutcome, Instant createdAt, Instant updatedAt) {
-            this(scheduleId, savedQueryId, tenantId, actorId, name, format, kind, cron, runAt, definitionKey, timezone,
-                    enabled, nextFireAt, consecutiveFailures, pausedReason, lastRunAt, lastReportId, lastOutcome,
-                    createdAt, updatedAt, false, "READY,FAILED,PAUSED", null);
-        }
+            boolean notifyEmailEnabled, String notifyEvents, @Nullable String notifyEmailAddress,
+            @Nullable String notifyLocale) {
 
         public boolean paused() {
             return pausedReason != null;
@@ -52,7 +43,7 @@ public final class ScheduleRows {
 
     public record PausedSchedule(String scheduleId, String runId, String savedQueryId, String tenantId, String actorId,
             String name, String timezone, String pausedReason, boolean notifyEmailEnabled, String notifyEvents,
-            @Nullable String notifyEmailAddress) {
+            @Nullable String notifyEmailAddress, @Nullable String notifyLocale) {
     }
 
     public record ScheduleClaim(List<DueSchedule> claimed, int lostClaims, List<PausedSchedule> pausedSchedules) {

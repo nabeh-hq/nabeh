@@ -41,6 +41,7 @@ import io.github.nabehhq.nabeh.core.executor.Dialect;
 import io.github.nabehhq.nabeh.core.executor.DialectNotSupportedException;
 import io.github.nabehhq.nabeh.core.executor.JdbcStreamingQueryExecutor;
 import io.github.nabehhq.nabeh.core.executor.StreamingQueryExecutor;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import io.github.nabehhq.nabeh.persistence.NabehPersistenceDataSources;
 import io.github.nabehhq.nabeh.pipeline.SqlPlanner;
 import io.github.nabehhq.nabeh.properties.NabehProperties;
@@ -139,7 +140,7 @@ public class NabehReportAutoConfiguration {
             ObjectProvider<SavedQueryRunTracker> savedQueryRunTracker,
             ObjectProvider<ScheduleRunListener> scheduleRunListener, ObjectProvider<MeterRegistry> meterRegistry,
             ObjectProvider<ObservationRegistry> observationRegistry,
-            ObjectProvider<PaginationCursorStore> paginationCursorStore) {
+            ObjectProvider<PaginationCursorStore> paginationCursorStore, ObjectProvider<LanguagePacks> languagePacks) {
         Map<ReportFormat, ReportFormatRenderer> renderers = new EnumMap<>(ReportFormat.class);
         for (ReportFormatRenderer renderer : rendererList) {
             renderers.put(renderer.format(), renderer);
@@ -147,7 +148,7 @@ public class NabehReportAutoConfiguration {
         return new ReportGenerationService(repository, storage, renderers, planner, streamingExecutor, readerDataSource,
                 properties, queue, callerResolver, savedQueryRunTracker, scheduleRunListener, Clock.systemUTC(),
                 meterRegistry.getIfAvailable(), observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP),
-                paginationCursorStore.getIfAvailable());
+                paginationCursorStore.getIfAvailable(), languagePacks.getIfAvailable());
     }
 
     @Bean(destroyMethod = "shutdownNow")

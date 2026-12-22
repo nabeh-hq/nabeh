@@ -1,0 +1,134 @@
+[
+  {
+    "name": "exhausted-scalar",
+    "offset": 0,
+    "returnedCount": 0,
+    "totalRowCount": null,
+    "hasMore": false,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": true,
+    "expectedKey": "continuation.exhausted.scalar"
+  },
+  {
+    "name": "exhausted-rows-with-total",
+    "offset": 10,
+    "returnedCount": 0,
+    "totalRowCount": 10,
+    "hasMore": false,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.exhausted.rowsWithTotal"
+  },
+  {
+    "name": "exhausted-rows-no-total",
+    "offset": 10,
+    "returnedCount": 0,
+    "totalRowCount": null,
+    "hasMore": false,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.exhausted.rows"
+  },
+  {
+    "name": "cap-reached-report-with-total",
+    "offset": 90,
+    "returnedCount": 10,
+    "totalRowCount": 500,
+    "hasMore": true,
+    "capReached": true,
+    "reportRecommended": true,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.capReachedReportWithTotal"
+  },
+  {
+    "name": "cap-reached-report-no-total",
+    "offset": 90,
+    "returnedCount": 10,
+    "totalRowCount": null,
+    "hasMore": true,
+    "capReached": true,
+    "reportRecommended": true,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.capReachedReport"
+  },
+  {
+    "name": "cap-reached-narrow-with-total",
+    "offset": 90,
+    "returnedCount": 10,
+    "totalRowCount": 500,
+    "hasMore": true,
+    "capReached": true,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.capReachedNarrowWithTotal"
+  },
+  {
+    "name": "cap-reached-narrow-no-total",
+    "offset": 90,
+    "returnedCount": 10,
+    "totalRowCount": null,
+    "hasMore": true,
+    "capReached": true,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.capReachedNarrow"
+  },
+  {
+    "name": "all-rows-from-zero",
+    "offset": 0,
+    "returnedCount": 7,
+    "totalRowCount": 7,
+    "hasMore": false,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.all"
+  },
+  {
+    "name": "final-page-with-total",
+    "offset": 10,
+    "returnedCount": 2,
+    "totalRowCount": 12,
+    "hasMore": false,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.finalWithTotal"
+  },
+  {
+    "name": "final-page-no-total",
+    "offset": 10,
+    "returnedCount": 2,
+    "totalRowCount": null,
+    "hasMore": false,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.final"
+  },
+  {
+    "name": "more-with-total",
+    "offset": 0,
+    "returnedCount": 10,
+    "totalRowCount": 25,
+    "hasMore": true,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.moreWithTotal"
+  },
+  {
+    "name": "more-no-total",
+    "offset": 0,
+    "returnedCount": 10,
+    "totalRowCount": null,
+    "hasMore": true,
+    "capReached": false,
+    "reportRecommended": false,
+    "scalarAggregate": false,
+    "expectedKey": "continuation.pageSummary.more"
+  }
+]

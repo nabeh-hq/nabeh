@@ -84,11 +84,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--nb-text);
-  text-align: left;
-}
-
-:host-context([dir="rtl"]) .sq-item-name {
-  text-align: right;
+  text-align: start;
 }
 
 .sq-item-sql {
@@ -487,7 +483,7 @@
   background: transparent;
   color: var(--nb-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -498,10 +494,6 @@
     color: var(--nb-primary);
     text-decoration: underline;
   }
-}
-
-:host-context([dir="rtl"]) .sq-gal-title {
-  text-align: right;
 }
 
 .sq-gal-meta {

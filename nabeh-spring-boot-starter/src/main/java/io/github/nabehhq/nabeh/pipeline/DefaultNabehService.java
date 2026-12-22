@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.SQLNonTransientException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -60,6 +61,7 @@ import io.github.nabehhq.nabeh.audit.AuditDraft;
 import io.github.nabehhq.nabeh.cache.CacheIdentity;
 import io.github.nabehhq.nabeh.core.QueryMode;
 import io.github.nabehhq.nabeh.core.cache.CachedSql;
+import io.github.nabehhq.nabeh.core.cache.CanonicalQuestionNormalizer;
 import io.github.nabehhq.nabeh.core.cache.NabehQueryCache;
 import io.github.nabehhq.nabeh.core.cache.QueryCacheKey;
 import io.github.nabehhq.nabeh.core.executor.ExecutionResult;
@@ -70,6 +72,8 @@ import io.github.nabehhq.nabeh.core.guard.LimitPolicy;
 import io.github.nabehhq.nabeh.core.guard.SqlGuard;
 import io.github.nabehhq.nabeh.core.guard.SqlGuardResult;
 import io.github.nabehhq.nabeh.core.guard.SqlLimits;
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
+import io.github.nabehhq.nabeh.core.i18n.LocaleDefinition;
 import io.github.nabehhq.nabeh.core.memory.ConversationTurn;
 import io.github.nabehhq.nabeh.core.memory.NabehConversationMemory;
 import io.github.nabehhq.nabeh.core.semantic.SchemaPromptRenderer;
@@ -82,6 +86,7 @@ import io.github.nabehhq.nabeh.core.semantic.linking.SchemaLinker;
 import io.github.nabehhq.nabeh.core.semantic.linking.SchemaPromptSelection;
 import io.github.nabehhq.nabeh.history.ChatHistorySignals;
 import io.github.nabehhq.nabeh.history.NabehChatHistory;
+import io.github.nabehhq.nabeh.i18n.MessageCatalog;
 import io.github.nabehhq.nabeh.linking.VectorSchemaLinker;
 import io.github.nabehhq.nabeh.observe.NabehObservationKeys;
 import io.github.nabehhq.nabeh.observe.NabehObservations;
@@ -123,6 +128,9 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
     private final @Nullable NabehChatHistory chatHistory;
     private final ObservationRegistry observationRegistry;
     private final @Nullable ContinuationService continuationService;
+    private final MessageCatalog messageCatalog;
+    private final LanguagePacks languagePacks;
+    private final CanonicalQuestionNormalizer questionNormalizer;
 
     public DefaultNabehService(ChatModel chatModel, SemanticModel semanticModel, SchemaPromptRenderer promptRenderer,
             SqlGuard sqlGuard, ReadOnlyQueryExecutor executor, NabehProperties properties) {
@@ -379,11 +387,15 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
         this.schemaLinker = builder.schemaLinker != null ? builder.schemaLinker
                 : new KeywordSchemaLinker(properties.getSchemaLinking().toPlannerOptions());
         this.observationRegistry = NabehObservations.registry(builder.observationRegistry);
+        this.messageCatalog = builder.messageCatalog != null ? builder.messageCatalog : MessageCatalog.loadDefault();
+        this.languagePacks = builder.languagePacks != null ? builder.languagePacks : LanguagePacks.loadDefault();
+        this.questionNormalizer = builder.questionNormalizer != null ? builder.questionNormalizer
+                : new CanonicalQuestionNormalizer(this.languagePacks);
         this.planner = builder.planner != null ? builder.planner
                 : new DefaultSqlPlanner(this.chatClient, this.semanticModel, this.promptRenderer, this.sqlGuard,
                         this.executor, this.properties, this.extractor, this.meterRegistry, this.queryCache,
                         this.conversationMemory, this.explainPlanAnalyzer, this.cacheIdentity, this.chatExecutor,
-                        this.schemaLinker, this.observationRegistry);
+                        this.schemaLinker, this.observationRegistry, this.languagePacks, this.questionNormalizer);
         this.askAudit = builder.askAudit;
         this.chatHistory = builder.chatHistory;
         this.continuationService = builder.continuationService;
@@ -422,6 +434,9 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
         private @Nullable NabehChatHistory chatHistory;
         private @Nullable ObservationRegistry observationRegistry;
         private @Nullable ContinuationService continuationService;
+        private @Nullable MessageCatalog messageCatalog;
+        private @Nullable LanguagePacks languagePacks;
+        private @Nullable CanonicalQuestionNormalizer questionNormalizer;
 
         private Builder(ChatClient chatClient, SemanticModel semanticModel, SchemaPromptRenderer promptRenderer,
                 SqlGuard sqlGuard, ReadOnlyQueryExecutor executor, NabehProperties properties) {
@@ -495,6 +510,21 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
 
         public Builder continuationService(@Nullable ContinuationService continuationService) {
             this.continuationService = continuationService;
+            return this;
+        }
+
+        public Builder messageCatalog(@Nullable MessageCatalog messageCatalog) {
+            this.messageCatalog = messageCatalog;
+            return this;
+        }
+
+        public Builder languagePacks(@Nullable LanguagePacks languagePacks) {
+            this.languagePacks = languagePacks;
+            return this;
+        }
+
+        public Builder questionNormalizer(@Nullable CanonicalQuestionNormalizer questionNormalizer) {
+            this.questionNormalizer = questionNormalizer;
             return this;
         }
 
@@ -641,7 +671,7 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
                         ? Math.min(baseMaxRows, pageSizeOverride)
                         : baseMaxRows;
                 long maxBytes = properties.getQuery().getMaxBytes();
-                boolean explicitRowLimit = SqlLimits.hasExplicitRowLimit(question);
+                boolean explicitRowLimit = SqlLimits.hasExplicitRowLimit(question, languagePacks);
                 boolean probeEligible = continuationService != null && properties.getContinuation().isEnabled();
                 int turn1PageSize = effectiveMaxRows;
                 int turn1Offset = 0;
@@ -743,7 +773,7 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
 
                 Long totalRowCount = (activeProbe && !executionResult.hasMore()) ? null
                         : resolveTotalRowCount(current.sql(), executionResult, timeoutSeconds, cancellation, warnings,
-                                turn1PageSize, turn1Offset);
+                                turn1PageSize, turn1Offset, current.detectedLanguage());
 
                 // Stage 6: ANSWER
                 long t6Start = System.currentTimeMillis();
@@ -891,7 +921,7 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
         AskOrigin effectiveOrigin = origin == null ? AskOrigin.INTERNAL : origin;
         String placeholderQuestion = "[cursor]";
         AuditDraft draft = new AuditDraft(
-                new AskRequest(placeholderQuestion, null, null, false, request.synthesizeAnswer()), scope,
+                new AskRequest(placeholderQuestion, null, null, false, request.synthesizeAnswer(), null), scope,
                 effectiveOrigin);
         AtomicBoolean acquired = new AtomicBoolean(false);
         Runnable acquireConcurrencySlot = () -> {
@@ -922,8 +952,10 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
                 var fetched = continuationService.fetchPage(request, scope, eventConsumer, cancellation,
                         acquireConcurrencySlot, maxConsecutivePages, effectiveOrigin, this::synthesizeAnswer);
                 QueryResult result = fetched.result();
-                draft = new AuditDraft(new AskRequest(fetched.record().rootQuestion(), null,
-                        fetched.record().conversationId(), false, request.synthesizeAnswer()), scope, effectiveOrigin);
+                draft = new AuditDraft(
+                        new AskRequest(fetched.record().rootQuestion(), null, fetched.record().conversationId(), false,
+                                request.synthesizeAnswer(), fetched.record().language()),
+                        scope, effectiveOrigin);
                 draft.noteContinuation(result.sql() != null ? result.sql() : fetched.record().rootSql(),
                         result.explanation(), result.language(), result.rowCount(), result.answer(),
                         result.stageTimings(), result.warnings(), null);
@@ -1262,7 +1294,7 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
                     cacheIdentity.modelId());
             String cacheKey = QueryCacheKey.of(question, semanticModel.catalog(), semanticModel.dialect(), null,
                     properties.getPipeline().isFastMode(), cachePartition, cacheIdentity.semanticFingerprint(),
-                    cacheIdentity.modelId());
+                    cacheIdentity.modelId(), questionNormalizer, Clock.systemUTC());
             queryCache.invalidate(cacheKey);
             queryCache.invalidateMatching(partition, sql);
         }
@@ -1354,20 +1386,24 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
      * (the caller is then told the result was capped).
      */
     private @Nullable Long resolveTotalRowCount(String sql, ExecutionResult result, int timeoutSeconds,
-            QueryCancellation cancellation, List<String> warnings, long expectedPageSize, long initialOffset) {
+            QueryCancellation cancellation, List<String> warnings, long expectedPageSize, long initialOffset,
+            @Nullable String language) {
         if (!result.hasMore()) {
             OptionalLong applied = SqlLimits.explicitTopLevelLimit(sql);
             if (applied.isEmpty() || result.rowCount() < Math.min(expectedPageSize, applied.getAsLong())) {
                 return null;
             }
         }
+        String effectiveLang = language != null && !language.isBlank() ? language : "en";
         if (!properties.getQuery().isCountOnTruncate()) {
-            warnings.add("Result limited to " + result.rowCount() + " rows; more rows may exist.");
+            warnings.add(messageCatalog.format(effectiveLang, "warnings.resultLimited",
+                    Map.of("rowCount", result.rowCount())));
             return null;
         }
         String unlimited = SqlLimits.withoutTopLevelPagination(sql);
         if (unlimited == null) {
-            warnings.add("Result limited to " + result.rowCount() + " rows; more rows may exist.");
+            warnings.add(messageCatalog.format(effectiveLang, "warnings.resultLimited",
+                    Map.of("rowCount", result.rowCount())));
             return null;
         }
         try {
@@ -1377,11 +1413,13 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
             if (total <= initialOffset + result.rowCount()) {
                 return null;
             }
-            warnings.add("Showing " + result.rowCount() + " of " + total + " rows.");
+            warnings.add(messageCatalog.format(effectiveLang, "warnings.partialTotalShown",
+                    Map.of("rowCount", result.rowCount(), "total", total)));
             return total;
         } catch (Exception e) {
             log.debug("Total row count probe failed: {}", e.getMessage());
-            warnings.add("Result limited to " + result.rowCount() + " rows; more rows may exist.");
+            warnings.add(messageCatalog.format(effectiveLang, "warnings.resultLimited",
+                    Map.of("rowCount", result.rowCount())));
             return null;
         }
     }
@@ -1395,32 +1433,27 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
         int sampleLimit = Math.min(result.rowCount(), Math.max(1, properties.getAnswer().getSampleRows()));
         List<Map<String, Object>> sample = result.rows().subList(0, sampleLimit);
 
-        boolean isArabic = "ar".equalsIgnoreCase(language) || SqlCandidateExtractor.containsArabic(question);
+        String effectiveLang = languagePacks.detectLanguage(question, language);
+        LocaleDefinition langDef = messageCatalog.registry().allLocalesByTag().get(effectiveLang);
+        String langName = langDef != null ? langDef.englishName() : effectiveLang;
+        String packRules = languagePacks.answerPromptRules(effectiveLang);
 
         String systemPrompt = "You are Nabeh, an expert database assistant that summarizes query results.\n"
                 + "CRITICAL DATA INTEGRITY RULE:\n"
-                + "Never translate or transliterate database values (such as customer names, person names, city names, product names, categories, status codes, or IDs) into Arabic.\n"
+                + "Never translate or transliterate database values (such as customer names, person names, city names, product names, categories, status codes, or IDs).\n"
                 + "All database values MUST remain verbatim in their exact original form as they appear in the data sample.\n"
                 + "Only formulate the surrounding conversational text, descriptions, and sentences in the requested language.";
 
         StringBuilder userPrompt = new StringBuilder();
-        if (isArabic) {
-            userPrompt.append(
-                    "Summarize the following data into a clear, concise natural language response in Arabic (العربية) (maximum ")
-                    .append(properties.getAnswer().getMaxChars()).append(" characters).\n\n")
-                    .append("CRITICAL RULES FOR ARABIC RESPONSES:\n")
-                    .append("1. DO NOT TRANSLATE DATABASE VALUES: Keep all database values (e.g. names of customers, cities, products, categories, codes, IDs) EXACTLY as they appear in the data sample in English (e.g. keep 'Zaid Al-Mansoor', 'Dubai', 'Cairo', 'Ahmed Hassan', 'Electronics' verbatim; NEVER translate them to 'زيد المنصور' or 'دبي' or 'القاهرة').\n")
-                    .append("2. Only formulate conversational and explanatory sentences in Arabic.\n")
-                    .append("3. To avoid bidirectional rendering issues with numbers, present each item cleanly (e.g. on separate lines or with colons) and do not enclose English words in parentheses directly adjacent to numbers.\n")
-                    .append("4. Be concise: provide a direct 1 to 2 sentence summary. Do not enumerate every individual row.\n\n");
-        } else {
-            userPrompt.append(
-                    "Summarize the following data into a clear, concise natural language response in English (maximum ")
-                    .append(properties.getAnswer().getMaxChars()).append(" characters).\n\n")
-                    .append("CRITICAL RULES FOR DATA VALUES:\n")
-                    .append("Keep all database values (names, cities, categories, IDs) exactly as they appear in the data sample verbatim.\n")
-                    .append("Be concise: provide a direct 1 to 2 sentence summary. Do not enumerate every individual row.\n\n");
+        userPrompt.append("Summarize the following data into a clear, concise natural language response in ")
+                .append(langName).append(" (maximum ").append(properties.getAnswer().getMaxChars())
+                .append(" characters).\n\n");
+        if (!packRules.isBlank()) {
+            userPrompt.append(packRules).append("\n\n");
         }
+        userPrompt.append("CRITICAL RULES FOR DATA VALUES:\n").append(
+                "Keep all database values (names, cities, categories, IDs) exactly as they appear in the data sample verbatim.\n")
+                .append("Be concise: provide a direct 1 to 2 sentence summary. Do not enumerate every individual row.\n\n");
 
         userPrompt.append("Question: ").append(question).append("\n").append(rowCountLine(result, totalRowCount))
                 .append("\n").append("Data sample: ").append(sample);
@@ -1443,17 +1476,17 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
     }
 
     private String synthesizeScalarAnswer(String question, @Nullable String language, ExecutionResult result) {
+        String effectiveLang = languagePacks.detectLanguage(question, language);
         Map<String, Object> firstRow = result.rows().get(0);
         if (firstRow.isEmpty()) {
-            return "No value returned (NULL).";
+            return messageCatalog.format(effectiveLang, "chat.scalar.null");
         }
         Map.Entry<String, Object> entry = firstRow.entrySet().iterator().next();
         String colName = entry.getKey();
         Object rawVal = entry.getValue();
 
-        boolean isArabic = "ar".equalsIgnoreCase(language) || SqlCandidateExtractor.containsArabic(question);
         if (rawVal == null) {
-            return isArabic ? "لا توجد نتيجة (NULL)." : "No value returned (NULL).";
+            return messageCatalog.format(effectiveLang, "chat.scalar.null");
         }
 
         String formattedValue = String.valueOf(rawVal);
@@ -1463,41 +1496,21 @@ public class DefaultNabehService implements NabehService, SqlRunnerService, Cach
         }
 
         String lowerCol = colName.toLowerCase(Locale.ROOT);
-        boolean isCount = lowerCol.contains("count") || lowerCol.startsWith("num") || lowerCol.equals("cnt");
-        boolean isSum = lowerCol.contains("sum") || lowerCol.contains("total") || lowerCol.equals("tot");
-        boolean isAvg = lowerCol.contains("avg") || lowerCol.contains("average");
-        boolean isMin = lowerCol.contains("min");
-        boolean isMax = lowerCol.contains("max");
-
-        if (isArabic) {
-            if (isCount) {
-                return "العدد الإجمالي هو " + formattedValue + ".";
-            } else if (isSum) {
-                return "المجموع الإجمالي هو " + formattedValue + ".";
-            } else if (isAvg) {
-                return "المتوسط هو " + formattedValue + ".";
-            } else if (isMax) {
-                return "أعلى قيمة هي " + formattedValue + ".";
-            } else if (isMin) {
-                return "أقل قيمة هي " + formattedValue + ".";
-            } else {
-                return "النتيجة: " + formattedValue + ".";
-            }
+        String key;
+        if (lowerCol.contains("count") || lowerCol.startsWith("num") || lowerCol.equals("cnt")) {
+            key = "chat.scalar.count";
+        } else if (lowerCol.contains("sum") || lowerCol.contains("total") || lowerCol.equals("tot")) {
+            key = "chat.scalar.sum";
+        } else if (lowerCol.contains("avg") || lowerCol.contains("average")) {
+            key = "chat.scalar.avg";
+        } else if (lowerCol.contains("max")) {
+            key = "chat.scalar.max";
+        } else if (lowerCol.contains("min")) {
+            key = "chat.scalar.min";
         } else {
-            if (isCount) {
-                return "Total count is " + formattedValue + ".";
-            } else if (isSum) {
-                return "Total sum is " + formattedValue + ".";
-            } else if (isAvg) {
-                return "Average is " + formattedValue + ".";
-            } else if (isMax) {
-                return "Maximum value is " + formattedValue + ".";
-            } else if (isMin) {
-                return "Minimum value is " + formattedValue + ".";
-            } else {
-                return "The result is " + formattedValue + ".";
-            }
+            key = "chat.scalar.result";
         }
+        return messageCatalog.format(effectiveLang, key, Map.of("value", formattedValue));
     }
 
     private static @Nullable String findColumnUnit(SemanticModel model, String colName) {

@@ -53,14 +53,15 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                 INSERT INTO nabeh_schedules (schedule_id, saved_query_id, tenant_id, actor_id, name, format,
                     kind, cron, run_at, definition_key, timezone, enabled, next_fire_at, consecutive_failures,
                     paused_reason, last_run_at, last_report_id, last_outcome, created_at, updated_at,
-                    notify_email_enabled, notify_events, notify_email_address)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", schedule.scheduleId(),
-                schedule.savedQueryId(), tenant(schedule.tenantId()), schedule.actorId(), schedule.name(),
-                schedule.format().id(), schedule.kind().name(), schedule.cron(), ts(schedule.runAt()),
+                    notify_email_enabled, notify_events, notify_email_address, notify_locale)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                schedule.scheduleId(), schedule.savedQueryId(), tenant(schedule.tenantId()), schedule.actorId(),
+                schedule.name(), schedule.format().id(), schedule.kind().name(), schedule.cron(), ts(schedule.runAt()),
                 schedule.definitionKey(), schedule.timezone(), schedule.enabled(), ts(schedule.nextFireAt()),
                 schedule.consecutiveFailures(), schedule.pausedReason(), ts(schedule.lastRunAt()),
                 schedule.lastReportId(), schedule.lastOutcome(), ts(schedule.createdAt()), ts(schedule.updatedAt()),
-                schedule.notifyEmailEnabled(), schedule.notifyEvents(), schedule.notifyEmailAddress());
+                schedule.notifyEmailEnabled(), schedule.notifyEvents(), schedule.notifyEmailAddress(),
+                schedule.notifyLocale());
     }
 
     @Override
@@ -116,12 +117,12 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                 UPDATE nabeh_schedules SET name = ?, format = ?, kind = ?, cron = ?, run_at = ?,
                     definition_key = ?, timezone = ?, enabled = ?, next_fire_at = ?,
                     consecutive_failures = ?, paused_reason = ?, updated_at = ?,
-                    notify_email_enabled = ?, notify_events = ?, notify_email_address = ?
+                    notify_email_enabled = ?, notify_events = ?, notify_email_address = ?, notify_locale = ?
                  WHERE schedule_id = ?""", schedule.name(), schedule.format().id(), schedule.kind().name(),
                 schedule.cron(), ts(schedule.runAt()), schedule.definitionKey(), schedule.timezone(),
                 schedule.enabled(), ts(schedule.nextFireAt()), schedule.consecutiveFailures(), schedule.pausedReason(),
                 ts(schedule.updatedAt()), schedule.notifyEmailEnabled(), schedule.notifyEvents(),
-                schedule.notifyEmailAddress(), schedule.scheduleId());
+                schedule.notifyEmailAddress(), schedule.notifyLocale(), schedule.scheduleId());
     }
 
     @Override
@@ -188,9 +189,10 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                     insertRun(new ScheduleRows.ScheduleRunRow(runId, row.scheduleId(), row.savedQueryId(),
                             row.tenantId(), row.actorId(), expected, now, "INVALID_CRON", null, "INVALID_CRON",
                             "The stored cron expression is no longer valid"));
-                    pausedSchedules.add(new ScheduleRows.PausedSchedule(row.scheduleId(), runId, row.savedQueryId(),
-                            row.tenantId(), row.actorId(), row.name(), row.timezone(), "INVALID_CRON",
-                            row.notifyEmailEnabled(), row.notifyEvents(), row.notifyEmailAddress()));
+                    pausedSchedules.add(
+                            new ScheduleRows.PausedSchedule(row.scheduleId(), runId, row.savedQueryId(), row.tenantId(),
+                                    row.actorId(), row.name(), row.timezone(), "INVALID_CRON", row.notifyEmailEnabled(),
+                                    row.notifyEvents(), row.notifyEmailAddress(), row.notifyLocale()));
                 } else {
                     lost++;
                 }
@@ -321,7 +323,7 @@ public class JdbcScheduleRepository implements ScheduleRepository {
                 nullable(rs, "paused_reason"), instant(rs, "last_run_at"), nullable(rs, "last_report_id"),
                 nullable(rs, "last_outcome"), instantRequired(rs, "created_at"), instantRequired(rs, "updated_at"),
                 rs.getBoolean("notify_email_enabled"), rs.getString("notify_events"),
-                nullable(rs, "notify_email_address"));
+                nullable(rs, "notify_email_address"), nullable(rs, "notify_locale"));
     }
 
     private static ScheduleRows.ScheduleRunRow mapRun(ResultSet rs) throws SQLException {

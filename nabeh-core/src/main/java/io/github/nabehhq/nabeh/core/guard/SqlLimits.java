@@ -4,10 +4,10 @@ import java.util.Locale;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import io.github.nabehhq.nabeh.core.i18n.LanguagePacks;
 import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.LongValue;
@@ -33,16 +33,6 @@ import net.sf.jsqlparser.statement.select.SetOperationList;
  */
 public final class SqlLimits {
 
-    /**
-     * Conservative cue that the user asked for a bounded result. Used to distinguish caller-requested top-N limits from
-     * server-injected default preview limits.
-     */
-    private static final Pattern EXPLICIT_ROW_LIMIT = Pattern
-            .compile("(?i)(?:\\b(?:top|first|latest|last|only|limit|max(?:imum)?)\\s+\\d+\\b)"
-                    + "|(?:\\b(?:up\\s+to|at\\s+most|no\\s+more\\s+than)\\s+\\d+\\b)"
-                    + "|(?:\\b\\d+\\s+(?:rows?|records?|results?|customers?|orders?|items?|entries|shipments?)\\b)"
-                    + "|(?:(?:أعلى|أول|أفضل|آخر|حد)\\s+\\d+)");
-
     private static final Set<String> AGGREGATE_FUNCTIONS = Set.of("count", "sum", "avg", "min", "max", "stddev",
             "stddev_pop", "stddev_samp", "variance", "var_pop", "var_samp", "group_concat", "string_agg", "array_agg",
             "json_agg", "json_arrayagg", "any_value", "bit_and", "bit_or", "bit_xor", "median", "percentile_cont",
@@ -52,11 +42,11 @@ public final class SqlLimits {
     }
 
     /**
-     * Returns true when the natural-language question appears to specify an explicit numeric row limit (e.g., "top
-     * 10").
+     * Returns true when the natural-language question matches any explicit numeric row-limit pattern declared by the
+     * loaded {@link LanguagePacks}.
      */
-    public static boolean hasExplicitRowLimit(@Nullable String question) {
-        return question != null && EXPLICIT_ROW_LIMIT.matcher(question).find();
+    public static boolean hasExplicitRowLimit(@Nullable String question, LanguagePacks packs) {
+        return packs.hasExplicitRowLimit(question);
     }
 
     /**

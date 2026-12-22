@@ -128,18 +128,17 @@ class NotificationServiceAndControllerTest {
 
         // allowCustomRecipient=false rejects different email with 403
         assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, true, null, true, List.of("READY"),
-                "other@company.com")).isInstanceOfSatisfying(NabehException.class,
+                "other@company.com", null)).isInstanceOfSatisfying(NabehException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo("CUSTOM_RECIPIENT_NOT_ALLOWED"));
 
         // Unknown event rejected
-        assertThatThrownBy(
-                () -> service.resolveScheduleNotifications(req, alice, true, null, false, List.of("UNKNOWN"), null))
-                        .isInstanceOfSatisfying(NabehException.class,
-                                e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EVENT"));
+        assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, true, null, false, List.of("UNKNOWN"),
+                null, null)).isInstanceOfSatisfying(NabehException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EVENT"));
 
         // Missing resolved email when emailEnabled=true rejected with 400
         resolvedEmail.set(Optional.empty());
-        assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, true, null, true, null, null))
+        assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, true, null, true, null, null, null))
                 .isInstanceOfSatisfying(NabehException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EMAIL"));
 
@@ -147,58 +146,66 @@ class NotificationServiceAndControllerTest {
         properties.getNotification().getEmail().setAllowCustomRecipient(true);
         properties.getNotification().getEmail().setAllowedDomains(List.of("company.com"));
         assertThatThrownBy(
-                () -> service.resolveScheduleNotifications(req, alice, true, null, true, null, "user@other.org"))
+                () -> service.resolveScheduleNotifications(req, alice, true, null, true, null, "user@other.org", null))
                         .isInstanceOfSatisfying(NabehException.class,
                                 e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EMAIL"));
 
         ScheduleNotificationSettings ok = service.resolveScheduleNotifications(req, alice, true, null, true,
-                List.of("READY", "FAILED"), "team@company.com");
+                List.of("READY", "FAILED"), "team@company.com", "ar");
         assertThat(ok.emailAddress()).isEqualTo("team@company.com");
+        assertThat(ok.notifyLocale()).isEqualTo("ar");
 
         // Save-time RFC/dot validation rejects addresses that SMTP InternetAddress.parse rejects
         assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, true, null, true, List.of("READY"),
-                "user..dot@company.com")).isInstanceOfSatisfying(NabehException.class,
+                "user..dot@company.com", null)).isInstanceOfSatisfying(NabehException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EMAIL"));
         assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, true, null, true, List.of("READY"),
-                ".bad@company.com")).isInstanceOfSatisfying(NabehException.class,
+                ".bad@company.com", null)).isInstanceOfSatisfying(NabehException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EMAIL"));
 
         // Explicit blank email clears stored custom recipient (omitted null preserves it)
         ScheduleNotificationSettings preserved = service.resolveScheduleNotifications(req, alice, false, ok, null, null,
-                null);
+                null, null);
         assertThat(preserved.emailAddress()).isEqualTo("team@company.com");
+        assertThat(preserved.notifyLocale()).isEqualTo("ar");
 
         ScheduleNotificationSettings cleared = service.resolveScheduleNotifications(req, alice, false, ok, false, null,
-                "");
+                "", null);
         assertThat(cleared.emailEnabled()).isFalse();
         assertThat(cleared.emailAddress()).isNull();
 
-        assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, false, ok, true, null, ""))
+        assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, false, ok, true, null, "", null))
                 .isInstanceOfSatisfying(NabehException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EMAIL"));
+
+        // Invalid locale rejected with INVALID_LOCALE
+        assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, false, ok, null, null, null, "ja"))
+                .isInstanceOfSatisfying(NabehException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_LOCALE"));
 
         // When custom recipients are off and current email resolution fails, non-email patch preserves stored email
         properties.getNotification().getEmail().setAllowCustomRecipient(false);
         properties.getNotification().getEmail().setAllowedDomains(List.of());
         resolvedEmail.set(Optional.empty());
         ScheduleNotificationSettings existing = new ScheduleNotificationSettings(true, "READY,FAILED,PAUSED",
-                "alice@company.com");
+                "alice@company.com", "en");
         ScheduleNotificationSettings patched = service.resolveScheduleNotifications(req, alice, false, existing, null,
-                List.of("READY"), null);
+                List.of("READY"), null, null);
         assertThat(patched.emailEnabled()).isTrue();
         assertThat(patched.emailAddress()).isEqualTo("alice@company.com");
 
         // Turning email ON with no resolvable email still fails
-        ScheduleNotificationSettings emailOff = new ScheduleNotificationSettings(false, "READY", null);
-        assertThatThrownBy(() -> service.resolveScheduleNotifications(req, alice, false, emailOff, true, null, null))
-                .isInstanceOfSatisfying(NabehException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EMAIL"));
+        ScheduleNotificationSettings emailOff = new ScheduleNotificationSettings(false, "READY", null, null);
+        assertThatThrownBy(
+                () -> service.resolveScheduleNotifications(req, alice, false, emailOff, true, null, null, null))
+                        .isInstanceOfSatisfying(NabehException.class,
+                                e -> assertThat(e.getErrorCode()).isEqualTo("INVALID_NOTIFICATION_EMAIL"));
     }
 
     @Test
     void capsDailyFailureEmailsAcrossAllOutboxStatusesWhileStillRecordingInApp() {
         ScheduleNotificationSettings settings = new ScheduleNotificationSettings(true, "READY,FAILED,PAUSED",
-                "alice@company.com");
+                "alice@company.com", "en");
 
         // Pre-seed 1 SENT and 1 DEAD failure today
         deliveries.insertIgnore(new NotificationDeliveryRecord("ndl-sent", "k-sent", "email", "tenant-1", "alice",
@@ -212,11 +219,11 @@ class NotificationServiceAndControllerTest {
         service.onScheduleEvent(settings,
                 new ScheduleNotificationEvent("sched-failed:rep-3", NotificationEventType.REPORT_FAILED, "tenant-1",
                         "alice", "sch-1", "sq-1", "Daily", "Orders", "rep-3", ReportFormat.CSV, null, null, "UTC", NOW,
-                        null, "QUERY_FAILED", "Timed out", null));
+                        null, "QUERY_FAILED", "Timed out", null, "en"));
         service.onScheduleEvent(settings,
                 new ScheduleNotificationEvent("sched-failed:rep-4", NotificationEventType.REPORT_FAILED, "tenant-1",
                         "alice", "sch-1", "sq-1", "Daily", "Orders", "rep-4", ReportFormat.CSV, null, null, "UTC", NOW,
-                        null, "QUERY_FAILED", "Timed out", null));
+                        null, "QUERY_FAILED", "Timed out", null, "en"));
 
         assertThat(inbox.count("tenant-1", "alice", false, NOW)).isEqualTo(2);
         assertThat(deliveries.countForScheduleSince("tenant-1", "sch-1", NotificationEventType.REPORT_FAILED,
@@ -263,22 +270,22 @@ class NotificationServiceAndControllerTest {
 
     @Test
     void inAppAlwaysRecordsAllEventsRegardlessOfEmailOrEventFilter() {
-        ScheduleNotificationSettings noEmailEmptyEvents = new ScheduleNotificationSettings(false, "", null);
+        ScheduleNotificationSettings noEmailEmptyEvents = new ScheduleNotificationSettings(false, "", null, null);
         service.onScheduleEvent(noEmailEmptyEvents,
                 new ScheduleNotificationEvent("sched-ready:r1", NotificationEventType.REPORT_READY, "tenant-1", "alice",
                         "sch-1", "sq-1", "Daily", "Orders", "r1", ReportFormat.CSV, 10L, 200L, "UTC", NOW,
-                        NOW.plusSeconds(3600), null, null, null));
+                        NOW.plusSeconds(3600), null, null, null, "en"));
 
         ScheduleNotificationSettings failedEmailOnly = new ScheduleNotificationSettings(true, "FAILED",
-                "alice@company.com");
+                "alice@company.com", "en");
         service.onScheduleEvent(failedEmailOnly,
                 new ScheduleNotificationEvent("sched-ready:r2", NotificationEventType.REPORT_READY, "tenant-1", "alice",
                         "sch-2", "sq-1", "Weekly", "Orders", "r2", ReportFormat.CSV, 10L, 200L, "UTC", NOW,
-                        NOW.plusSeconds(3600), null, null, null));
+                        NOW.plusSeconds(3600), null, null, null, "en"));
         service.onScheduleEvent(failedEmailOnly,
                 new ScheduleNotificationEvent("sched-failed:r3", NotificationEventType.REPORT_FAILED, "tenant-1",
                         "alice", "sch-2", "sq-1", "Weekly", "Orders", "r3", ReportFormat.CSV, null, null, "UTC", NOW,
-                        null, "QUERY_FAILED", "Timed out", null));
+                        null, "QUERY_FAILED", "Timed out", null, "en"));
 
         assertThat(inbox.count("tenant-1", "alice", false, NOW)).isEqualTo(3);
         List<NotificationDeliveryRecord> due = deliveries.findDueCandidates(NOW.plusSeconds(1), 10);

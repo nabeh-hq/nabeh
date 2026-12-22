@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
+import { provideTransloco } from '@jsverse/transloco';
+import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ScheduleDialogComponent } from './schedule-dialog.component';
 import { SavedQueryService } from '../../core/services/saved-query.service';
@@ -44,6 +46,8 @@ describe('ScheduleDialogComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideAnimationsAsync(),
+        provideTransloco({ config: { availableLangs: ['en', 'ar'], defaultLang: 'en', fallbackLang: 'en' } }),
+        provideTranslocoMessageformat(),
         MessageService,
         ConfirmationService
       ]
@@ -155,7 +159,8 @@ describe('ScheduleDialogComponent', () => {
     expect(post.request.body.notifications).toEqual({
       emailEnabled: true,
       events: ['READY', 'FAILED'],
-      emailAddress: 'ops@corp.com'
+      emailAddress: 'ops@corp.com',
+      notifyLocale: null
     });
     post.flush({
       scheduleId: 'sch-new',
@@ -212,7 +217,8 @@ describe('ScheduleDialogComponent', () => {
     expect(patch.request.body.notifications).toEqual({
       emailEnabled: false,
       events: ['READY', 'FAILED'],
-      emailAddress: ''
+      emailAddress: '',
+      notifyLocale: null
     });
     patch.flush({
       scheduleId: 'sch-1',

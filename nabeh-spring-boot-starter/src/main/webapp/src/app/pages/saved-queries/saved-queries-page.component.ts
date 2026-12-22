@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Subscription } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -71,6 +72,7 @@ interface FilterOption<T extends string = string> {
     SelectModule,
     TagModule,
     TooltipModule,
+    TranslocoPipe,
     ScheduleDialogComponent,
     IconComponent
   ],
@@ -85,6 +87,7 @@ export class SavedQueriesPageComponent {
   private readonly layout = inject(LayoutService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly transloco = inject(TranslocoService, { optional: true });
 
   readonly searchInputRef = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   readonly createdPopRef = viewChild<ElementRef<HTMLElement>>('createdPop');
@@ -106,52 +109,79 @@ export class SavedQueriesPageComponent {
   readonly linkedReports = signal<ReportStatusResponse[]>([]);
   readonly linkedLoading = signal(false);
 
-  // Static radio option descriptors
-  readonly timePresetOptions: readonly FilterOption<TimePreset>[] = [
-    { value: 'all', label: 'Any time' },
-    { value: '24h', label: 'Last 24h' },
-    { value: '7d', label: 'Last 7 days' },
-    { value: '30d', label: 'Last 30 days' }
-  ];
+  // Localized radio option descriptors
+  get timePresetOptions(): readonly FilterOption<TimePreset>[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.presetAll', {}, 'Any time') },
+      { value: '24h', label: this.t('saved.preset24h', {}, 'Last 24h') },
+      { value: '7d', label: this.t('saved.preset7d', {}, 'Last 7 days') },
+      { value: '30d', label: this.t('saved.preset30d', {}, 'Last 30 days') }
+    ];
+  }
 
-  readonly formatPopOptions: readonly FilterOption<'all' | ReportFormat>[] = [
-    { value: 'all', label: 'All formats' },
-    { value: 'csv', label: 'CSV (.csv)' },
-    { value: 'xlsx', label: 'Excel (.xlsx)' }
-  ];
+  get formatPopOptions(): readonly FilterOption<'all' | ReportFormat>[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.allFormats', {}, 'All formats') },
+      { value: 'csv', label: 'CSV (.csv)' },
+      { value: 'xlsx', label: 'Excel (.xlsx)' }
+    ];
+  }
 
-  readonly formatDrawerOptions: readonly FilterOption<'all' | ReportFormat>[] = [
-    { value: 'all', label: 'All' },
-    { value: 'csv', label: 'CSV' },
-    { value: 'xlsx', label: 'XLSX' }
-  ];
+  get formatDrawerOptions(): readonly FilterOption<'all' | ReportFormat>[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.all', {}, 'All') },
+      { value: 'csv', label: 'CSV' },
+      { value: 'xlsx', label: 'XLSX' }
+    ];
+  }
 
-  readonly ownershipOptions: readonly FilterOption<'all' | 'mine'>[] = [
-    { value: 'all', label: 'Everyone' },
-    { value: 'mine', label: 'Created by me' }
-  ];
+  get ownershipOptions(): readonly FilterOption<'all' | 'mine'>[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.everyone', {}, 'Everyone') },
+      { value: 'mine', label: this.t('saved.createdByMe', {}, 'Created by me') }
+    ];
+  }
 
-  readonly scheduledOptions: readonly FilterOption<'all' | 'yes' | 'no'>[] = [
-    { value: 'all', label: 'All' },
-    { value: 'yes', label: 'Scheduled' },
-    { value: 'no', label: 'Manual only' }
-  ];
+  get scheduledOptions(): readonly FilterOption<'all' | 'yes' | 'no'>[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.all', {}, 'All') },
+      { value: 'yes', label: this.t('saved.scheduled', {}, 'Scheduled') },
+      { value: 'no', label: this.t('saved.manualOnly', {}, 'Manual only') }
+    ];
+  }
 
-  readonly runStatusOptions: readonly FilterOption[] = [
-    { value: 'all', label: 'All statuses' },
-    { value: 'READY', label: 'Ready', dot: 'ok' },
-    { value: 'GENERATING', label: 'Running', dot: 'info' },
-    { value: 'QUEUED', label: 'Queued', dot: 'info' },
-    { value: 'FAILED', label: 'Failed', dot: 'err' },
-    { value: 'ATTENTION', label: 'Needs attention', dot: 'err' },
-    { value: 'NEVER', label: 'Never run', dot: '' }
-  ];
+  get runStatusOptions(): readonly FilterOption[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.allStatuses', {}, 'All statuses') },
+      { value: 'READY', label: this.t('saved.statusReady', {}, 'Ready'), dot: 'ok' },
+      { value: 'GENERATING', label: this.t('saved.statusRunning', {}, 'Running'), dot: 'info' },
+      { value: 'QUEUED', label: this.t('saved.statusQueued', {}, 'Queued'), dot: 'info' },
+      { value: 'FAILED', label: this.t('saved.statusFailed', {}, 'Failed'), dot: 'err' },
+      { value: 'ATTENTION', label: this.t('saved.needsAttention', {}, 'Needs attention'), dot: 'err' },
+      { value: 'NEVER', label: this.t('saved.neverRun', {}, 'Never run'), dot: '' }
+    ];
+  }
 
-  readonly redactedOptions: readonly FilterOption<'all' | 'visible' | 'redacted'>[] = [
-    { value: 'all', label: 'All' },
-    { value: 'visible', label: 'Visible SQL' },
-    { value: 'redacted', label: 'Redacted' }
-  ];
+  get redactedOptions(): readonly FilterOption<'all' | 'visible' | 'redacted'>[] {
+    this.layout.locale();
+    return [
+      { value: 'all', label: this.t('saved.all', {}, 'All') },
+      { value: 'visible', label: this.t('saved.visibleSql', {}, 'Visible SQL') },
+      { value: 'redacted', label: this.t('saved.redacted', {}, 'Redacted') }
+    ];
+  }
+
+  t(key: string, params: Record<string, unknown>, fallback: string): string {
+    if (!this.transloco) return fallback;
+    const value = this.transloco.translate(key, params);
+    return value && value !== key ? value : fallback;
+  }
 
   // Run dialog
   readonly runDialogVisible = signal(false);
@@ -195,9 +225,12 @@ export class SavedQueriesPageComponent {
   });
 
   readonly formatOptions = computed<{ label: string; value: ReportFormat }[]>(() => {
+    this.layout.locale();
     const formats = this.savedQueryService.capabilities()?.formats ?? ['csv'];
     return formats.map(format => ({
-      label: format === 'xlsx' ? 'Excel (.xlsx)' : 'Full CSV (.csv)',
+      label: format === 'xlsx'
+        ? this.t('saved.formatXlsxFull', {}, 'Excel (.xlsx)')
+        : this.t('saved.formatCsvFull', {}, 'Full CSV (.csv)'),
       value: format as ReportFormat
     }));
   });
@@ -212,17 +245,21 @@ export class SavedQueriesPageComponent {
 
   // Trigger labels & range validation
   readonly createdButtonLabel = computed(() => {
+    this.layout.locale();
     const preset = this.savedQueryService.createdPreset();
-    if (preset !== 'all') return `Last ${preset}`;
+    if (preset !== 'all') return this.t('saved.lastPreset', { preset }, `Last ${preset}`);
     if (this.savedQueryService.createdFrom() || this.savedQueryService.createdTo()) {
-      return 'Custom date';
+      return this.t('saved.customDate', {}, 'Custom date');
     }
-    return 'Created';
+    return this.t('saved.created', {}, 'Created');
   });
 
   readonly formatButtonLabel = computed(() => {
+    this.layout.locale();
     const fmt = this.savedQueryService.format();
-    return fmt !== 'all' ? `Format: ${fmt.toUpperCase()}` : 'Format';
+    return fmt !== 'all'
+      ? `${this.t('saved.chipFormat', {}, 'Format')}: ${fmt.toUpperCase()}`
+      : this.t('saved.chipFormat', {}, 'Format');
   });
 
   readonly createdRangeInvalid = computed(() =>
@@ -240,36 +277,42 @@ export class SavedQueriesPageComponent {
   );
 
   readonly activeChips = computed<ActiveFilterChip[]>(() => {
+    this.layout.locale();
     const chips: ActiveFilterChip[] = [];
     const s = this.savedQueryService;
     if (s.filter().trim()) {
-      chips.push({ key: 'q', k: 'Search', v: `“${s.filter().trim()}”`, target: 'search' });
+      chips.push({ key: 'q', k: this.t('saved.chipSearch', {}, 'Search'), v: `“${s.filter().trim()}”`, target: 'search' });
     }
     if (s.ownership() === 'mine') {
-      chips.push({ key: 'ownership', k: 'Owner', v: 'Created by me', target: 'drawer:sq-sec-owner' });
+      chips.push({
+        key: 'ownership',
+        k: this.t('saved.chipOwner', {}, 'Owner'),
+        v: this.t('saved.createdByMe', {}, 'Created by me'),
+        target: 'drawer:sq-sec-owner'
+      });
     }
     if (s.creator() !== 'all') {
-      chips.push({ key: 'creator', k: 'Creator', v: s.creator(), target: 'drawer:sq-sec-owner' });
+      chips.push({ key: 'creator', k: this.t('saved.chipCreator', {}, 'Creator'), v: s.creator(), target: 'drawer:sq-sec-owner' });
     }
     if (s.createdActive()) {
       chips.push({
         key: 'created',
-        k: 'Created',
+        k: this.t('saved.chipCreated', {}, 'Created'),
         v:
           s.createdPreset() !== 'all'
-            ? `Last ${s.createdPreset()}`
-            : `${formatShortLocalDateTime(s.createdFrom())} → ${formatShortLocalDateTime(s.createdTo())}`,
+            ? this.t('saved.lastPreset', { preset: s.createdPreset() }, `Last ${s.createdPreset()}`)
+            : `${formatShortLocalDateTime(s.createdFrom(), this.layout.formatLocale())} → ${formatShortLocalDateTime(s.createdTo(), this.layout.formatLocale())}`,
         target: 'pop:created'
       });
     }
     if (s.format() !== 'all') {
-      chips.push({ key: 'format', k: 'Format', v: s.format().toUpperCase(), target: 'pop:format' });
+      chips.push({ key: 'format', k: this.t('saved.chipFormat', {}, 'Format'), v: s.format().toUpperCase(), target: 'pop:format' });
     }
     if (s.scheduled() !== 'all') {
       chips.push({
         key: 'scheduled',
-        k: 'Schedules',
-        v: s.scheduled() === 'yes' ? 'Has schedules' : 'Manual only',
+        k: this.t('saved.chipSchedules', {}, 'Schedules'),
+        v: s.scheduled() === 'yes' ? this.t('saved.hasSchedules', {}, 'Has schedules') : this.t('saved.manualOnly', {}, 'Manual only'),
         target: 'drawer:sq-sec-scheduled'
       });
     }
@@ -277,8 +320,8 @@ export class SavedQueriesPageComponent {
       const rs = s.runStatus();
       chips.push({
         key: 'runStatus',
-        k: 'Last run',
-        v: rs === 'ATTENTION' ? 'Needs attention' : rs === 'NEVER' ? 'Never run' : rs,
+        k: this.t('saved.chipLastRun', {}, 'Last run'),
+        v: rs === 'ATTENTION' ? this.t('saved.needsAttention', {}, 'Needs attention') : rs === 'NEVER' ? this.t('saved.neverRun', {}, 'Never run') : rs,
         cls: rs === 'FAILED' || rs === 'ATTENTION' ? 'err' : '',
         target: 'drawer:sq-sec-runStatus'
       });
@@ -286,30 +329,30 @@ export class SavedQueriesPageComponent {
     if (s.redacted() !== 'all') {
       chips.push({
         key: 'redacted',
-        k: 'SQL',
-        v: s.redacted() === 'visible' ? 'Visible' : 'Redacted',
+        k: this.t('saved.chipSql', {}, 'SQL'),
+        v: s.redacted() === 'visible' ? this.t('saved.visible', {}, 'Visible') : this.t('saved.redacted', {}, 'Redacted'),
         target: 'drawer:sq-sec-redacted'
       });
     }
     if (s.updatedActive()) {
       chips.push({
         key: 'updated',
-        k: 'Updated',
+        k: this.t('saved.chipUpdated', {}, 'Updated'),
         v:
           s.updatedPreset() !== 'all'
-            ? `Last ${s.updatedPreset()}`
-            : `${formatShortLocalDateTime(s.updatedFrom())} → ${formatShortLocalDateTime(s.updatedTo())}`,
+            ? this.t('saved.lastPreset', { preset: s.updatedPreset() }, `Last ${s.updatedPreset()}`)
+            : `${formatShortLocalDateTime(s.updatedFrom(), this.layout.formatLocale())} → ${formatShortLocalDateTime(s.updatedTo(), this.layout.formatLocale())}`,
         target: 'drawer:sq-acc-updated'
       });
     }
     if (s.lastRunActive()) {
       chips.push({
         key: 'lastRun',
-        k: 'Last run',
+        k: this.t('saved.chipLastRun', {}, 'Last run'),
         v:
           s.lastRunPreset() !== 'all'
-            ? `Last ${s.lastRunPreset()}`
-            : `${formatShortLocalDateTime(s.lastRunFrom())} → ${formatShortLocalDateTime(s.lastRunTo())}`,
+            ? this.t('saved.lastPreset', { preset: s.lastRunPreset() }, `Last ${s.lastRunPreset()}`)
+            : `${formatShortLocalDateTime(s.lastRunFrom(), this.layout.formatLocale())} → ${formatShortLocalDateTime(s.lastRunTo(), this.layout.formatLocale())}`,
         target: 'drawer:sq-acc-lastrun'
       });
     }
@@ -317,16 +360,18 @@ export class SavedQueriesPageComponent {
   });
 
   readonly summaryReadout = computed(() => {
+    this.layout.locale();
     const total = this.savedQueryService.total();
     const shown = this.savedQueryService.items().length;
-    if (total === 0) return '0 queries';
-    if (shown < total) return `Showing ${shown} of ${total}`;
-    return `${total} ${total === 1 ? 'query' : 'queries'}`;
+    if (total === 0) return this.t('saved.summaryZero', {}, '0 queries');
+    if (shown < total) return this.t('saved.summaryPartial', { shown, total }, `Showing ${shown} of ${total}`);
+    return this.t('saved.summaryTotal', { total }, `${total} ${total === 1 ? 'query' : 'queries'}`);
   });
 
   readonly drawerApplyLabel = computed(() => {
+    this.layout.locale();
     const total = this.savedQueryService.total();
-    return `Show ${total} ${total === 1 ? 'query' : 'queries'}`;
+    return this.t('saved.drawerShow', { total }, `Show ${total} ${total === 1 ? 'query' : 'queries'}`);
   });
 
   private linkedSeq = 0;
@@ -857,36 +902,31 @@ export class SavedQueriesPageComponent {
   }
 
   formatDate(iso: string | null | undefined): string {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '—';
-    try {
-      return new Intl.DateTimeFormat('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23'
-      }).format(d);
-    } catch {
-      return d.toLocaleString();
-    }
+    return this.layout.formatDateTime(iso, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    });
   }
 
   timeAgo(iso: string | null | undefined): string {
-    if (!iso) return 'never';
+    if (!iso) return this.t('common.never', {}, 'never');
     const then = new Date(iso).getTime();
     if (Number.isNaN(then)) return '';
     const minutes = Math.floor(Math.max(0, Date.now() - then) / 60_000);
-    if (minutes < 1) return 'just now';
-    if (minutes < 60) return `${minutes}m ago`;
+    if (minutes < 1) return this.t('common.justNow', {}, 'just now');
+    if (minutes < 60) return this.t('common.minutesAgo', { count: minutes }, `${minutes}m ago`);
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h ago`;
+    if (hours < 24) return this.t('common.hoursAgo', { count: hours }, `${hours}h ago`);
     const days = Math.floor(hours / 24);
-    if (days < 30) return `${days}d ago`;
+    if (days < 30) return this.t('common.daysAgo', { count: days }, `${days}d ago`);
     const months = Math.floor(days / 30);
-    return months < 12 ? `${months}mo ago` : `${Math.floor(months / 12)}y ago`;
+    return months < 12
+      ? this.t('saved.monthsAgo', { count: months }, `${months}mo ago`)
+      : this.t('saved.yearsAgo', { count: Math.floor(months / 12) }, `${Math.floor(months / 12)}y ago`);
   }
 
   private preferredFormat(format: ReportFormat): ReportFormat {

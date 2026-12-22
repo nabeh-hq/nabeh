@@ -82,6 +82,11 @@ public class NabehSecurityConfig {
             throws Exception {
         String normalizedWebPath = normalizeWebPath(webPath);
         String defaultSuccessTarget = normalizedWebPath.isEmpty() ? "/" : normalizedWebPath;
+        String loginPath = normalizedWebPath + "/login";
+        String loginErrorPath = normalizedWebPath + "/login-error";
+        String logoutPath = normalizedWebPath + "/logout";
+        String apiPattern = normalizedWebPath + "/api/**";
+        String webPattern = normalizedWebPath.isEmpty() ? "/**" : normalizedWebPath + "/**";
         HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
         requestCache.setRequestMatcher(downloadDeepLinkMatcher(normalizedWebPath));
 
@@ -89,16 +94,16 @@ public class NabehSecurityConfig {
         // Covering every path also covers the OAuth2 endpoints the OIDC flow redirects through
         // (/oauth2/authorization/**, /login/oauth2/code/**).
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/nabeh/login", "/nabeh/login-error", "/oauth2/authorization/**",
-                        "/login/oauth2/code/**", "/error")
+                .requestMatchers(loginPath, loginErrorPath, "/oauth2/authorization/**", "/login/oauth2/code/**",
+                        "/error")
                 .permitAll().requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                .requestMatchers("/nabeh/api/**").hasAnyRole("NABEH_USER", "NABEH_ADMIN").requestMatchers("/nabeh/**")
+                .requestMatchers(apiPattern).hasAnyRole("NABEH_USER", "NABEH_ADMIN").requestMatchers(webPattern)
                 .hasAnyRole("NABEH_USER", "NABEH_ADMIN").anyRequest().authenticated())
                 .requestCache(cache -> cache.requestCache(requestCache))
-                .formLogin(form -> form.loginPage("/nabeh/login").loginProcessingUrl("/nabeh/login")
-                        .defaultSuccessUrl(defaultSuccessTarget, false).failureUrl("/nabeh/login-error").permitAll())
-                .logout(logout -> logout.logoutUrl("/nabeh/logout") // POST only: CSRF guarded
-                        .logoutSuccessUrl("/nabeh/login").invalidateHttpSession(true).deleteCookies("JSESSIONID")
+                .formLogin(form -> form.loginPage(loginPath).loginProcessingUrl(loginPath)
+                        .defaultSuccessUrl(defaultSuccessTarget, false).failureUrl(loginErrorPath).permitAll())
+                .logout(logout -> logout.logoutUrl(logoutPath) // POST only: CSRF guarded
+                        .logoutSuccessUrl(loginPath).invalidateHttpSession(true).deleteCookies("JSESSIONID")
                         .clearAuthentication(true))
                 .csrf(csrf -> {
                     CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
@@ -121,7 +126,7 @@ public class NabehSecurityConfig {
                         }));
 
         if (authProps.getOidc().isEnabled()) {
-            http.oauth2Login(oauth2 -> oauth2.loginPage("/nabeh/login").defaultSuccessUrl(defaultSuccessTarget, false));
+            http.oauth2Login(oauth2 -> oauth2.loginPage(loginPath).defaultSuccessUrl(defaultSuccessTarget, false));
         }
 
         // Spring Security removes the XSRF-TOKEN cookie when a login succeeds (token rotation)
