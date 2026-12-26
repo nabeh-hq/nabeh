@@ -102,6 +102,8 @@
 
 /* Modern Result Card */
 .result {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   background: var(--p-content-background, #fff);
   border: 1px solid var(--p-content-border-color, #e2e8f0);
@@ -114,9 +116,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
   padding: 8px 10px 8px 12px;
   border-block-end: 1px solid var(--p-content-border-color, #e2e8f0);
   flex-wrap: wrap;
+}
+
+.chart-placeholder {
+  height: 300px;
 }
 
 .spacer { flex: 1; }
@@ -125,6 +133,8 @@
 .segmented-tabs {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   background: var(--p-surface-100, #f1f5f9);
   border-radius: 10px;
   padding: 3px;
@@ -580,6 +590,7 @@
   .msg-ai { grid-template-columns: minmax(0, 1fr); }
   .avatar { display: none; }
   .answer { font-size: 0.9375rem; }
+  .seg-tab { padding: 3px 8px; font-size: 0.74rem; gap: 4px; }
 }
 
 :host-context([data-bs-theme="dark"]),

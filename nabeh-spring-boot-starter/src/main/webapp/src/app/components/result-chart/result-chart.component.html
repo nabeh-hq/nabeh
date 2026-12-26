@@ -1,0 +1,80 @@
+<figure class="nb-chart-figure" [attr.aria-label]="'chart.chartViewAria' | transloco">
+  <figcaption [id]="captionId" class="nb-sr-only">{{ ariaSummary() }}</figcaption>
+
+  @if (showToolbar()) {
+    <div class="chart-toolbar">
+      @if (showTypeSwitcher()) {
+        <div class="nb-seg chart-type-seg" role="group" [attr.aria-label]="'chart.chartViewAria' | transloco">
+          @for (btn of typeButtons(); track btn.type) {
+            <button
+              type="button"
+              [attr.aria-pressed]="effectiveType() === btn.type"
+              (click)="selectType(btn.type)">
+              <i class="pi" [ngClass]="btn.icon" aria-hidden="true"></i>
+              <span>{{ btn.label }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      <span class="chart-spacer"></span>
+
+      <div class="chart-selects">
+        @if (showDimensionPicker()) {
+          <label class="chart-select-wrap">
+            <span class="chart-select-label">{{ 'chart.dimensionLabel' | transloco }}</span>
+            <select
+              class="nb-select chart-select"
+              [ngModel]="activeDimensionValue()"
+              (ngModelChange)="onDimensionSelect($event)">
+              @for (dim of dimensionOptions(); track dim.name) {
+                <option [value]="dim.name">{{ dim.label }}</option>
+              }
+            </select>
+          </label>
+        }
+
+        @if (showMeasurePicker()) {
+          <label class="chart-select-wrap">
+            <span class="chart-select-label">{{ 'chart.measureLabel' | transloco }}</span>
+            <select
+              class="nb-select chart-select"
+              [ngModel]="activeMeasureValue()"
+              (ngModelChange)="onMeasureSelect($event)">
+              @for (opt of measureOptions(); track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
+              }
+            </select>
+          </label>
+        }
+      </div>
+    </div>
+  }
+
+  @if (notices().length) {
+    <div class="chart-notices" role="note">
+      @for (notice of notices(); track notice.code) {
+        <p class="chart-notice">
+          <i class="pi pi-info-circle" aria-hidden="true"></i>
+          <span>{{ notice.text }}</span>
+        </p>
+      }
+    </div>
+  }
+
+  <div class="chart-canvas-wrap" [style.height]="chartHeight()">
+    @for (pt of [chartView().primeType]; track pt) {
+      <p-chart
+        #primeChart
+        [type]="pt"
+        [data]="chartView().data"
+        [options]="chartView().options"
+        [plugins]="chartView().plugins"
+        height="100%"
+        [responsive]="true"
+        [ariaLabel]="ariaSummary()"
+        [ariaLabelledBy]="captionId">
+      </p-chart>
+    }
+  </div>
+</figure>

@@ -1,4 +1,6 @@
-import { Component, Input, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, Input, ViewChild, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { asapScheduler, observeOn, skip } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -20,8 +22,11 @@ import { SavedQueryService } from '../../core/services/saved-query.service';
 import { CsvExportService } from '../../core/services/csv-export.service';
 import { ArabicDirective, isArabic } from '../../shared/directives/arabic.directive';
 import { IconComponent } from '../icon/icon.component';
+import { ResultChartComponent } from '../result-chart/result-chart.component';
+import { ChartExportHandle, ChartSpec, ChartType } from '../../core/charts/chart.models';
+import { inferChartSpec } from '../../core/charts/chart-inferrer';
 
-type ResultTab = 'table' | 'sql' | 'trace';
+type ResultTab = 'chart' | 'table' | 'sql' | 'trace';
 export interface FollowUpChipItem {
   action: 'NEXT_PAGE' | 'EXPORT_REPORT';
   label: string;
@@ -43,7 +48,8 @@ const STAGE_ORDER = ['INTERPRET', 'PLAN', 'GENERATE', 'VALIDATE', 'EXPLAIN', 'EX
     DataTableComponent,
     ScheduleDialogComponent,
     ArabicDirective,
-    IconComponent
+    IconComponent,
+    ResultChartComponent
   ],
   templateUrl: './assistant-message.component.html',
   styleUrls: ['./assistant-message.component.scss']
@@ -60,8 +66,18 @@ export class AssistantMessageComponent {
   private readonly _message = signal<ChatMessage | undefined>(undefined);
   private readonly _isLatest = signal(false);
 
+  private activeMessageId: string | null = null;
+  private userPickedTab = false;
+
   @Input({ required: true })
   set message(value: ChatMessage) {
+    if (value && value.id !== this.activeMessageId) {
+      this.activeMessageId = value.id;
+      this.userPickedTab = false;
+      this.chartTypeOverride.set(null);
+      this.chartMeasureOverride.set(null);
+      this.chartDimensionOverride.set(null);
+    }
     this._message.set(value);
   }
   get message(): ChatMessage {
@@ -77,17 +93,71 @@ export class AssistantMessageComponent {
   }
   @ViewChild(SqlCardComponent) sqlCard?: SqlCardComponent;
   @ViewChild('dataTable') dataTable?: DataTableComponent;
+  @ViewChild('resultChart') resultChart?: ChartExportHandle;
 
   readonly tab = signal<ResultTab>('table');
+  readonly chartTypeOverride = signal<ChartType | null>(null);
+  readonly chartMeasureOverride = signal<string | null>(null);
+  readonly chartDimensionOverride = signal<string | null>(null);
   readonly expanded = signal(false);
   readonly fixOpen = signal(false);
   readonly scheduleVisible = signal(false);
   readonly tableFilter = signal('');
   readonly searchOpen = signal(false);
+  private readonly translationTick = signal(0);
   scheduleTarget: SavedQuery | null = null;
   scheduleDefaultName: string | null = null;
   fixNote = '';
   private scheduleAfterSave = false;
+
+  readonly chartSpec = computed<ChartSpec | null>(() => {
+    const msg = this._message();
+    const res = msg?.result;
+    if (!res || (!!res.pagination?.continuation && res.columns.length === 0 && res.rows.length === 0)) {
+      return null;
+    }
+    return inferChartSpec(res, this.schemaService.schema(), {
+      fromHistory: !!msg.fromHistory,
+      previewTruncated: !!msg.previewTruncated,
+      pinnedDimension: this.chartDimensionOverride(),
+      pinnedMeasure: this.chartMeasureOverride()
+    });
+  });
+
+  constructor() {
+    this.transloco?.langChanges$
+      .pipe(skip(1), observeOn(asapScheduler), takeUntilDestroyed())
+      .subscribe(() => this.translationTick.update(v => v + 1));
+    this.transloco?.events$
+      .pipe(observeOn(asapScheduler), takeUntilDestroyed())
+      .subscribe(event => {
+        if (event.type === 'translationLoadSuccess') {
+          this.translationTick.update(v => v + 1);
+        }
+      });
+
+    effect(() => {
+      const spec = this.chartSpec();
+      if (!this.userPickedTab) {
+        const target: ResultTab = spec?.autoActivate ? 'chart' : 'table';
+        if (this.tab() !== target) {
+          this.tab.set(target);
+        }
+      } else if (this.tab() === 'chart' && !spec) {
+        this.tab.set('table');
+      }
+    });
+  }
+
+  selectTab(next: ResultTab): void {
+    this.userPickedTab = true;
+    this.tab.set(next);
+  }
+
+  onChartDimensionChange(dim: string | null): void {
+    this.chartTypeOverride.set(null);
+    this.chartDimensionOverride.set(dim);
+  }
 
   toggleSearch(): void {
     const next = !this.searchOpen();
@@ -339,6 +409,10 @@ export class AssistantMessageComponent {
     return this.reportService.visible() && (!!this.effectiveQuestion || !!this.message.result?.pagination?.reportCursor);
   }
 
+  get canShowExportMenu(): boolean {
+    return this.canExport || (this.message.result?.rows?.length ?? 0) > 0;
+  }
+
   loadNextPage(): void {
     const nextCursor = this.message.result?.pagination?.nextCursor;
     if (nextCursor) {
@@ -458,6 +532,7 @@ export class AssistantMessageComponent {
 
   readonly exportItems = computed<MenuItem[]>(() => {
     this.layout.locale();
+    this.translationTick();
     const available = this.reportService.availableFormats();
     const items: MenuItem[] = [{
       label: this.t('common.visibleRowsCsv', {}, 'Visible rows (CSV)'),
@@ -467,14 +542,21 @@ export class AssistantMessageComponent {
         if (result) this.csvExport.exportCsv(result.columns, result.rows);
       }
     }];
-    if (available.includes('csv')) {
+    if (this.chartSpec() && this.tab() === 'chart') {
+      items.push({
+        label: this.t('common.downloadChartPng', {}, 'Chart image (PNG)'),
+        icon: 'pi pi-image',
+        command: () => this.resultChart?.exportPng()
+      });
+    }
+    if (this.canExport && available.includes('csv')) {
       items.push({
         label: this.t('common.fullReportCsv', {}, 'Full report (CSV)'),
         icon: 'pi pi-file',
         command: () => this.exportReport('csv')
       });
     }
-    if (available.includes('xlsx')) {
+    if (this.canExport && available.includes('xlsx')) {
       items.push({
         label: this.t('common.fullReportXlsx', {}, 'Full report (XLSX)'),
         icon: 'pi pi-file-excel',

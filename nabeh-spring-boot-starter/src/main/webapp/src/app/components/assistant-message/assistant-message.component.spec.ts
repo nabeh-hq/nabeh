@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -14,6 +14,7 @@ import { ChatService } from '../../core/services/chat.service';
 import { ApiService } from '../../core/services/api.service';
 import { ReportService } from '../../core/services/report.service';
 import { SavedQueryService } from '../../core/services/saved-query.service';
+import { SchemaService } from '../../core/services/schema.service';
 
 describe('AssistantMessageComponent Save and Schedule default titles', () => {
   let fixture: ComponentFixture<AssistantMessageComponent>;
@@ -1386,5 +1387,172 @@ describe('AssistantMessageComponent continuation and pagination behavior', () =>
     await waitLlm;
     await fixture.whenStable();
     expect(chatService.messages()[0].result?.answer).toBe(llmAnswer);
+  });
+});
+
+describe('AssistantMessageComponent deterministic result charts (@defer integration)', () => {
+  let fixture: ComponentFixture<AssistantMessageComponent>;
+  let component: AssistantMessageComponent;
+  let schemaService: SchemaService;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      imports: [AssistantMessageComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideAnimationsAsync(),
+        provideTransloco({ config: { availableLangs: ['en', 'ar'], defaultLang: 'en', fallbackLang: 'en' } }),
+        provideTranslocoMessageformat(),
+        MessageService
+      ]
+    }).compileComponents();
+
+    const transloco = TestBed.inject(TranslocoService);
+    const enCatalog = await (await fetch('/i18n/en.json')).json();
+    const arCatalog = await (await fetch('/i18n/ar.json')).json();
+    transloco.setTranslation(enCatalog, 'en');
+    transloco.setTranslation(arCatalog, 'ar');
+
+    schemaService = TestBed.inject(SchemaService);
+    schemaService.schema.set(null);
+
+    fixture = TestBed.createComponent(AssistantMessageComponent);
+    component = fixture.componentInstance;
+  });
+
+  it('auto-opens Chart tab on high-confidence aggregate even when schema() is null and renders p-chart', async () => {
+    const msg: ChatMessage = {
+      id: 'chart-high-1',
+      role: 'assistant',
+      timestamp: new Date('2026-12-25T10:00:00Z'),
+      result: {
+        sql: 'SELECT h.hub_code, COUNT(*) AS shipments FROM hubs h GROUP BY h.hub_code',
+        columns: [{ name: 'hub_code', typeName: 'VARCHAR' }, { name: 'shipments', typeName: 'BIGINT' }],
+        rows: [
+          { hub_code: 'CAI', shipments: 45 },
+          { hub_code: 'DXB', shipments: 30 },
+          { hub_code: 'JED', shipments: 20 }
+        ],
+        rowCount: 3
+      }
+    };
+    component.message = msg;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.chartSpec()?.autoActivate).toBeTrue();
+    expect(component.tab()).toBe('chart');
+    expect(fixture.nativeElement.querySelector('nabeh-result-chart')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('canvas')).toBeTruthy();
+    // Header Export button renders even when server reports are disabled, with client-side PNG/CSV only
+    expect(component.canExport).toBeFalse();
+    expect(component.canShowExportMenu).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.export-btn')).toBeTruthy();
+    expect(component.exportItems().some(item => item.label === 'Chart image (PNG)')).toBeTrue();
+    expect(component.exportItems().some(item => item.label === 'Visible rows (CSV)')).toBeTrue();
+    expect(component.exportItems().some(item => item.label?.includes('Full report'))).toBeFalse();
+
+    // Switching to Table hides Chart image (PNG) from Export menu
+    component.selectTab('table');
+    fixture.detectChanges();
+    expect(component.exportItems().some(item => item.label === 'Chart image (PNG)')).toBeFalse();
+  });
+
+  it('defaults to Table on paginated results while keeping Chart tab available and preserves userPickedTab on updates', async () => {
+    const baseMsg: ChatMessage = {
+      id: 'chart-paged-1',
+      role: 'assistant',
+      timestamp: new Date('2026-12-25T10:00:00Z'),
+      result: {
+        sql: 'SELECT hub_code, COUNT(*) AS shipments FROM hubs GROUP BY hub_code',
+        columns: [{ name: 'hub_code', typeName: 'VARCHAR' }, { name: 'shipments', typeName: 'BIGINT' }],
+        rows: [
+          { hub_code: 'H1', shipments: 10 },
+          { hub_code: 'H2', shipments: 20 }
+        ],
+        rowCount: 2,
+        totalRowCount: 30,
+        pagination: {
+          offset: 0, limit: 2, page: 1, hasMore: true, continuation: false,
+          explicitRowLimit: false, capReached: false, reportRecommended: false
+        }
+      }
+    };
+    component.message = baseMsg;
+    fixture.detectChanges();
+    expect(component.chartSpec()).not.toBeNull();
+    expect(component.chartSpec()?.autoActivate).toBeFalse();
+    expect(component.tab()).toBe('table');
+
+    // User switches to Chart and more rows arrive (>25 categories): tab stays 'chart', caps instead of dropping
+    component.selectTab('chart');
+    fixture.detectChanges();
+    const expandedRows = Array.from({ length: 30 }, (_, i) => ({ hub_code: `H${i + 1}`, shipments: 50 - i }));
+    component.message = {
+      ...baseMsg,
+      result: {
+        ...baseMsg.result!,
+        rows: expandedRows,
+        rowCount: 30,
+        pagination: { ...baseMsg.result!.pagination!, hasMore: false }
+      }
+    };
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.tab()).toBe('chart');
+    expect(component.chartSpec()?.notices).toContain(jasmine.objectContaining({
+      code: 'CATEGORY_CAPPED',
+      params: { shown: 25, total: 30 }
+    }));
+  });
+
+  it('omits Chart tab on 1x1 scalar, duplicate categories, and 3-column raw entity listings', () => {
+    const cases: ChatMessage[] = [
+      {
+        id: 'scalar', role: 'assistant', timestamp: new Date(),
+        result: {
+          sql: 'SELECT COUNT(*) AS cnt FROM orders',
+          columns: [{ name: 'cnt', typeName: 'BIGINT' }],
+          rows: [{ cnt: 42 }],
+          rowCount: 1
+        }
+      },
+      {
+        id: 'dup', role: 'assistant', timestamp: new Date(),
+        result: {
+          sql: 'SELECT city, amount FROM t',
+          columns: [{ name: 'city', typeName: 'VARCHAR' }, { name: 'amount', typeName: 'DECIMAL' }],
+          rows: [{ city: 'Cairo', amount: 10 }, { city: 'Cairo', amount: 20 }],
+          rowCount: 2
+        }
+      },
+      {
+        id: 'raw-3col', role: 'assistant', timestamp: new Date(),
+        result: {
+          sql: 'SELECT order_id, total_amount, ordered_at FROM orders ORDER BY ordered_at DESC LIMIT 50',
+          columns: [
+            { name: 'order_id', typeName: 'INT' },
+            { name: 'total_amount', typeName: 'DECIMAL' },
+            { name: 'ordered_at', typeName: 'DATETIME' }
+          ],
+          rows: [
+            { order_id: 1, total_amount: 100, ordered_at: '2026-01-01T10:00:00' },
+            { order_id: 2, total_amount: 200, ordered_at: '2026-01-02T10:00:00' }
+          ],
+          rowCount: 2
+        }
+      }
+    ];
+
+    for (const c of cases) {
+      component.message = c;
+      fixture.detectChanges();
+      expect(component.chartSpec()).withContext(c.id).toBeNull();
+      expect(component.tab()).withContext(c.id).toBe('table');
+      expect(fixture.nativeElement.querySelector('.seg-tab .pi-chart-bar')).withContext(c.id).toBeNull();
+    }
   });
 });
