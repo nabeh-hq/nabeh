@@ -71,7 +71,7 @@ graph TD
      - `ScheduleService`, `ScheduleCompiler`, `ScheduleTicker`, `NabehScheduleController`: One-time (`ONCE`) and recurring (`RECURRING`: `DAILY`, `WEEKDAYS`, `WEEKLY`, `MONTHLY`, or custom 5-field cron) automated report runs executed on behalf of the creator without LLM re-planning; skip-on-overlap protection and execution tracking via `SavedQueryRunTracker` and `ScheduleRunListener`.
    - `NabehReportAutoConfiguration` & `ReportGenerationService`: Registers the report subsystem only when `nabeh.report.enabled=true`. Owns admission (including zero-LLM `cursor` handoff from paginated chat results), the worker state machine, cancellation, deletion, heartbeat lease recovery (`recoverStale`), and the hourly TTL sweep. Provides streaming CSV and XLSX renderers (with type-aware formula defense), local and S3 storage sinks, and memory/JDBC metadata repositories.
    - Web & REST Controllers: `NabehChatController` (including `POST /api/ask/page`), `NabehReportController`, `NabehSavedQueryController`, `NabehScheduleController`, `ChatHistoryController`, `NabehWebMvcConfigurer`, and `DefaultNabehCallerResolver` (resolving `CallerScope.HOST` outside HTTP requests, `actorId` from Spring Security `Authentication`, or `CallerScope.ANONYMOUS` when allowed; hosts needing custom tenant headers or JWT claims register a custom `NabehCallerResolver` bean).
-   - **Angular Web UI** (`src/main/webapp/`): Standalone Angular 20 application built with PrimeNG 20 (Aura theme). Features a left navigation rail (`Ask`, `Catalog`, `Saved`, `Scheduled`, `Reports`, `Setup`), collapsible context sidebar (schema/chat history), `⌘K` command palette, Catalog, Saved Queries, Schedules, Reports, and Setup pages, inline result-table pagination with CDK virtual scrolling and dynamic follow-up chips, SQL card Save Query modal, and user account menu. Compiled by `frontend-maven-plugin` and served from `META-INF/resources/nabeh/`.
+   - **Angular Web UI** (`src/main/webapp/`): Standalone Angular 20 application built with PrimeNG 20 (Aura theme). Features a left navigation rail (`Ask`, `Catalog`, `Saved`, `Scheduled`, `Reports`, `Setup`), collapsible context sidebar (schema/chat history), `⌘K` command palette, Catalog, Saved Queries, Schedules, Reports, and Setup pages, lazy-loaded deterministic inline result charts (`@defer` + PrimeNG `p-chart` / `chart.js`) with PNG export, inline result-table pagination with CDK virtual scrolling and dynamic follow-up chips, SQL card Save Query modal, and user account menu. Compiled by `frontend-maven-plugin` and served from `META-INF/resources/nabeh/`.
    - `NabehActuatorAutoConfiguration`: Health checks (`/actuator/health/nabeh`) and Micrometer metrics (`nabeh.asks`, `nabeh.stage.{stage}`, `nabeh.continuation.requests`, `nabeh.cache.*`, `nabeh.runsql`, `nabeh.schema.linking.*`, `nabeh.schedule.*`, `nabeh.mcp.*`, `nabeh.answer.skipped`).
 
 4. **`nabeh-server`**:
@@ -518,7 +518,8 @@ The chat interface is a standalone **Angular 20** single-page application built 
 |---|---|---|
 | Angular | 20.1.x (standalone components) | Application framework, reactive signals, SSE stream consumption |
 | Transloco + messageformat | 8.4.x | Runtime ICU catalog loading from `/api/i18n/*`, plurals, live locale switching |
-| PrimeNG | 20.4.x | UI component library (buttons, tables, drawers, dialogs, tags, spinners) |
+| PrimeNG | 20.4.x | UI component library (buttons, tables, charts, drawers, dialogs, tags, spinners) |
+| Chart.js | 4.4.x | Lazy-loaded charting engine paired with PrimeNG `p-chart` inside `@defer` `ResultChartComponent` |
 | `@primeuix/themes` / Aura | 3.0.x | CSS custom property design token theming |
 | PrimeIcons | 8.0.x | Icon library |
 | SCSS | — | Modern scoped styling with CSS Grid and flexbox layouts |
@@ -555,6 +556,12 @@ nabeh-spring-boot-starter/src/main/webapp/
 │   │   │   │   ├── theme.service.ts          # Light/dark toggle; localStorage + data-bs-theme attribute
 │   │   │   │   ├── csrf.service.ts           # Reads XSRF-TOKEN cookie or <meta name="_csrf">
 │   │   │   │   └── csv-export.service.ts     # UTF-8 CSV with BOM download for the insight sample
+│   │   │   ├── charts/
+│   │   │   │   ├── chart.models.ts           # ChartSpec, ChartType, notice, and handle types
+│   │   │   │   ├── column-classifier.ts      # Schema-agnostic role, unit, and temporal classifier
+│   │   │   │   ├── chart-inferrer.ts         # Deterministic R1–R5 inference engine (zero LLM)
+│   │   │   │   ├── chart-config-builder.ts   # Chart.js config, RTL mirroring, nu-latn formatters, DOM CSS-var resolver
+│   │   │   │   └── chart-export.service.ts   # Solid-background 2× DPR PNG canvas export
 │   │   │   └── interceptors/
 │   │   │       └── csrf.interceptor.ts       # Functional HTTP interceptor for mutating requests
 │   │   ├── shared/
@@ -578,7 +585,8 @@ nabeh-spring-boot-starter/src/main/webapp/
 │   │       ├── sidebar/                      # Chat history list & schema quick-ask chips in Ask panel
 │   │       ├── chat-messages/                # Scrollable message list; auto-scroll via ViewChild + effect()
 │   │       ├── user-message/                 # Right-aligned RTL-aware user bubble
-│   │       ├── assistant-message/            # Turn display: SQL card, inline Load next pagination, follow-up chips, timings, export menu
+│   │       ├── assistant-message/            # Turn display: Chart/Table/SQL/Trace tabs, PNG/CSV export menu, inline Load next pagination, follow-up chips, timings
+│   │       ├── result-chart/                 # Lazy-loaded (@defer) PrimeNG p-chart wrapper with type/metric/dimension controls & notices
 │   │       ├── sql-card/                     # Dark code block, rootSql/pageSql toggle, clipboard copy, thumbs feedback, Save Query modal
 │   │       ├── data-table/                   # p-table scrollable + CDK virtual scroll (>200 rows), memoized sort, startOffset #, CSV sample export
 │   │       ├── chat-input/                   # Auto-resize textarea, Enter-to-send, p-button send
@@ -625,5 +633,6 @@ nabeh-root
 - **SQL Card Save Action**: Every generated SQL card features a **Save Query** button that opens a prefilled modal with an *Include all rows — remove LIMIT n* toggle.
 - **SSE Streaming**: Uses `fetch + ReadableStream` (supporting POST payload) to stream individual pipeline stages (`INTERPRET → PLAN → GENERATE → VALIDATE → EXPLAIN → EXECUTE → ANSWER`) with live status feedback.
 - **Multilingual UI & RTL**: Loads enabled locales and ICU message catalogs from `/api/i18n/*` via Transloco + `@jsverse/transloco-messageformat`, persists `nabeh-locale` only on explicit selection (after `/api/me` settles), keeps SQL blocks `direction: ltr`, formats numbers/dates with Latin digits (`nu-latn`), and applies `dir="rtl"` with logical CSS and Cairo typography for RTL locales.
+- **Deterministic Inline Result Charts**: Pure TypeScript inference (`core/charts/`) turns tabular results into `Bar`, `Horizontal`, `Stacked`, `Line`, `Area`, `Donut`, or `Scatter` charts with **zero extra LLM calls** using result shape, JDBC types, runtime values, and outer SQL aggregation (`SchemaService.schema()` `pk`/`unit` metadata is strictly optional enrichment). High-confidence aggregations auto-open the **Chart** tab while scalars, raw row listings, and partial paginated slices default to **Table** (with explicit partial-slice and category-cap notices when viewed as a chart). The `ResultChartComponent` (`p-chart` + `chart.js`) loads lazily inside Angular `@defer (when tab() === 'chart')`, resolves Light/Dark `--nb-chart-*` CSS tokens into Canvas-safe colors, mirrors axes/legends in RTL locales while keeping temporal charts chronological and digits Latin (`nu-latn`), and works on reopened chat-history previews.
 - **Inline Result Pagination & Dynamic Follow-Up Chips**: Live result tables display an inline **Load next N** action (`POST /api/ask/page`) that appends rows into a PrimeNG 20 + CDK virtual-scrolled viewport (`> 200` rows) with offset-aware `#` row numbering, dynamic bilingual follow-up chips beneath the latest message, expired-cursor retry recovery (`410 CURSOR_EXPIRED`), and stored-preview protection on reopened chat-history cards (`fromHistory`). Save Query, Schedule, Feedback, and Export actions always bind to `rootSql` and `rootQuestion` (never `OFFSET` SQL or `"more"`).
-- **Sample Export vs Full Report**: Data tables provide one-click client-side CSV downloads for the current bounded insight sample, while **Export this result set** / **Run full report** triggers durable, asynchronous server-side report generation (passing `pagination.reportCursor` from Turn 1 onward for zero-LLM full-data streaming when reports are enabled on PostgreSQL/MySQL/MariaDB).
+- **Sample Export vs Full Report**: Result cards offer client-side **Visible rows (CSV)** and solid-background **Chart image (PNG)** downloads (available even when server-side reports are disabled), while **Export this result set** / **Run full report** triggers durable, asynchronous server-side report generation (passing `pagination.reportCursor` from Turn 1 onward for zero-LLM full-data streaming when reports are enabled on PostgreSQL/MySQL/MariaDB).

@@ -83,11 +83,11 @@ columns:
 
 - **`name`** *(String, required)*: Physical column name in the database (unique case-insensitively within a table).
 - **`type`** *(String, optional)*: Logical data type (`integer`, `varchar`, `decimal`, `timestamp`, `date`, `boolean`; defaults to `""`).
-- **`pk`** *(Boolean)*: `true` if this column constitutes the primary key. Also used by `SqlOrderStabilizer` (when `nabeh.continuation.stabilize-order=true` and no PK column is in `denyColumns`) to append deterministic `ORDER BY` tie-breakers on eligible single-table insight queries for stable `OFFSET` pagination.
+- **`pk`** *(Boolean)*: `true` if this column constitutes the primary key. Also used by `SqlOrderStabilizer` (when `nabeh.continuation.stabilize-order=true` and no PK column is in `denyColumns`) to append deterministic `ORDER BY` tie-breakers on eligible single-table insight queries for stable `OFFSET` pagination, and as an optional identifier-disambiguation hint for inline result charts (never required for charting).
 - **`description`** *(String)*: Explanation of the column values.
 - **`enum`** *(List of String)*: Exhaustive set of allowed discrete values.
 - **`samples`** *(List of String)*: Representative sample literals (critical for Arabic-to-English translation prompts where the user asks in Arabic but database literals are stored in English).
-- **`unit`** *(String)*: Measurement unit (e.g., `USD`, `EGP`, `kg`, `meters`, `seconds`). Also appended by the deterministic fast-scalar answer formatter when matching the returned column name.
+- **`unit`** *(String)*: Measurement unit (e.g., `USD`, `EGP`, `kg`, `meters`, `seconds`). Also appended by the deterministic fast-scalar answer formatter when matching the returned column name, and optionally enriches inline result charts (axis/tooltip unit formatting and multi-metric scale-compatibility checks) without being required for charting.
 
 ---
 

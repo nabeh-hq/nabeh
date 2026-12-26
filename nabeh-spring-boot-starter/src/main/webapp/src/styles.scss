@@ -176,6 +176,17 @@ nabeh-sidebar {
   --nb-sql-id: #c4b5fd;
   --nb-sql-num: #7dd3fc;
   --nb-sql-cmt: #64748b;
+  --nb-chart-1: #818cf8;
+  --nb-chart-2: #2dd4bf;
+  --nb-chart-3: #fbbf24;
+  --nb-chart-4: #fb7185;
+  --nb-chart-5: #38bdf8;
+  --nb-chart-6: #a78bfa;
+  --nb-chart-7: #4ade80;
+  --nb-chart-8: #94a3b8;
+  --nb-chart-grid: #253047;
+  --nb-chart-axis: #384664;
+  --nb-chart-neg: #f87171;
   --nb-shadow-sm: 0 1px 2px rgb(0 0 0 / 35%);
   --nb-shadow-card: 0 2px 6px rgb(0 0 0 / 40%), 0 18px 36px -18px rgb(0 0 0 / 60%);
   --nb-shadow-pop: 0 22px 48px -12px rgb(0 0 0 / 70%);
@@ -216,11 +227,41 @@ nabeh-sidebar {
   --nb-sql-id: #4338ca;
   --nb-sql-num: #0369a1;
   --nb-sql-cmt: #64748b;
+  --nb-chart-1: #4f46e5;
+  --nb-chart-2: #0f766e;
+  --nb-chart-3: #b45309;
+  --nb-chart-4: #be123c;
+  --nb-chart-5: #0369a1;
+  --nb-chart-6: #6d28d9;
+  --nb-chart-7: #15803d;
+  --nb-chart-8: #475569;
+  --nb-chart-grid: #e2e8f0;
+  --nb-chart-axis: #cbd5e1;
+  --nb-chart-neg: #b91c1c;
   --nb-shadow-sm: 0 1px 2px rgb(15 23 42 / 5%);
   --nb-shadow-card: 0 1px 2px rgb(15 23 42 / 4%), 0 12px 32px -20px rgb(15 23 42 / 26%);
   --nb-shadow-pop: 0 18px 42px -12px rgb(15 23 42 / 22%), 0 4px 12px rgb(15 23 42 / 6%);
   --nb-ctrl-h: 36px;
   --nb-target-min: 24px;
+}
+
+/* Ensure dark chart tokens and canvas surface/text/muted always override :root by specificity & source order. */
+:root[data-bs-theme="dark"],
+:root.app-dark {
+  --nb-surface: #131826;
+  --nb-text: #f1f5f9;
+  --nb-muted: #94a3b8;
+  --nb-chart-1: #818cf8;
+  --nb-chart-2: #2dd4bf;
+  --nb-chart-3: #fbbf24;
+  --nb-chart-4: #fb7185;
+  --nb-chart-5: #38bdf8;
+  --nb-chart-6: #a78bfa;
+  --nb-chart-7: #4ade80;
+  --nb-chart-8: #94a3b8;
+  --nb-chart-grid: #253047;
+  --nb-chart-axis: #384664;
+  --nb-chart-neg: #f87171;
 }
 
 @media (pointer: coarse) {

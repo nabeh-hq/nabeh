@@ -16,7 +16,7 @@
               <p-button styleClass="primary" (onClick)="regenerate()"><i class="pi pi-refresh"></i> {{ 'common.retry' | transloco }}</p-button>
             }
             @if (errorKind === 'empty') {
-              <p-button styleClass="ghost" (onClick)="tab.set('sql')">{{ 'common.showSql' | transloco }}</p-button>
+              <p-button styleClass="ghost" (onClick)="selectTab('sql')">{{ 'common.showSql' | transloco }}</p-button>
             }
           </div>
         </div>
@@ -54,15 +54,27 @@
         <section class="result" [class.expanded]="expanded()" aria-label="Result">
         <div class="result-head">
           <div class="segmented-tabs" role="tablist" aria-label="Result view">
+            @if (chartSpec()) {
+              <button
+                type="button"
+                role="tab"
+                class="seg-tab"
+                [class.active]="tab() === 'chart'"
+                [attr.aria-selected]="tab() === 'chart'"
+                (click)="selectTab('chart')">
+                <i class="pi pi-chart-bar"></i>
+                <span>{{ 'common.tabChart' | transloco }}</span>
+              </button>
+            }
             <button
               type="button"
               role="tab"
               class="seg-tab"
               [class.active]="tab() === 'table'"
               [attr.aria-selected]="tab() === 'table'"
-              (click)="tab.set('table')">
+              (click)="selectTab('table')">
               <i class="pi pi-table"></i>
-              <span>Table</span>
+              <span>{{ 'common.tabTable' | transloco }}</span>
               <span class="seg-badge">{{ isStoredPreviewTruncated ? shownRows : res.rowCount }}</span>
             </button>
             <button
@@ -71,9 +83,9 @@
               class="seg-tab"
               [class.active]="tab() === 'sql'"
               [attr.aria-selected]="tab() === 'sql'"
-              (click)="tab.set('sql')">
+              (click)="selectTab('sql')">
               <i class="pi pi-code"></i>
-              <span>SQL</span>
+              <span>{{ 'common.tabSql' | transloco }}</span>
               @if (schemaService.dialect()) {
                 <span class="seg-badge">{{ schemaService.dialect() }}</span>
               }
@@ -84,9 +96,9 @@
               class="seg-tab"
               [class.active]="tab() === 'trace'"
               [attr.aria-selected]="tab() === 'trace'"
-              (click)="tab.set('trace')">
-              <i class="pi pi-chart-line"></i>
-              <span>Trace</span>
+              (click)="selectTab('trace')">
+              <nabeh-icon name="pulse"></nabeh-icon>
+              <span>{{ 'common.tabTrace' | transloco }}</span>
               @if (totalMs > 0) {
                 <span class="seg-badge">{{ totalMs }}ms</span>
               }
@@ -120,7 +132,7 @@
                 }
               </div>
             }
-            @if (canExport) {
+            @if (canShowExportMenu) {
               <p-button styleClass="btn export-btn" (onClick)="exportMenu.toggle($event)">
                 <i class="pi pi-download"></i>
                 <span>{{ 'common.export' | transloco }}</span>
@@ -136,6 +148,27 @@
               <i class="pi" [class.pi-expand]="!expanded()" [class.pi-compress]="expanded()"></i>
             </button>
           </div>
+        </div>
+
+        <div role="tabpanel" [hidden]="tab() !== 'chart'">
+          @if (chartSpec(); as spec) {
+            @defer (when tab() === 'chart') {
+              <nabeh-result-chart
+                #resultChart
+                [result]="res"
+                [spec]="spec"
+                [expanded]="expanded()"
+                [selectedType]="chartTypeOverride()"
+                [selectedMeasure]="chartMeasureOverride()"
+                [selectedDimension]="chartDimensionOverride()"
+                (typeChange)="chartTypeOverride.set($event)"
+                (measureChange)="chartMeasureOverride.set($event)"
+                (dimensionChange)="onChartDimensionChange($event)">
+              </nabeh-result-chart>
+            } @placeholder {
+              <div class="chart-placeholder" aria-hidden="true"></div>
+            }
+          }
         </div>
 
         <div role="tabpanel" [hidden]="tab() !== 'table'">
@@ -284,7 +317,7 @@
       @if (!isBoundaryNotice) {
         <div class="actions" role="group" aria-label="Message actions">
           <p-button styleClass="ghost icon" [ariaLabel]="'common.helpful' | transloco" (onClick)="sqlCard?.submitFeedback('POSITIVE')"><i class="pi pi-thumbs-up"></i></p-button>
-          <p-button styleClass="ghost icon" [ariaLabel]="'common.notHelpful' | transloco" (onClick)="tab.set('trace'); fixOpen.set(true)"><i class="pi pi-thumbs-down"></i></p-button>
+          <p-button styleClass="ghost icon" [ariaLabel]="'common.notHelpful' | transloco" (onClick)="selectTab('trace'); fixOpen.set(true)"><i class="pi pi-thumbs-down"></i></p-button>
           <p-button styleClass="ghost" (onClick)="copyAnswer()"><i class="pi pi-copy"></i> {{ 'common.copy' | transloco }}</p-button>
           @if (savedQueryService.canSave()) {
             <p-button styleClass="ghost" (onClick)="save()"><i class="pi pi-star"></i> {{ 'common.save' | transloco }}</p-button>

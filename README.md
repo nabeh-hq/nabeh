@@ -16,7 +16,7 @@
   </p>
 </div>
 
-> Powered by Spring AI 2.0, JSqlParser 5.4, a declarative Semantic Layer, and a multi-layer AST SQL Guard. Deployable as a ready-to-run Docker server (or embedded via Spring Boot), with saved queries, async & scheduled CSV/XLSX reports, MCP tools, and a multilingual RTL-ready UI (shipping with English and Arabic).
+> Powered by Spring AI 2.0, JSqlParser 5.4, a declarative Semantic Layer, and a multi-layer AST SQL Guard. Deployable as a ready-to-run Docker server (or embedded via Spring Boot), with deterministic inline result charts, saved queries, async & scheduled CSV/XLSX reports, MCP tools, and a multilingual RTL-ready UI (shipping with English and Arabic).
 
 ---
 
@@ -26,7 +26,7 @@
 - **Standalone Server (`nabeh-server`)**: A ready-to-deploy server and Docker image (with Docker Compose, Helm chart, and Kubernetes operator support) featuring built-in authentication (form login or OIDC), persistent chat history, saved queries, async & scheduled reports, observability, and an MCP server.
 - **Spring Boot 4 Starter (`nabeh-spring-boot-starter`)**: An embeddable library to add guarded natural-language analytics and reporting directly into your existing Spring Boot applications.
 
-Nabeh turns natural-language questions into safe, optimized SQL queries, executes them against your read-only database, synthesizes answers, and lets teams **manage and operationalize data insights** — from saving verified queries as favorites and streaming full **CSV / XLSX** exports to running **cron-scheduled reports** with **in-app and SMTP email notifications** on live data with zero LLM calls.
+Nabeh turns natural-language questions into safe, optimized SQL queries, executes them against your read-only database, synthesizes answers, and lets teams **visualize, manage, and operationalize data insights** — from deterministic inline charts (and PNG exports) right inside chat to saving verified queries as favorites, streaming full **CSV / XLSX** exports, and running **cron-scheduled reports** with **in-app and SMTP email notifications** on live data with zero LLM calls.
 
 Unlike naive text-to-SQL setups that send full database DDL to an LLM and execute unvetted code, Nabeh enforces **defense-in-depth**:
 1. **Semantic Grounding**: Provides high-signal, compact schema context enriched with business terms, synonyms, verified queries, sample values, and explicit join paths.
@@ -71,6 +71,16 @@ Nabeh Server ships with a unified, RTL-ready web workspace covering natural-lang
 Ask business questions in plain English or Arabic against your read-only database. Nabeh grounds every prompt in your semantic layer, synthesizes an answer, and renders sortable, filterable results with `Verified · read-only` badges, hybrid L1/L2 cache indicators, persistent chat history, and one-click actions to export, save, or schedule.
 
 ![Nabeh AI Analytics Workspace with interactive data table and chat history](docs/assets/screenshots/ask-workspace.png)
+
+### 📊 Deterministic Inline Result Charts
+
+Visualize query results directly inside the chat result card with **zero extra LLM calls**. Nabeh inspects the returned rows, JDBC column types, and outer SQL aggregation purely client-side — working on **any database schema** (and on reopened chat history previews) without modifying the backend contract.
+
+High-confidence aggregations auto-open the **Chart** tab (`Bar`, `Horizontal`, `Stacked`, `Line`, `Area`, `Donut`, `Scatter`), while scalars, raw row listings, and partial paginated slices stay safely on **Table** (displaying explicit partial-slice and category-cap notices when charted). Switch chart types, metrics, or dimensions on the fly (mixed-unit combinations are prevented), enjoy full **Light/Dark** contrast and **Arabic RTL** mirroring with Latin digits (`nu-latn`), and export crisp solid-background images via **Export → Chart image (PNG)**. [Read more →](docs/architecture.md#72-embedded-modern-web-ui)
+
+![Deterministic horizontal bar chart automatically inferred for "Total completed revenue by city"](docs/assets/screenshots/result-charts.png)
+
+![Switching the same query result to a multi-color Donut chart with centered total](docs/assets/screenshots/result-charts-donut.png)
 
 ### 🔍 Auditable SQL & Read-Only AST Guard
 
@@ -207,7 +217,8 @@ For the full multi-stage pipeline and technical internals, see [docs/architectur
 - **🌍 Multilingual & RTL-Ready Support**: Translates natural-language concepts into matching database literals while preserving database schema integrity; answers questions in the user's language with verbatim data preservation. Ships with English and Arabic out of the box and is designed to support additional languages.
 - **⚡ Fast Mode Pipeline**: Optionally folds interpretation directly into generation (`nabeh.pipeline.fast-mode=true`), slashing round-trip latency on local models.
 - **🔄 Automated Self-Repair**: Feeds exact parser violations or database syntax errors back to the LLM to autonomously correct queries without user intervention.
-- **🖥️ Modern Angular 20 + PrimeNG 20 Web Interface**: Standalone Angular SPA with PrimeNG Aura theme, responsive CSS Grid layout, dark/light theme toggle, quick-ask suggestion chips, SSE streaming progress, RTL support, interactive data table with inline **Load next N** pagination, CDK virtual scrolling, dynamic follow-up chips, server-side CSV/XLSX export actions, Chat History, Saved Queries, Scheduled Reports, and polling Reports workspaces, plus SQL cards with clipboard copy and inline feedback.
+- **📈 Deterministic Inline Result Charts**: Infers `Bar`, `Horizontal`, `Stacked`, `Line`, `Area`, `Donut`, and `Scatter` charts client-side from returned rows, JDBC types, and outer SQL aggregation with **zero extra LLM calls**. Schema-agnostic (works with optional `pk`/`unit` enrichment and on reopened chat history), lazy-loaded via Angular `@defer` + PrimeNG `p-chart` (`chart.js`), with chart-type/metric/dimension controls, Light/Dark WCAG tokens, Arabic RTL mirroring (`nu-latn` digits), and solid-background **PNG export**.
+- **🖥️ Modern Angular 20 + PrimeNG 20 Web Interface**: Standalone Angular SPA with PrimeNG Aura theme, responsive CSS Grid layout, dark/light theme toggle, quick-ask suggestion chips, SSE streaming progress, RTL support, deterministic inline result charts with PNG export, interactive data table with inline **Load next N** pagination, CDK virtual scrolling, dynamic follow-up chips, server-side CSV/XLSX export actions, Chat History, Saved Queries, Scheduled Reports, and polling Reports workspaces, plus SQL cards with clipboard copy and inline feedback.
 - **🐳 Standalone Deployable Server & Cloud-Native Packaging**: `nabeh-server` ships as a ready-to-run server and Docker image (`docker/server/Dockerfile`) alongside a full Docker Compose stack (`docker/compose/compose.yaml`), Helm chart (`helm/nabeh`), and Kubernetes operator (`operator/`).
 - **🔐 Server-Side Authentication**: `nabeh-server` ships a login page with local form login or OIDC (Keycloak, Entra, Okta) and keeps every credential server-side — the browser only ever holds a `JSESSIONID` and the CSRF cookie, never a token. The starter itself stays authentication-agnostic. See [Security & Hardening Guide](docs/security.md#server-distribution-built-in-authentication).
 - **📊 Production Observability & Health**: Dedicated `/actuator/health/nabeh` health indicator, Micrometer metrics (`nabeh.asks`, `nabeh.stage.*`, `nabeh.continuation.requests`, `nabeh.cache.*`), and custom `FailureAnalyzer`s for actionable startup diagnostics. Optional OTLP export is off until `nabeh.otel.enabled=true`. The Compose stack serves a sample receiver at `http://localhost/openobserve`.
@@ -467,8 +478,8 @@ Sign in at **`http://localhost/nabeh`** (`admin` / `nabeh-admin`) and try the fo
    | **العربية** | ما هو إجمالي إيرادات الشحن في القاهرة؟ | Bilingual synthesis & RTL UI; plan links `invoices`, not `vehicle_maintenance` |
    | **العربية** | من هم العملاء النشطون؟ | Resolves semantic glossary term `active_shipper` |
 
-2. **Zero-LLM Continuation & Cursor Pagination**:
-   Ask *"Which shipments were delivered?"*, then click **Load next N** in the data table or send `"next 50"` / `"المزيد"` in chat — Nabeh rewrites `LIMIT`/`OFFSET` deterministically via AST without invoking the LLM.
+2. **Deterministic Inline Charts & Zero-LLM Continuation**:
+   Ask an aggregated question such as *"Which hubs handled delivered shipments?"* or *"Show total paid invoice amount by country iso_code"* to explore the **Chart** tab (switch between chart types and download **Export → Chart image (PNG)** with zero extra LLM calls). For larger result sets, click **Load next N** in the data table or send `"next 50"` / `"المزيد"` in chat — Nabeh rewrites `LIMIT`/`OFFSET` deterministically via AST without invoking the LLM.
 3. **Async CSV & XLSX Reports (Garage S3)**:
    Reports and Apache POI (XLSX) are enabled out of the box. On any result card, choose **Export this result set → CSV** or **XLSX**, track execution in the **Reports** page until `READY`, download via presigned S3 redirect, and view the stored file in [`http://localhost/garage`](http://localhost/garage).
 4. **Saved Queries, Schedules & Notifications**:
@@ -563,7 +574,7 @@ nabeh/
 ├── nabeh-api/                  # Public SPI: AskRequest, PageRequest, QueryResult, ReportRequest (Zero dependencies)
 ├── nabeh-core/                 # Semantic Loader, AST SqlGuard, Continuation engine, JDBC & streaming executors (Zero Spring)
 ├── nabeh-spring-boot-starter/  # AutoConfiguration, SqlPlanner, ContinuationService, cache, memory, reports, saved queries, Web/SSE, Actuator
-│   └── src/main/webapp/        # Angular 20 + PrimeNG 20 SPA (chat, history, inline pagination, Reports, Saved Queries & Schedules)
+│   └── src/main/webapp/        # Angular 20 + PrimeNG 20 SPA (chat, inline charts, history, inline pagination, Reports, Saved Queries & Schedules)
 ├── nabeh-server/               # Ready-to-deploy standalone server distribution (auth, reports, schedules, MCP)
 ├── nabeh-mcp/                  # MCP tools (ask + cursor pagination, schema tools, run-sql); bundled by nabeh-server
 ├── nabeh-demo/                 # Simple 5-table retail_demo starter example (MySQL + Liquibase)
