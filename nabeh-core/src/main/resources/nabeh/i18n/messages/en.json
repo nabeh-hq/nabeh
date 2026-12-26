@@ -70,7 +70,12 @@
     "of": "of",
     "loaded": "loaded",
     "preview": "preview",
-    "rowWord": "{count, plural, one {row} other {rows}}"
+    "rowWord": "{count, plural, one {row} other {rows}}",
+    "tabChart": "Chart",
+    "tabTable": "Table",
+    "tabSql": "SQL",
+    "tabTrace": "Trace",
+    "downloadChartPng": "Chart image (PNG)"
   },
   "nav": {
     "catalog": "Catalog",
@@ -653,5 +658,30 @@
     "bucketYesterday": "Yesterday",
     "bucketThisWeek": "This week",
     "bucketOlder": "Older"
+  },
+  "chart": {
+    "typeBar": "Bar",
+    "typeHorizontalBar": "Horizontal",
+    "typeStackedBar": "Stacked",
+    "typeLine": "Line",
+    "typeArea": "Area",
+    "typeDonut": "Donut",
+    "typeScatter": "Scatter",
+    "measureLabel": "Metric",
+    "allMeasures": "All metrics",
+    "dimensionLabel": "Group by",
+    "total": "Total",
+    "nullLabel": "(empty)",
+    "noticePartialPaginated": "Plotted from {shown, plural, one {# loaded row} other {# loaded rows}} (more rows available) — run a full report or narrow the query for complete totals.",
+    "noticePartialWithTotal": "Plotted from rows {start}–{end} of {total}.",
+    "noticeStoredPreview": "Plotted from stored preview ({shown} of {total} rows).",
+    "noticeCategoryCapped": "Showing first {shown} of {total} categories — switch to Table to view all.",
+    "noticeTimePointsCapped": "Showing latest {shown} of {total} points — switch to Table to view all.",
+    "noticePointsCapped": "Showing first {shown} of {total} points — switch to Table to view all.",
+    "noticeChronologicalSort": "Sorted chronologically for display.",
+    "ariaSummary": "{type} chart of {measures} by {dimension}, {count, plural, one {# point} other {# points}}.",
+    "ariaSummaryWithUnit": "{type} chart of {measures} by {dimension}, {count, plural, one {# point} other {# points}}, in {unit}.",
+    "ariaScatterSummary": "Scatter chart of {yMeasure} versus {xMeasure}, {count, plural, one {# point} other {# points}}.",
+    "chartViewAria": "Chart view"
   }
 }

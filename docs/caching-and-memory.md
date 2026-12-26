@@ -203,6 +203,7 @@ The embedded web interface at `/nabeh` is a standalone single-page application b
 - **Streaming Pipeline Status**: Real-time SSE stage events indicating when Nabeh is interpreting, planning, generating, validating, explaining, executing, or answering the query.
 - **Bilingual & RTL Support**: Seamless right-to-left layout for Arabic queries using modern Arabic typography (Cairo font).
 - **Verbatim Data Rules**: Ensures that numerical figures, dates, and English database codes are never altered or incorrectly translated in Arabic summaries.
+- **Deterministic Inline Result Charts**: Turns aggregated results into interactive `Bar`, `Horizontal`, `Stacked`, `Line`, `Area`, `Donut`, or `Scatter` charts client-side with **zero extra LLM calls** — working on both live results and reopened chat-history previews, with Light/Dark theming, RTL mirroring, and solid-background PNG export.
 - **Inline Table Pagination & Follow-Up Chips**: Live result tables offer an inline **Load next N** button (`POST /nabeh/api/ask/page`) backed by CDK virtual scrolling (`> 200` rows) and dynamic bilingual follow-up chips beneath the latest turn, while reopened history cards display their stored preview safely without stitching stale rows onto live pages.
 - **Developer & Export Features**: One-click SQL copy (preserving `rootSql` across paginated turns, with an optional page-SQL toggle), Save Query favorite modal, inline feedback buttons, CSV table download for the bounded insight sample, and full async CSV/XLSX report exports (including zero-LLM `reportCursor` handoff).
 

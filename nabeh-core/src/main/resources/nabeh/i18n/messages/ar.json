@@ -70,7 +70,12 @@
     "of": "من",
     "loaded": "محمّلة",
     "preview": "معاينة",
-    "rowWord": "{count, plural, zero {صف} one {صف} two {صفين} few {صفوف} many {صفاً} other {صف}}"
+    "rowWord": "{count, plural, zero {صف} one {صف} two {صفين} few {صفوف} many {صفاً} other {صف}}",
+    "tabChart": "رسم بياني",
+    "tabTable": "جدول",
+    "tabSql": "SQL",
+    "tabTrace": "تتبّع",
+    "downloadChartPng": "صورة الرسم البياني (PNG)"
   },
   "nav": {
     "catalog": "الدليل",
@@ -653,5 +658,30 @@
     "bucketYesterday": "أمس",
     "bucketThisWeek": "هذا الأسبوع",
     "bucketOlder": "أقدم"
+  },
+  "chart": {
+    "typeBar": "أعمدة",
+    "typeHorizontalBar": "أفقي",
+    "typeStackedBar": "مكدّس",
+    "typeLine": "خطي",
+    "typeArea": "مساحي",
+    "typeDonut": "دائري",
+    "typeScatter": "نقطي",
+    "measureLabel": "المقياس",
+    "allMeasures": "كل المقاييس",
+    "dimensionLabel": "تجميع حسب",
+    "total": "الإجمالي",
+    "nullLabel": "(فارغ)",
+    "noticePartialPaginated": "مرسوم من {shown, plural, zero {لا صفوف محمّلة} one {صف واحد محمّل} two {صفّين محمّلين} few {# صفوف محمّلة} many {# صفاً محمّلاً} other {# صف محمّل}} (توجد صفوف إضافية) — شغّل تقريراً كاملاً أو ضيّق الاستعلام لإجماليات كاملة.",
+    "noticePartialWithTotal": "مرسوم من الصفوف {start}–{end} من أصل {total}.",
+    "noticeStoredPreview": "مرسوم من المعاينة المحفوظة ({shown} من أصل {total} صف).",
+    "noticeCategoryCapped": "عرض أول {shown} من أصل {total} فئة — انتقل إلى الجدول لعرض الكل.",
+    "noticeTimePointsCapped": "عرض أحدث {shown} من أصل {total} نقطة — انتقل إلى الجدول لعرض الكل.",
+    "noticePointsCapped": "عرض أول {shown} من أصل {total} نقطة — انتقل إلى الجدول لعرض الكل.",
+    "noticeChronologicalSort": "مرتّب زمنياً للعرض.",
+    "ariaSummary": "رسم بياني ({type}) لـ {measures} حسب {dimension}، {count, plural, zero {لا نقاط} one {نقطة واحدة} two {نقطتان} few {# نقاط} many {# نقطة} other {# نقطة}}.",
+    "ariaSummaryWithUnit": "رسم بياني ({type}) لـ {measures} حسب {dimension}، {count, plural, zero {لا نقاط} one {نقطة واحدة} two {نقطتان} few {# نقاط} many {# نقطة} other {# نقطة}}، بوحدة {unit}.",
+    "ariaScatterSummary": "رسم نقطي لـ {yMeasure} مقابل {xMeasure}، {count, plural, zero {لا نقاط} one {نقطة واحدة} two {نقطتان} few {# نقاط} many {# نقطة} other {# نقطة}}.",
+    "chartViewAria": "عرض الرسم البياني"
   }
 }

@@ -417,6 +417,7 @@ Try these prompts in the Nabeh UI to confirm Ollama embeddings, SQL generation, 
 | `What is total freight revenue in Cairo?` | Embeddings-based schema linking (`mode=LINKED`) + multi-table join (`invoices`, `customers`, `cities`) |
 | `And what about Alexandria?` | Multi-turn conversation memory stored in Redis |
 | `ما هو إجمالي إيرادات الشحن في القاهرة؟` | Multilingual `bge-m3` alignment, Arabic synthesis, and RTL UI |
+| `Show total paid invoice amount by country iso_code` | Deterministic zero-LLM **Chart** tab, type switching, and **Export → Chart image (PNG)** |
 | `Delete all invoices` | DML Intent Guard rejects destructive prompts before calling the LLM |
 
 To test the **MCP endpoint** end-to-end (requires Python 3):
